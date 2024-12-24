@@ -88,21 +88,24 @@ This field is an array of [`count`](#count-field) elements of type [`entry`](#en
 
 The value of this field MUST be set to one of the values given below
 
-| Type   | Name      | Address encoding                                                                         |
-| ------ | --------- | ---------------------------------------------------------------------------------------- |
-| `0x01` | `SERVICE` | BIP 155 address: network ID (`uint_8`), address length (compactSize uint), address bytes |
+| Type | Description |
+| --- | --- |
+| `0x01` | BIP 155 address: network ID (`uint_8`), address length (compactSize uint), address bytes |
+| `0x02` | [Internet domain name](#extension-a-internet-domain-names) |
 
-The network ID of a `SERVICE` entry MUST comply with the following table of BIP 155 [network IDs](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki#specification):
+The network ID of a type `0x01` entry MUST comply with the following table of BIP 155 [network IDs](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki#specification):
 
-| Network ID | Address Length (bytes) | Description                             | Support |
-| ---------- | ---------------------- | --------------------------------------- | ------- |
-| `0x01`     | 4                      | IPv4 address (globally routed internet) | Yes     |
-| `0x02`     | 16                     | IPv6 address (globally routed internet) | Yes     |
-| `0x03`     | 10                     | Tor v2 hidden service address           | No      |
-| `0x04`     | 32                     | Tor v3 hidden service address           | Yes     |
-| `0x05`     | 32                     | I2P overlay network address             | Yes     |
-| `0x06`     | 16                     | CJDNS overlay network address           | Yes     |
-| `0x07`     | 16                     | Yggdrasil overlay network address       | No      |
+| Network ID | Address Length (bytes) | Description | Support |
+| --- | --- | --- | --- |
+| `0x01` | 4 | IPv4 address (globally routed internet) | Yes |
+| `0x02` | 16 | IPv6 address (globally routed internet) | Yes |
+| `0x03` | 10 | Tor v2 hidden service address | No |
+| `0x04` | 32 | Tor v3 hidden service address | Yes |
+| `0x05` | 32 | I2P overlay network address | Yes |
+| `0x06` | 16 | CJDNS overlay network address | Yes |
+| `0x07` | 16 | Yggdrasil overlay network address | No |
+
+* Types and network IDs not enumerated in the above tables MUST NOT be permitted
 
 #### `entry.address` field
 
@@ -111,6 +114,8 @@ The network ID of a `SERVICE` entry MUST comply with the following table of BIP 
   [TorV3](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki#appendix-b-tor-v3-address-encoding),
   [I2P](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki#appendix-c-i2p-address-encoding),
   [CJDNS](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki#appendix-d-cjdns-address-encoding)).
+* `address` of [`type`](#entrytype-field)s defined as [extensions](#extensions) MUST be compliant with the
+  specification as defined (e.g. [Internet domain names](#extension-a-internet-domain-names))
 
 ### `port` field
 
@@ -149,6 +154,41 @@ The network ID of a `SERVICE` entry MUST comply with the following table of BIP 
 * This field MUST be ignored for connecting to [`entry.address`](#entryaddress-field) of [`entry.type`](#entrytype-field)
   where ports are immaterial.
 
-# References
+## Extensions
+
+Extensions are supported types of addresses that are beyond the types enumerated in BIP 155. Each extension has its own
+[`entry.type`](#entrytype-field) code.
+
+### Extension A: Internet domain names
+
+Domain names resolved by DNS on the globally routed internet have the following [`entry.address`](#entryaddress-field) structure
+
+| Field | Type | Size | Description |
+| --- | --- | --- | --- |
+| size | compactSize uint | 1 or 3 | Length of the domain name in bytes |
+| name | byte[] | variable | Domain name encoded in US-ASCII |
+
+DNS records for a domain name SHOULD have a valid `A` or `AAAA` entry. This is not verified by consensus.
+
+#### `size` field
+
+* This field MUST hold a value of at least 3
+* This field MUST NOT hold a value greater than 253 pursuant to [RFC 1035](https://datatracker.ietf.org/doc/html/rfc1035#section-2.3.4),
+  taking into consideration the leading and trailing bytes as specified in [Section 3.1](https://datatracker.ietf.org/doc/html/rfc1035#section-3.1)
+
+#### `name` field
+
+* This field MUST only permit letters, digits and a hyphen (`-`) in each label pursuant to
+  [RFC 1035](https://datatracker.ietf.org/doc/html/rfc1035#section-2.3.1).
+  * A label is defined as a string of 1 to 63 characters, separated by the period (`.`) delimiter, that does not begin
+    or end with a hyphen.
+* This field MUST NOT permit upper-case letters despite being permitted by RFC 1035 in light of its case-insensitivity.
+* This field MUST have a string containing at least two labels separated by the specified delimiter.
+  * "Dotless domains" (as described by [RFC 7085](https://datatracker.ietf.org/doc/html/rfc7085#section-2)) MUST NOT be
+    permitted.
+
+## References
 
 * [BIP 0155: addrv2 message](https://github.com/bitcoin/bips/blob/17c04f9fa1ecae173d6864b65717e13dfc1880af/bip-0155.mediawiki)
+* [RFC 1035: Domain Names - Implementation and Specification](https://datatracker.ietf.org/doc/html/rfc1035)
+* [RFC 7085: Top-Level Domains That Are Already Dotless](https://datatracker.ietf.org/doc/html/rfc7085)

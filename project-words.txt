@@ -27,6 +27,7 @@ DEVNET
 Dfinity
 DFINITY
 devnets
+Dotless
 dpmp
 dpms
 DPNS
