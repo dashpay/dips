@@ -98,6 +98,7 @@ qwatch
 receival
 regtest
 RIPEMD
+SASL
 sendheaders
 SEPA
 signmessage
