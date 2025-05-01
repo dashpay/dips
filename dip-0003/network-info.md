@@ -46,35 +46,91 @@ The fields below are represented as `platformNetInfo` and are only applicable fo
 
 ## Extended Format
 
-The fields below are represented as `networkInfo` and are applicable to all masternodes types as defined in
-[Appendix B](masternode-types.md).
+The fields below are represented as `networkInfo` and subsume the responsibility of `platformNetInfo`.
+Applicability of fields based on masternode type will be defined by the field individually.
 
-| Field   | Type    | Size     | Description                                                                              |
-| ------- | ------- | -------- | ---------------------------------------------------------------------------------------- |
-| count   | uint_8  | 1        | Number of addresses through which the masternode is accessible                           |
-| entries | byte[]  | variable | Array of length `count` containing network information used to connect to the masternode |
+| Field | Type | Size | Description |
+| --- | --- | --- | --- |
+| version | uint_8 | 1 | Version of the extended format |
+| p_count | compactSize uint | 1-9 | Number of purposes for which addresses are defined |
+| p_entries | byte[] | variable | Array of pairings between purpose codes and arrays of addresses containing network information |
 
-### `count` field
+### `version` field
+
+* The value of this field MUST be `1`.
+
+### `p_count` field
+
+* The value of this field MUST correspond to the number of [`p_entries`](#p_entries-field)
+* The value of this field MAY be `0` only in a ProRegTx, which registers a masternode without addresses.
+
+### `p_entries` field
+
+This field is an array of [`p_count`](#p_count-field) elements of type [`p_entry`](#p_entry-type), sorted by
+[`purpose`](#p_entrypurpose-field) code in strictly ascending order, where:
+
+* `p_entries[0]`
+    * MUST have [`purpose`](#p_entrypurpose-field) code `CORE_P2P`
+    * MUST be registered regardless of masternode type (as defined in [Appendix B](masternode-types.md)).
+    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
+    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `9999`.
+    * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0xD0` (domain name).
+* `p_entries[1]`
+    * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_P2P`.
+    * MUST be registered for evonodes (type 1).
+    * MUST NOT be registered for regular masternodes (type 0).
+    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
+    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `26656`.
+    * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0xD0` (domain name).
+* `p_entries[2]`
+    * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_HTTPS`.
+    * MUST be registered for evonodes (type 1).
+    * MUST NOT be registered for regular masternodes (type 0).
+    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
+    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `443`.
+    * [`entries`](#p_entryentries-field) MAY have a [`type`](#entrytype-field) of `0xD0` (domain name).
+      * The element's [`address`](#entryaddress-field) MUST resolve to any [`address`](#entryaddress-field) in
+        `p_entries[1]` of [`type`](#entrytype-field) `0x01` (IPv4 address) or `0x02` (IPv6 address)
+        * This resolution check MUST be done during PoSe verification and is RECOMMENDED to be done by clients when
+          attempting to connect to nodes using the [`address`](#entryaddress-field) supplied.
+
+### `p_entry` type
+
+| Field | Type | Size | Description |
+| --- | --- | --- | --- |
+| purpose | uint_8 | 1 | Network activity associated with address information |
+| count | compactSize uint | 1-9 | Number of addresses through which the masternode is accessible |
+| entries | byte[] | variable | Array of length `count` containing network information used to connect to the node |
+
+#### `p_entry.purpose` field
+
+The value of this field MUST be set to one of the values given below
+
+| Purpose Code | Name | Description |
+| --- | --- | --- |
+| `0x00` | `CORE_P2P` | A node running Dash Core, exposing P2P functionality |
+| `0x01` | `PLATFORM_P2P` | A node running Dash Platform, exposing P2P functionality |
+| `0x02` | `PLATFORM_HTTPS` | A node running Dash Platform HTTPS API endpoints |
+
+#### `p_entry.count` field
 
 * The value of this field MUST correspond to the number of [`entry`](#entry-type) elements in the
-  [`entries`](#entries-field) field.
+  [`entries`](#p_entryentries-field) field.
 
-### `entries` field
+#### `p_entry.entries` field
 
-This field is an array of [`count`](#count-field) elements of type [`entry`](#entry-type) where:
+This field is an array of [`p_entry.count`](#p_entrycount-field) elements of type [`entry`](#entry-type) where:
 
-* There MUST be at least one element and at most thirty-two elements.
-
-* `entries[0]` MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
-
-* On mainnet, `entries[0]` must be set to the following value
-
-  | Field  | Value  |
-  | -------| ------ |
-  | port   | 9999   |
+* There MUST be at least one element and at most four elements.
 
 * Elements in `entries` MUST allow duplicate [`type`](#entrytype-field)s but MUST NOT allow duplicate
-  [`address`](#entryaddress-field)es irrespective of associated [`type`](#entrytype-field).
+  [`address`](#entryaddress-field)es irrespective of associated [`type`](#entrytype-field) or [`port`](#entryport-field).
+
+* Elements across all [`p_entries`](#p_entries-field) MUST NOT share both [`address`](#entryaddress-field) and
+  [`port`](#entryport-field).
+
+* The [`address`](#entryaddress-field) and [`port`](#entryport-field) of an element MUST NOT be used by any other
+  masternode in the registered masternodes set.
 
 #### `entry` type
 
@@ -84,7 +140,7 @@ This field is an array of [`count`](#count-field) elements of type [`entry`](#en
 | address | byte[] | variable | Address of `type` that can be used to connect to the masternode |
 | port | uint_16 | 2 | Port (network byte order) |
 
-#### `entry.type` field
+##### `entry.type` field
 
 The value of this field MUST be set to one of the values given below
 
@@ -107,7 +163,7 @@ The network ID of a type `0x01` entry MUST comply with the following table of BI
 
 * Types and network IDs not enumerated in the above tables MUST NOT be permitted
 
-#### `entry.address` field
+##### `entry.address` field
 
 * [`address`](#entryaddress-field) of [`type`](#entrytype-field)s originating from BIP 155 MUST be compliant with
   encoding standards as defined by BIP 155 (e.g.
@@ -117,9 +173,14 @@ The network ID of a type `0x01` entry MUST comply with the following table of BI
 * `address` of [`type`](#entrytype-field)s defined as [extensions](#extensions) MUST be compliant with the
   specification as defined (e.g. [Internet domain names](#extension-a-internet-domain-names))
 
-#### `entry.port` field
+##### `entry.port` field
 
-* This field MUST be any integer between 1024 and 65535.
+* Unless the port number is immaterial (see below), this field MUST be any integer between 1024 and 65535. If the
+  [`purpose`](#p_entrypurpose-field) is `PLATFORM_HTTPS`, the following ports are also permitted.
+
+  | Port Number | Description |
+  | --- | --- |
+  | 443 | HTTP over TLS |
 
 * This field MUST NOT permit a value considered "prohibited" (see below)
 
