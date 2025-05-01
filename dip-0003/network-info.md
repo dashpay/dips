@@ -70,29 +70,34 @@ This field is an array of [`p_count`](#p_count-field) elements of type [`p_entry
 [`purpose`](#p_entrypurpose-field) code in strictly ascending order, where:
 
 * `p_entries[0]`
-    * MUST have [`purpose`](#p_entrypurpose-field) code `CORE_P2P`
-    * MUST be registered regardless of masternode type (as defined in [Appendix B](masternode-types.md)).
-    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
-    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `9999`.
-    * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0xD0` (domain name).
+  * MUST have [`purpose`](#p_entrypurpose-field) code `CORE_P2P`
+  * MUST be registered regardless of masternode type (as defined in [Appendix B](masternode-types.md)).
+  * [`entries[0]`](#p_entryentries-field):
+    * MUST be an IPv4 address ([`type`](#entrytype-field) `0x01` with network ID `0x01`)<sup>[1](#ipv4-note)</sup>.
+    * On mainnet, MUST use [`port`](#entryport-field) of `9999`.
+  * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0x02` (domain name).
 * `p_entries[1]`
-    * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_P2P`.
-    * MUST be registered for evonodes (type 1).
-    * MUST NOT be registered for regular masternodes (type 0).
-    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
-    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `26656`.
-    * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0xD0` (domain name).
+  * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_P2P`.
+  * MUST be registered for evonodes (type 1).
+  * MUST NOT be registered for regular masternodes (type 0).
+  * [`entries[0]`](#p_entryentries-field):
+    * MUST be an IPv4 address with the same [`address`](#entryaddress-field) as
+      `p_entries[0][0]`<sup>[1](#ipv4-note)</sup>.
+    * On mainnet, MUST use [`port`](#entryport-field) of `26656`.
+  * [`entries`](#p_entryentries-field) MUST NOT have a [`type`](#entrytype-field) of `0x02` (domain name).
 * `p_entries[2]`
-    * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_HTTPS`.
-    * MUST be registered for evonodes (type 1).
-    * MUST NOT be registered for regular masternodes (type 0).
-    * [`entries[0]`](#p_entryentries-field) MUST have a [`type`](#entrytype-field) of `0x01` (IPv4 address).
-    * On mainnet, [`entries[0]`](#p_entryentries-field) MUST use [`port`](#entryport-field) of `443`.
-    * [`entries`](#p_entryentries-field) MAY have a [`type`](#entrytype-field) of `0xD0` (domain name).
-      * The element's [`address`](#entryaddress-field) MUST resolve to any [`address`](#entryaddress-field) in
-        `p_entries[1]` of [`type`](#entrytype-field) `0x01` (IPv4 address) or `0x02` (IPv6 address)
-        * This resolution check MUST be done during PoSe verification and is RECOMMENDED to be done by clients when
-          attempting to connect to nodes using the [`address`](#entryaddress-field) supplied.
+  * MUST have [`purpose`](#p_entrypurpose-field) code `PLATFORM_HTTPS`.
+  * MUST be registered for evonodes (type 1).
+  * MUST NOT be registered for regular masternodes (type 0).
+  * [`entries[0]`](#p_entryentries-field):
+    * MUST be an IPv4 address with the same [`address`](#entryaddress-field) as
+      `p_entries[0][0]`<sup>[1](#ipv4-note)</sup>.
+    * On mainnet, MUST use [`port`](#entryport-field) of `443`.
+  * [`entries`](#p_entryentries-field) MAY have a [`type`](#entrytype-field) of `0x02` (domain name).
+    * Clients SHOULD check that the domain name resolves to an IPv4 or IPv6 [`address`](#entryaddress-field) in
+      `p_entries[1]` before connecting to it. This is not verified by consensus or PoSe.
+
+<a name="ipv4-note">1</a>: Not required on networks where masternodes may operate without IPv4. Mainnet requires it.
 
 ### `p_entry` type
 
