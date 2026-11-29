@@ -112,6 +112,7 @@ topup
 topups
 tprv
 tpub
+txids
 unmined
 unretrievable
 trustlessly
