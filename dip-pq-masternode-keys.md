@@ -206,40 +206,63 @@ masternode does not have is `bad-protx-pq-auth`.
   the chain alone: as it connects a block, every node records the height and hash of each
   collateral whose address the block ended in force, and the record counts only where that block
   is an ancestor. A lock whose ending block a reorganisation removed binds again.
-- **No block removes a lock.** Below the block from which a lock binds nothing, a chain can still
-  go until a ChainLock covers that block. A lock is removed once it binds nothing in the block
-  after the best ChainLocked block, or, with ChainLocks off, after the block as deep as the block
-  of a mined transaction whose lock InstantSend forgets (`nInstantSendKeepLock`: 24 blocks on
-  mainnet, 6 elsewhere), whichever is higher. It then binds nothing on any chain a node can still
-  take. A node removes such a lock when a block has spent one of its inputs otherwise, and
-  whenever it finds the lock in the way of another transaction or lock. It removes that lock
-  alone: a lock is never removed because a lock it builds on was.
+- **Lock epochs.** Where the rule can activate, locks have the epochs of the section
+  "InstantSend lock epochs" of the post-quantum outputs DIP (dashpay/dips#202): an `ISDLOCK` of
+  version 2 carries a 32-bit epoch, and a masternode's votes on a lock's inputs and on its
+  request are per epoch. This DIP's epochs are per-event epochs whose low 31 bits come from the
+  collateral, not from a height. A transaction that spends the collateral of a masternode listed
+  at the tip is signed under the epoch of that collateral; masternodes sign no lock for a
+  transaction that spends more than one, whose lock would keep one collateral's epoch on inputs
+  that another's address released. Every other transaction is signed in epoch 0, develop's. The
+  epoch of a collateral is
+
+  ```
+  CollateralEpoch(outpoint) = 0x80000000 | (LE32(SHA256d(outpoint)[0..4]) & 0x7fffffff)
+  ```
+
+  where `outpoint` is serialized as its 32-byte txid followed by its index as a little-endian
+  32-bit number, and `LE32` reads the first four bytes of the hash as a little-endian number.
+  Two collaterals can share an epoch (one pair in 2^31, or about 2^31 hashes for someone who
+  grinds an outpoint to match another): that costs liveness only, since an epoch is forgotten
+  only when no collateral of it may still have a lock that binds, so a coin locked together with
+  one of them may wait longer for a new lock.
+- **Forgetting.** The final block is the best ChainLocked block or, with ChainLocks off, also
+  the block as deep as the block of a mined transaction whose lock InstantSend forgets
+  (`nInstantSendKeepLock`: 24 blocks on mainnet, 6 elsewhere), whichever is higher. A lock is
+  forgotten once it binds nothing in the block after the final block: it then binds nothing on
+  any chain a node can still take. The lock of a transaction that a block above the final block
+  holds, and that spent a collateral there while its address was in force, is kept until the
+  final block covers that block. A forgotten lock counts as absent and is deleted alone: a lock
+  that builds on it binds by its own inputs. A lock that arrives forgotten is dropped. **No
+  block removes a lock** otherwise, except as in develop, where a ChainLocked block overrides a
+  lock that binds it.
+- An epoch is forgotten once none of its collaterals that is listed at the final block or at the
+  tip, or that a block above the final block spent, may still have a lock that binds after the
+  final block. A masternode's votes in a forgotten epoch no longer count: it votes on no input
+  in one epoch while it holds a vote on that input for another transaction in another epoch
+  that is not forgotten. So a spend of another input of a lock made before `S` is locked in
+  epoch 0 once the final block reaches `S + K - 1`, where the address is in force in the block
+  after it, and not before.
+- Locks of different epochs on the same input are stored side by side. Which one binds a block
+  is decided by the rule above, not by the order in which they arrived: nodes that have the same
+  ChainLock hold the same locks. A lock that binds nothing in the next block takes nothing out
+  of the mempool, and a transaction counts as locked (for the wallet's balances, for mining and
+  for the ChainLock, which waits for a lock on each recent transaction) only while its lock
+  binds the next block. A wallet asks again whether a transaction it once saw locked is still
+  locked.
 - Masternodes sign no lock for a transaction an ancestor of which, unconfirmed or in a block
-  that is not final (above the best ChainLocked block; with ChainLocks off, also less than
-  `nInstantSendKeepLock` deep), spends the collateral of a masternode listed before it, with or
+  above the final block, spends the collateral of a masternode listed before it, with or
   without an address: the ancestor's lock may come to bind nothing, while a lock on the child,
   whose own inputs are no collateral, would go on binding. Chains of locks on other coins are
   locked as before.
-- A lock that arrives when it already binds nothing in that sense is dropped. A lock that arrives
-  after blocks that conflict with it invalidates none in which it binds nothing, whatever the
-  node saw before; develop's rule applies to the others.
-- A lock on an input of a stored lock that binds nothing at the tip, or will once `S + K` is
-  reached, is neither taken beside it nor dropped: it is held until the stored lock is removed as
-  above, and then verified and taken. Masternodes sign no lock that conflicts with a stored lock
-  before then, and try again afterwards. When a node removes a lock this way it forgets its own
-  vote on each input of the lock and on the lock's request, and the recovered signatures for
-  them, where they are for the removed lock's transaction, so that the quorum can sign the spend
-  that replaces it. Nodes that have the same ChainLock hold the same locks, whatever the order in
-  which the locks arrived, with two exceptions: a node that is behind `S` when the newer lock
-  arrives refuses it as a conflicting lock, and a node restarted before the ChainLock forgets
-  the locks it held back. Each has the newer lock once a peer relays it again.
+- A lock that arrives after blocks that conflict with it invalidates none in which it binds
+  nothing, whatever the node saw before; develop's rule applies to the others.
 - After a reorganisation the mempool drops every transaction that conflicts with a lock that
   binds the next block again.
 - Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
-  Once such a spend is mined they lock it, as any mined transaction, and that lock is kept
-  though it binds nothing, so that the ChainLock, which waits for a lock on each recent
-  transaction, is signed at once. A lock of another spend of one of its other inputs keeps that
-  lock from being made, and the block then waits, as in develop.
+  Once such a spend is mined they lock it in epoch 0, as any mined transaction. While its block
+  is above the final block that lock is kept, and counts as locked, though it binds nothing, so
+  that the ChainLock of the block is signed at once.
 
 **What this gives up.** A lock made before `S` protects a payment from the collateral only until
 `S + K`. A payer who holds the collateral key, has a payment locked and then lets the owner set
@@ -249,10 +272,9 @@ spend does. A merchant who sees such a lock sees `withdrawalAddressEffectiveHeig
 masternode's entry. **Why 576:** one day of blocks. That is longer than any locked transaction
 waits to be mined in practice (a lock asks for its transaction at once, and miners take it in
 the next block). It is also short enough that an address set before a break is in force soon
-after. Until the ChainLock that removes a lock, a node that holds back a newer lock on one of its
-inputs judges a block above `S + K` that spends that input otherwise as a node judges one with a
-lock it has not received, as in develop; the ChainLock settles it. A held lock is kept in memory
-only: a node restarted before that ChainLock has it again when a peer relays it.
+after. A node behind the ChainLock that covers `S + K` may hold both the lock made before `S` and
+a lock of epoch 0 on another of its inputs, and refuse a block below `S + K` for either; the
+ChainLock settles which chain it takes.
 
 ## The deadline
 
@@ -375,6 +397,10 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
 
   The valid encoding (header `0x20` = 27 + recid 1 + 4) is
   `2001165b1a4c5522886787c9bffa12b16c721444782839f19513125e6d4aff36cb3c15b3daf838071e974b4e94f6ad6fa2a6f8337b75c705c6eaa0d1f349cd6af2`.
+- **Collateral epoch:** for the outpoint whose txid bytes, as serialized, are `01` followed by 31
+  zero bytes, index 0, SHA256d is `d5a45bffe65ef500…1c78a50c` and the epoch is `0xff5ba4d5`; for
+  the txid bytes `00 01 02 … 1f` (as serialized), index 7, SHA256d is `190cbfbfbcddbec7…d54429f4`
+  and the epoch is `0xbfbf0c19`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `pqmn_mldsa_tests`.
 
