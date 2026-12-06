@@ -31,11 +31,13 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 ## Activation
 
 - Before `DEPLOYMENT_PQAI2` is active nothing changes: no type of this DIP takes members, no new message is read,
-  the coinbase payload stays at its previous version.
+  the coinbase payload stays at its previous version. An operator key on BLS24-509 registered before then (role 4
+  of the masternode-keys DIP, which `DEPLOYMENT_PQAI` brings) is kept in the entry and signs nothing.
 - Mainnet and testnet have neither `DEPLOYMENT_PQAI2` dates nor the quorum types below until a release gives them.
   Devnets and regtest have both from genesis.
 - From the block at which `DEPLOYMENT_PQAI2` is active (height `A`):
-  - operator keys on BLS24-509 count (they are registered as role 4 of the masternode-keys DIP);
+  - operator keys on BLS24-509 count (they are registered as role 4 of the masternode-keys DIP), and a masternode
+    with one is operated with it (below);
   - the quorum types on BLS24-509 run DKGs and are mined, with no role;
   - the coinbase payload is version 6 (below);
   - a block may decide the switch height `S`.
@@ -154,9 +156,23 @@ From `S`:
 
 The types of BLS12-381 that a role leaves are no longer enabled from `S`: they run no DKG and their commitments are
 refused. From `S` a masternode without an operator key on BLS24-509 has no operator signature: every message its
-operator signs (`mnauth`, governance votes and triggers, `dsq`, `dstx`, provider transactions) is signed with the
+operator signs (`mnauth`, governance votes and triggers, `dsq`, `dstx`, provider transactions, including the
+operator's registration of its own keys in a ProUpPqTx of the masternode-keys DIP) is signed, from `A`, with the
 key of this curve where the masternode has one, else with the BLS12-381 key, and from `S` only with the key of this
-curve. Verifiers apply the same rule with the masternode list they check against.
+curve. Verifiers apply the same rule with the masternode list they check against. The key of this curve is role 4 of
+the entry's key entries, and the entry holds it nowhere else.
+
+From `A` the owner's first lattice key, where an ECDSA owner key signs for it (the masternode-keys DIP's bootstrap),
+names the masternode's operator key on BLS24-509 again if it has one: a bootstrap that leaves it out or names
+another is invalid (`bad-protx-bls24-auth-key-set`). A secp256k1 key could otherwise take a masternode's key on
+this curve away, or put its own in its place, and with it the masternode's seats in the quorums that form before
+`S` and sign from it.
+
+Where an operator signature closes `mnauth`, a `ProUpServTx` or a `ProUpRevTx`, its size says its curve: 64 bytes
+of this curve, 96 of BLS12-381. The masternode-keys DIP's lattice section may follow it; no size that section can
+have is 32 bytes off another, so what is left of the message still decides. In a governance vote or trigger of an
+operator that also has a lattice key, the BLS signature (64 or 96 bytes) comes first and the lattice signature
+after it.
 
 ## InstantSend across the switch
 
@@ -207,9 +223,9 @@ is version 5 (the block-size state of `pqai`) followed, flat, by:
 
 From block `A` the entry of a masternode that holds an operator key on BLS24-509 carries it:
 
-- In a message, bit 14 (`0x4000`) of `nVersion` says that `pubKeyOperatorBls24` (256 bytes) follows
-  `platformNodeID`, before any optional field with a higher bit. Sent only to peers of the protocol version that
-  knows it.
+- In a message, bit 14 (`0x4000`) of `nVersion` says that `pubKeyOperatorBls24` (256 bytes, the key of role 4)
+  follows `platformNodeID`, before any optional field with a higher bit. Sent only to peers of the protocol
+  version that knows it.
 - In the hash, an entry with an optional field appends one byte `extFlags` (bit 0: the BLS24-509 key) and then the
   optional fields in ascending bit order. An entry with none hashes as before.
 - A client computes the members of a quorum of this curve from the entries alone (selectable, confirmed, with a key)
