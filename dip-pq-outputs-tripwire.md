@@ -273,7 +273,9 @@ until `key-wallet` defines them. Platform's numbers are used where
 `key-wallet` has them: SLH-DSA `8`, ML-DSA-65 `5`.
 
 A wallet without its mnemonic has no post-quantum addresses: the tree starts from the seed, and a
-BIP 32 fallback would put the keys under a master key whose public half the wallet file holds.
+BIP 32 fallback would put the keys under a master key whose public half the wallet file holds. It
+is told so once post-quantum outputs are active on its chain; before that it loads as it does
+without this DIP.
 
 New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. After the retirement
 the wallet puts aside the payments that the retirement makes invalid and offers its post-quantum
