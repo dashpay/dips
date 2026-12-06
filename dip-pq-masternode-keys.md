@@ -63,8 +63,9 @@ None of these is an option.
 - A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-384).
   In this specification it signs nothing but its proof of possession. A BLS24-509 key never signs
   a provider transaction: it signs quorums, `mnauth`, governance and CoinJoin only (per the
-  BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the retirement of ECDSA,
-  whichever comes first, provider transactions are signed with the masternode's lattice keys.
+  BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the activation of the
+  ECDSA freeze (`ecdsa_freeze`, the post-quantum outputs DIP), whichever comes first, provider
+  transactions are signed with the masternode's lattice keys.
 - **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
 - **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
   `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
@@ -197,107 +198,6 @@ masternode does not have is `bad-protx-pq-auth`.
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
-## InstantSend lock epochs
-
-This section describes a mechanism that other DIPs may use; this DIP's own use of it follows in
-the section "InstantSend", which gives no epoch and uses the binding and forgetting of locks.
-It ships with this DIP's deployment.
-
-**Epochs.** An `ISDLOCK` of version 1 is develop's lock, of epoch 0. Version 2 adds a `uint32`
-field `epoch`, little-endian, after `cycleHash`, and keeps the BLS12-381 signature; its epoch is
-never 0, and a version 1 lock is never of another epoch. Version 3 (an epoch, then a BLS24-509
-signature) is defined by the BLS24-509 quorums DIP (dashpay/dips#201).
-
-The numbers are consensus-visible and partitioned. 0 is develop's. 1 to `0x7fffffff` are fixed
-epochs, each defined by one DIP (1: the retirement epoch of the post-quantum outputs DIP,
-dashpay/dips#202). An epoch with bit 31 set is a per-event epoch:
-
-- bits 30–29 name the DIP that defines it (0 is reserved; 1 is reserved for this DIP, which
-  defines no epoch);
-- bit 28 is the era in which the lock was signed;
-- bits 27–0 are defined by that DIP.
-
-The era is 0 unless a DIP sets it to 1; the post-quantum outputs DIP does so from its tripwire
-proof on. A DIP admits only per-event epochs that carry its own id.
-
-**Request ids.** For epoch 0 they are develop's. For any other epoch `e`, the id of an input is
-`SHA256d(ser("inlock") ‖ outpoint ‖ ser32(e))` and the id of the lock is
-`SHA256d(ser("islock") ‖ ser(inputs) ‖ ser32(e))`, `ser` as in develop. Votes, recovered signatures,
-signing sessions and the stored locks are keyed by these ids, so the artefacts of two epochs never
-meet: none is erased to make way for another, and each expires as on develop.
-
-Test vectors, for the input with transaction hash `0x00…01` (the byte `01` first in serialized
-order) and index 3, ids shown as in RPC output (byte-reversed):
-
-| Epoch | Input id | Lock id (that input alone) |
-| --- | --- | --- |
-| 0 | `b9c1baac5a326be96416bfa2221345d4207e501efad9fb4a4527ae82af9a4724` | `15b1a05f1a90e68d3c16960b739e2709e9926d994622de290705a14ff07fb2ee` |
-| 1 | `730812752de9bf9db6b3907735370ec376b96c2ee2c08835f765e85ff1d6436a` | `cbc3400f7180d5d7b1af92026f14eec2e98d386d07c3435c1551892e3111ae46` |
-| `0x80000005` | `09302e6ed2c23f85ee7890068e4267617f29773b4426774a1445a217a82ca57c` | `389098131b1826b7d8864da258425e2c02bf311e23cf717777b7dcc84a7a6b51` |
-
-The per-event row is the raw number `0x80000005`, of the reserved id 0: ids do not read the
-layout.
-
-**Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch admits it at
-the tip, which means that DIP is active there: the retirement epoch once the tripwire proof is in
-the chain. Anywhere else a version 2 lock is ignored, unscored, as any unknown version is, so a
-chain where no DIP admits one behaves as develop does.
-
-**Storage and binding.** A node stores at most one lock per input and per transaction in each
-epoch; locks of different epochs on one input are stored side by side, whatever came first. A DIP
-says which of its locks bind which block, as a function of the chain; a lock binds a block only if
-every such DIP says so. A block that spends what a binding lock names for another transaction is
-invalid, as on develop, whatever the epoch of the lock: two locks of two epochs for two
-transactions that spend one input keep both out of every block that both bind.
-
-A node stores a verified lock that conflicts with a stored lock of another transaction and
-another epoch even while it does not have that lock's transaction. It also stores a lock that
-waits for its transaction once a lock it stores conflicts with it, in turn for the locks that this
-one conflicts with, unless a stored lock of its own epoch is in its way. So which locks a node
-holds does not depend on the order in which locks and transactions reached it. A lock held this
-way is also held against the blocks above the best ChainLock that already hold a conflicting
-transaction, locked or not, as block validation would hold it, against at most the 24 blocks
-below the tip.
-
-**Forgetting.** A DIP may say that a lock is forgotten, as a function of the active chain, the best
-ChainLock and the lock alone: one that binds nothing on any chain extending that ChainLock. A
-forgotten lock counts as absent everywhere, is dropped on arrival before its signature is checked,
-and is deleted. The node decides this anew at every tip change, ChainLock, reorganisation and
-start. A node starts with the best ChainLock that the coinbase of its tip carries, so a restart
-does not bring back a lock it had forgotten. A block's coinbase carries the ChainLock of its
-parent or an earlier block: a node restarted at tip `H` restores at most the ChainLock of `H - 1`,
-and forgets what the ChainLock of `H` makes forgotten once that ChainLock or block `H + 1`
-arrives. Nothing about it depends on the order in which locks, blocks and ChainLocks arrived. A lock
-is forgotten by its own standing only, never because a lock it builds on was. A lock that a
-ChainLocked block overrides is removed with every lock that builds on it, of every epoch, as on
-develop: every node that holds that ChainLock removes the same locks. A node
-keeps the recovered signature of a lock it received only if it took the lock.
-
-**Signing.** For a transaction and the tip, a DIP may say nothing about it; give the epochs a
-masternode may sign it under, each with which quorums may sign it; or say that the transaction is
-signed under no epoch now, in which case no masternode signs it. A masternode then considers only
-the per-event epochs given, where a DIP gives one; otherwise the fixed epochs given, in the order
-of their numbers, then epoch 0; epoch 0 where no DIP gives any. The order in which DIPs are
-considered does not matter. A masternode signs under the first epoch whose quorum, selected for
-each of its request ids at the tip, may sign it, else waits. A DIP may also say which quorums may
-sign a lock of any epoch that it lets bind; every candidate is signed only by a quorum that every
-DIP lets sign it. A masternode votes on no input in
-one epoch while it holds a vote on that input in another epoch for another transaction, until that
-epoch's locks are forgotten; the check and the vote are one step.
-The lock is of the first listed epoch in which every input's signature was recovered. A masternode
-tries every transaction without a binding lock again when what it may sign changes.
-
-**The ChainLock.** A DIP may let a lock that binds nothing in the next block still settle its
-transaction for the ChainLock signer, and for it alone; this DIP's kept locks of mined withdrawals
-are one such case. For everything else (the wallet, the RPCs, mining and CoinJoin) a transaction
-counts as locked only while one of its locks binds the next block.
-
-Two quorums sign the two epochs' ids of an input, so the vote check holds a masternode to one
-transaction per input only where it is a member of both. A double spend timed to the block at
-which an input's epoch changes, or one in which a DIP gives a transaction a per-event epoch and
-another transaction on the same input a different epoch, can still get a lock in each epoch if
-disjoint members sign them; both locks then keep both spends out of the blocks that both bind.
-
 ## InstantSend
 
 - No InstantSend lock overrides the block that sets an address. A lock made before `S` on a spend
@@ -318,8 +218,8 @@ disjoint members sign them; both locks then keep both spends out of the blocks t
   `C` and a coin `in0` keeps `in0` from any other spend until `S + K - 1`, as on develop, and
   binds nothing from `S + K`. The cost: a payment from a collateral pays its fee from the
   collateral. (A withdrawal pays the address the collateral's whole value and so needs a fee
-  input; it is not locked before it is mined in any case, see below.) This DIP's locks are develop's, of epoch 0: it gives and admits no epoch (its id 1 in
-  the section "InstantSend lock epochs" is reserved).
+  input; it is not locked before it is mined in any case, see below.) This DIP's locks are
+  develop's: the lock format, request ids, votes and signing are unchanged.
 - **Forgetting.** The final block is the best ChainLocked block or, with ChainLocks off, also
   the block as deep as the block of a mined transaction whose lock InstantSend forgets
   (`nInstantSendKeepLock`: 24 blocks on mainnet, 6 elsewhere), whichever is higher. A lock is
@@ -329,13 +229,17 @@ disjoint members sign them; both locks then keep both spends out of the blocks t
   final block covers that block; a node looks for such transactions in the 24 blocks below the
   tip only, so one mined deeper above the final block (ChainLocks stalled that long) has its lock
   forgotten as any other. A forgotten lock counts as absent and is deleted alone: a lock
-  that builds on it binds by its own inputs. A lock that arrives forgotten is dropped. **No
-  block removes a lock** otherwise, except as in develop, where a ChainLocked block overrides a
-  lock that binds it.
-- Forgetting a lock releases no vote: votes of epoch 0 count as on develop, so a coin that a
-  forgotten lock held (the collateral alone, for a lock made while the collateral was listed) can
-  only be locked again for the transaction it was voted for. Which locks bind a block is decided by the rule above, not by the order in which they
-  arrived: nodes that have the same ChainLock hold the same locks. A lock that binds nothing in
+  that builds on it binds by its own inputs. A lock that arrives forgotten is dropped before its
+  signature is checked. A node decides what is forgotten anew at every tip change, ChainLock,
+  reorganisation, start and the end of a block import. It starts with the best ChainLock that the
+  coinbase of its tip carries, the ChainLock of `H - 1` at most for a tip `H`, so a restart does
+  not bring back a lock it had forgotten; what the ChainLock of `H` makes forgotten goes once that
+  ChainLock or block `H + 1` arrives. **No block removes a lock** otherwise, except as in develop,
+  where a ChainLocked block overrides a lock that binds it and every lock that builds on it.
+- Forgetting a lock releases no vote: votes count as on develop, so a coin that a forgotten
+  lock held (the collateral alone, for a lock made while the collateral was listed) can only be
+  locked again for the transaction it was voted for. Which locks bind a block is decided by the
+  rule above, not by the order in which they arrived: nodes that have the same ChainLock hold the same locks. A lock that binds nothing in
   the next block takes nothing out of the mempool, and a transaction counts as locked (for the
   wallet's balances, RPCs, CoinJoin and mining) only while its lock binds the next block. A
   wallet asks again whether a transaction it once saw locked is still locked.
@@ -352,8 +256,7 @@ disjoint members sign them; both locks then keep both spends out of the blocks t
 - After a reorganisation the mempool drops every transaction that conflicts with a lock that
   binds the next block again.
 - Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
-  Once such a spend is mined they lock it as any mined transaction, under the epoch the other
-  rules give it (0 where none does). While its block is above the final block that lock is
+  Once such a spend is mined they lock it as any mined transaction. While its block is above the final block that lock is
   kept. It binds nothing and is not reported as locked; it counts only for the ChainLock of its
   block, which waits for a lock on each recent transaction and is then signed at once. Where a
   lock made before `S` on another spend of the collateral exists, the masternodes voted on the
