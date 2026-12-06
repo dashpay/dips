@@ -313,11 +313,11 @@ short enough that an address set before a break is in force soon after.
   - For `G` blocks after `operatorKeyHeight`, the BLS signature alone is accepted.
   - From `operatorKeyHeight + G` both are required; a missing lattice signature leaves an
     ordinary peer.
-  - A node closes each BLS-only connection of such a masternode at a random time, so that the
-    masternodes of one block do not all reconnect at once: when it first sees the connection
-    it draws a deadline uniformly within the next `G · nPowTargetSpacing / 2` seconds (12 hours
-    on mainnet and testnet, one hour on regtest), and closes the connection at that deadline or
-    at `operatorKeyHeight + G`, whichever comes first.
+  - A node keeps each BLS-only connection of such a masternode until the tip reaches
+    `operatorKeyHeight + G`, however long that takes, and closes it then. Quorums keep their
+    connections through the grace even when many masternodes register their keys in one block;
+    at that height only masternodes still without their key lose theirs, each at a height of its
+    own.
   - A BLS-only connection never takes the place of one with both keys; one with both keys
     replaces an older BLS-only one.
   - A lattice signature that fails scores 10. A second `MNAUTH` on a connection after one that
