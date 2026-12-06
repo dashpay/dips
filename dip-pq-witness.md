@@ -105,7 +105,9 @@ not that transaction.
 ## Block limits
 
 For the block after `prev`, with `S` the block size limit (2,000,000 bytes, or the adaptive
-limit where that is active):
+limit where that is active). Once witnesses are active, `S` is in units of virtual size: a
+block's virtual size is `weight / 4`, and it is what the block size check measures against `S`,
+as does the size a coinbase reports for the adaptive block size (`blockSizeCounted`).
 
 | Rule | Limit |
 |---|---|
@@ -115,7 +117,8 @@ limit where that is active):
 | transaction weight | 400,000 |
 | signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below |
 
-The base size of a block therefore stays within `S`. A block in which witnesses are not
+A block's virtual size is therefore at most `S`, and its base size, which is never larger,
+stays within `S` too. A block in which witnesses are not
 active and that has a witness is invalid (`bad-witness-premature`).
 
 Post-quantum spends per block stop growing with `S` once the witnesses of a block reach
@@ -205,7 +208,8 @@ for witnesses is sent the base form, serialized from the stored block.
   witness is missing from the copy shows `"witness_missing": true`. `getblock` shows
   `strippedsize` and `weight`.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
-  deployment's rule name; `data` is then the extended form and `hash` the txid.
+  deployment's rule name; `data` is then the extended form and `hash` the txid. Its
+  `sizelimit` bounds the virtual size of the block (`weightlimit / 4`).
 
 ## Key types 0x20 and 0x21: ML-DSA
 
