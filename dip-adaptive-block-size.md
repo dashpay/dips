@@ -99,7 +99,7 @@ Per-transaction limits (the 1,000,000-byte consensus transaction size limit, the
 
 ### Early Validation (Before Connection)
 
-Before `DEPLOYMENT_PQAI` is active, blocks arriving over P2P are bounded by 2,000,000 bytes and 40,000 sigops. Once `DEPLOYMENT_PQAI` is active, arrival validation bounds blocks by `ceiling` and `ceiling / 50` as a DoS cap, and exact rules 1–5 are enforced at connection (`ConnectBlock`).
+Before `DEPLOYMENT_PQAI` is active (when judged from a connected parent), blocks arriving over P2P are bounded by 2,000,000 bytes and 40,000 sigops. Once `DEPLOYMENT_PQAI` is active — or when a block arrives before its parent is connected — arrival validation bounds blocks by `ceiling` and `ceiling / 50` as a DoS cap, and exact rules 1–5 are enforced at connection (`ConnectBlock`).
 
 ### With Witnesses
 
