@@ -265,6 +265,9 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
   post-quantum address. Every RPC that builds a transaction, `sendall` included, returns an error instead.
 - **From the activation**, it does not offer such coins for a payment and lists them as not
   spendable, and it puts aside the payments it sent that the freeze makes invalid.
+- **From the activation**, a masternode collateral that the freeze exempts is offered only where it
+  is chosen, and the wallet builds no transaction that does not pay all of it to its withdrawal
+  address. From the lock-in it prepares no shared registration.
 - A governance proposal's collateral transaction may also have post-quantum outputs, such as
   change, when it is mined in a block for which `pqai2` is active. Its other outputs are still
   P2PKH or unspendable, and the burn it must carry is unchanged.
@@ -331,6 +334,17 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
   Platform parses them (`PQMasternodePayoutHeight`), or until `ecdsa_freeze` is locked in, which
   is therefore scheduled only after Platform parses them.
 - InstantSend: unchanged until the lock-in of the freeze; see above.
+
+## Open issues
+
+- A node refuses an AssumeUTXO snapshot of a chain on which `pqai2` is active. Such a node records
+  for each block whether it was connected under these rules, and connects again at start the
+  blocks that lack the record; the blocks below a snapshot's base have none until the background
+  chain state reaches them. Accepting such snapshots needs that check to count those blocks as
+  covered by the background chain state.
+- A shared masternode registered before the freeze activates keeps its collateral at the shared
+  collateral script, which only a dissolution spends, and the freeze refuses the dissolution: the
+  collateral stays where it is. A dissolution that the freeze accepts is in planning.
 
 ## Test vectors
 
