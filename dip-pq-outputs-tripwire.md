@@ -205,43 +205,51 @@ vectors, acceptance, storage and binding, forgetting and signing. This DIP defin
 ## InstantSend at the retirement
 
 **The signers.** Once a tripwire proof is in a block, masternodes sign no lock for a transaction
-that the retirement makes invalid, nor for one that spends from such a transaction in the mempool,
-nor for a transaction that is already in a block. They count a parent as locked only by a lock
-that will still bind once ECDSA is retired.
+that the retirement makes invalid, nor for one that spends from such a transaction in the mempool.
+They count a parent as locked only by a lock that will still bind once ECDSA is retired. They sign
+no lock for a transaction that is already in a block until the best ChainLock covers the block
+before the retirement; from then on every block that no ChainLock covers has ECDSA retired, and a
+transaction in one is locked after the fact under epoch 1.
 
-**The retirement epoch.** Epoch 1 can exist where post-quantum outputs can activate. With the
-tripwire proof in the chain of the tip, a masternode signs a transaction under epoch 1 if the quorum
-selected for each epoch-1 id has its cycle (the block its `cycleHash` names) in the chain at a height
-of at least `retirement_height − grace`, the height of the proof; otherwise, below the retirement
-only, under epoch 0 with any quorum; otherwise it waits. From the retirement on, a lock of any
-epoch other than 0, whichever DIP gives it its epoch, is signed only by such a quorum, and none of
-epoch 0 is signed.
+**The retirement epoch.** A lock of epoch 1 is accepted only where the tripwire proof is in the
+chain of the tip; before that it is dropped as a lock of an unknown version is. With the proof in
+the chain, the era is 1, a masternode signs every transaction under epoch 1 and none under epoch 0,
+and a lock of any epoch other than 0, whichever DIP gives it its epoch, is signed only by a quorum
+of the new era: one whose cycle (the block its `cycleHash` names) is in the chain at a height of at
+least `retirement_height − grace`, the height of the proof. A transaction with an input whose
+selected quorum is older waits for one of the new era.
 
 **The rule.** A lock binds the block built on block `P` if ECDSA is not retired for that block, or
-if its epoch is not 0 and the cycle of its quorum is in the chain of `P` at a height of at least
-`retirement_height − grace`. This is what the retirement asks of every lock; a DIP that gives a
-lock another epoch may ask more of it, and the lock binds only if every such DIP lets it. The members of such a quorum knew of the retirement when they were
-chosen and lock nothing it makes invalid. Every node judges each block by its own height: below
-the retirement every lock binds, as on develop; at or above it only those locks.
+if its epoch is neither 0 nor an event epoch of era 0 and the cycle of its quorum is in the chain
+of `P` at a height of at least `retirement_height − grace`. This is what the retirement asks of
+every lock; a DIP that gives a lock another epoch may ask more of it, and the lock binds only if
+every such DIP lets it. The members of such a quorum knew of the retirement when they were chosen
+and lock nothing it makes invalid. Every node judges each block by its own height: below the
+retirement every lock binds, as on develop; at or above it only those locks.
 
 **Forgetting.** Once the best ChainLock is in the active chain at or above `retirement_height`,
-every lock of epoch 0 is forgotten. Until then it stays: a chain may still go back below the
-retirement, where it binds. (A lock of epoch 1 from a quorum of an older cycle, which no honest
-masternode signs, is kept but binds nothing from the retirement on.) A node whose chain changes so that a lock binds again, back
-below the retirement or to a branch that holds the cycle of the lock's quorum, removes from its
-mempool every transaction that conflicts with that lock. From the retirement on, a payment in no
-block counts as locked, for the wallet and for every RPC, only by a lock that binds the next block.
+every lock that a quorum of the old era signed is forgotten: every lock of epoch 0 and of an event
+epoch of era 0, and every lock whose quorum's cycle is in the active chain below the proof. Until
+then it stays: a chain may still go back below the retirement, where it binds. A node starts with
+the best ChainLock that the coinbase of its tip carries, so a restart forgets nothing it had
+forgotten. A node whose chain changes so that a lock binds again, back below the retirement or to
+a branch that holds the cycle of the lock's quorum, removes from its mempool every transaction that
+conflicts with that lock. From the retirement on, a payment in no block counts as locked, for the
+wallet and for every RPC, only by a lock that binds the next block.
 
-**First cost.** A payment from post-quantum outputs that an older quorum locked, and that is still
-in no block at the retirement, loses that lock there. It stays valid; masternodes lock it again
-under epoch 1 once a newer quorum is selected for it, and until then it waits for a block, about
-one block on mainnet. Its lock must be at least 3687 blocks old on mainnet for this to happen,
-because no older quorum signs after its cycle plus the grace period.
+**First cost.** A payment from post-quantum outputs that was locked before the proof, and that is
+still in no block at the retirement, loses that lock there. It stays valid; masternodes lock it
+again under epoch 1, and until then it waits for a block, about one block on mainnet. Its lock is
+at least the grace period old, 4032 blocks on mainnet, because no lock of epoch 0 is signed after
+the proof.
 
-**Second cost.** A place in the quorum rotation that an older quorum still holds at the retirement
-makes no lock that binds until a DKG there succeeds, so about 1/32 of payments wait for a
-ChainLock meanwhile. With the grace period of two cycles, the mining window and the signing offset,
-that takes failed DKGs at that place: 13 in a row on mainnet, 2 on testnet.
+**Second cost.** From the proof until a quorum of the new era holds each place in the quorum
+rotation, a payment with an input that falls to an older quorum is not locked, and waits for a
+ChainLock. The first cycle that begins after the proof brings such quorums once its commitments
+are mined, so for up to about one cycle all payments wait, and fewer as the places are taken. A
+place whose DKG fails waits for the next cycle. With the grace period of two cycles, the mining
+window and the signing offset, a place still held by an older quorum at the retirement takes 13
+failed DKGs in a row there on mainnet, 2 on testnet.
 
 ## Relay policy
 
