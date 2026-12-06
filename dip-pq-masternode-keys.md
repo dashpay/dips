@@ -183,13 +183,33 @@ masternode does not have is `bad-protx-pq-auth`.
 
 - No InstantSend lock overrides the block that sets an address. A lock made before `S` on a spend
   of the collateral binds, as any lock does, below `S + K`.
-- **A lock that has among its inputs a collateral whose address is in force at a block decides
-  nothing about that block, for any of its inputs.** The same holds for the mempool, at the
-  tip's height plus one. A block that conflicts with such a lock removes it when the block is
-  connected, as a ChainLock does, also during initial block download.
-- A lock that arrives after a block that conflicts with it is dropped the same way if the lowest
-  conflicting block of the active chain is one the lock decides nothing about; otherwise
-  develop's rule applies. A node that had the lock first and one that learns it late agree.
+- **A lock binds nothing in a block, for any of its inputs, if one of its inputs is a collateral
+  whose address is in force at that block, or whose address a block of the same chain ended
+  while it was in force** (by spending the collateral at a height `>= S + K`). The mempool
+  applies the same rule at the tip's height plus one. Whether a lock binds a block depends on
+  the chain alone: as it connects a block, every node records the height and hash of each
+  collateral whose address the block ended in force, and the record counts only where that block
+  is an ancestor. A lock whose ending block a reorganisation removed binds again.
+- **No block removes a lock.** Below the block from which a lock binds nothing, a chain can still
+  go until a ChainLock covers that block. A lock is removed once it binds nothing in the block
+  after the best ChainLocked block, or, with ChainLocks off, after the block as deep as the block
+  of a mined transaction whose lock InstantSend forgets (`nInstantSendKeepLock`: 24 blocks on
+  mainnet, 6 elsewhere), whichever is higher. It then binds nothing on any chain a node can still
+  take. A node removes such a lock when a block has spent one of its inputs otherwise, and
+  whenever it finds the lock in the way of another transaction or lock.
+- A lock that arrives when it already binds nothing in that sense is dropped. A lock that arrives
+  after blocks that conflict with it invalidates none in which it binds nothing, whatever the
+  node saw before; develop's rule applies to the others.
+- A lock on an input of a stored lock that binds nothing at the tip, or will once `S + K` is
+  reached, is neither taken beside it nor dropped: it is held until the stored lock is removed as
+  above, and then verified and taken. Masternodes sign no lock that conflicts with a stored lock
+  before then, and try again afterwards. When a node removes a lock this way it forgets its own
+  vote on each input of the lock and on the lock's request, and the recovered signatures for
+  them, where they are for the removed lock's transaction, so that the quorum can sign the spend
+  that replaces it. Nodes that have the same ChainLock hold the same locks, whatever the order in
+  which the locks arrived.
+- After a reorganisation the mempool drops every transaction that conflicts with a lock that
+  binds the next block again.
 - Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
 
 **What this gives up.** A lock made before `S` protects a payment from the collateral only until
@@ -200,10 +220,10 @@ spend does. A merchant who sees such a lock sees `withdrawalAddressEffectiveHeig
 masternode's entry. **Why 576:** one day of blocks. That is longer than any locked transaction
 waits to be mined in practice (a lock asks for its transaction at once, and miners take it in
 the next block). It is also short enough that an address set before a break is in force soon
-after. A node that removed a lock in a block does not restore it if a reorganisation
-disconnects that block; a node that never connected that block keeps it. If the reorganisation
-also takes away `S`, the two then judge a conflicting block differently, as develop's nodes do
-when one holds a lock and another does not. ChainLocks settle both cases, as they do in develop.
+after. Until the ChainLock that removes a lock, a node that holds back a newer lock on one of its
+inputs judges a block above `S + K` that spends that input otherwise as a node judges one with a
+lock it has not received, as in develop; the ChainLock settles it. A held lock is kept in memory
+only: a node restarted before that ChainLock has it again when a peer relays it.
 
 ## The deadline
 
