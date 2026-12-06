@@ -59,7 +59,10 @@ None of these is an option.
   `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
   32-byte seed.
 - A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-384).
-  It signs nothing in this specification except its proof of possession.
+  In this specification it signs nothing but its proof of possession. A BLS24-509 key never signs
+  a provider transaction: it signs quorums, `mnauth`, governance and CoinJoin only (per the
+  BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the retirement of ECDSA,
+  whichever comes first, provider transactions are signed with the masternode's lattice keys.
 - **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
 - **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
   `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
@@ -133,7 +136,7 @@ the list as the block has built it so far in a block):
 
 | `nAuth` | Allowed when | May | Reject |
 |---|---|---|---|
-| 1 | no lattice owner key, not shared | must set an owner key; may set any other key and the address. **Clears roles 3 and 4 unless it names them again** | `bad-protx-pq-auth`, `-bootstrap` |
+| 1 | no lattice owner key, not shared | must set an owner key; may set any other key and the address. **Clears roles 3 and 4 unless it names them again**; from the second deployment (`pqai2`) it must name the masternode's role 4 key again if it has one | `bad-protx-pq-auth`, `-bootstrap`, `bad-protx-bls24-auth-key-set` |
 | 2 | `pqAuth` is the owner key | set, replace any key; set or replace the address | `bad-protx-pq-auth`, `-sig` |
 | 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
 
