@@ -179,7 +179,13 @@ transaction input:
 
 - provider updates authorised by an owner's ECDSA key or an operator's BLS key (ProUpRegTx,
   ProUpServTx, ProUpRevTx, the shared-masternode transactions, and registrations with external
-  collateral) are invalid;
+  collateral) are invalid. Where the masternode keys DIP ("Post-Quantum Masternode Keys and the
+  Predefined Withdrawal Address") is active, a provider transaction needs a lattice signature
+  instead: `ProUpServTx` and `ProUpRevTx` the operator's (a BLS12-381 signature alone gives
+  `bad-protx-bls-retired`), `ProUpRegTx` the owner's (`bad-protx-ecdsa-retired`), and its
+  key-registration transaction the owner's (`bad-protx-pq-auth-retired`; authorisation by the
+  ECDSA owner key or the BLS operator key is refused). BLS24-509 keys never sign provider
+  transactions. Without that DIP no lattice key exists, and the rule above refuses them all;
 - asset unlocks and masternode hard-fork signals are invalid;
 - no superblock is paid, and a quorum commitment no longer counts against a masternode.
 
@@ -188,6 +194,66 @@ A masternode's payout and collateral scripts may be post-quantum outputs from
 set, from the block that holds the tripwire proof. Both are unset on mainnet and testnet until
 Dash Platform can parse such a payout.
 
+## InstantSend lock epochs
+
+This section describes a mechanism that other DIPs may use; this DIP's own use of it follows.
+
+**Epochs.** An `ISDLOCK` of version 1 is develop's lock, of epoch 0. Version 2 adds a `uint32`
+field `epoch`, little-endian, after `cycleHash`; its epoch is never 0, and a version 1 lock is
+never of another epoch. The numbers are consensus-visible and partitioned: 0 is develop's; 1 to
+`0x7fffffff` are fixed epochs, each defined by one DIP (1: this DIP's retirement epoch);
+`0x80000000 | h` are per-event epochs, `h` the height of the block whose event opened the epoch.
+
+**Request ids.** For epoch 0 they are develop's. For any other epoch `e`, the id of an input is
+`SHA256d(ser("inlock") ‖ outpoint ‖ ser32(e))` and the id of the lock is
+`SHA256d(ser("islock") ‖ ser(inputs) ‖ ser32(e))`, `ser` as in develop. Votes, recovered signatures,
+signing sessions and the stored locks are keyed by these ids, so the artefacts of two epochs never
+meet: none is erased to make way for another, and each expires as on develop.
+
+Test vectors, for the input with transaction hash `0x00…01` (the byte `01` first in serialized
+order) and index 3, ids shown as in RPC output (byte-reversed):
+
+| Epoch | Input id | Lock id (that input alone) |
+| --- | --- | --- |
+| 0 | `b9c1baac5a326be96416bfa2221345d4207e501efad9fb4a4527ae82af9a4724` | `15b1a05f1a90e68d3c16960b739e2709e9926d994622de290705a14ff07fb2ee` |
+| 1 | `730812752de9bf9db6b3907735370ec376b96c2ee2c08835f765e85ff1d6436a` | `cbc3400f7180d5d7b1af92026f14eec2e98d386d07c3435c1551892e3111ae46` |
+| `0x80000005` | `09302e6ed2c23f85ee7890068e4267617f29773b4426774a1445a217a82ca57c` | `389098131b1826b7d8864da258425e2c02bf311e23cf717777b7dcc84a7a6b51` |
+
+**Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch can activate;
+elsewhere it is ignored as any unknown version is, so a chain where none can is develop's.
+
+**Storage and binding.** A node stores at most one lock per input and per transaction in each
+epoch; locks of different epochs on one input are stored side by side, whatever came first. A DIP
+says which of its locks bind which block, as a function of the chain; a lock binds a block only if
+every such DIP says so. A block that spends what a binding lock names for another transaction is
+invalid, as on develop, whatever the epoch of the lock: two locks of two epochs for two
+transactions that spend one input keep both out of every block that both bind.
+
+**Forgetting.** A DIP may say that a lock is forgotten, as a function of the active chain, the best
+ChainLock and the lock alone: one that binds nothing on any chain extending that ChainLock. A
+forgotten lock counts as absent everywhere, is dropped on arrival before its signature is checked,
+and is deleted. The node decides this anew at every tip change, ChainLock, reorganisation and
+start; nothing about it depends on the order in which locks, blocks and ChainLocks arrived. A lock
+is forgotten by its own standing only, never because a lock it builds on was. A lock that a
+ChainLocked block overrides is removed with every lock that builds on it, of every epoch, as on
+develop: every node that holds that ChainLock removes the same locks. A node
+keeps the recovered signature of a lock it received only if it took the lock.
+
+**Signing.** A DIP may list, for a transaction and the tip, the epochs a masternode may sign it
+under, best first, each with which quorums may sign it. A masternode signs under the first whose
+quorum, selected for each of its request ids at the tip, may sign it, else waits; with no list,
+epoch 0. A DIP may also say which quorums may sign a lock of any epoch that it lets bind; every
+candidate is signed only by a quorum that every DIP lets sign it. A masternode votes on no input in
+one epoch while it holds a vote on that input in another epoch for another transaction, until that
+epoch's locks are forgotten; the check and the vote are one step.
+The lock is of the first listed epoch in which every input's signature was recovered. A masternode
+tries every transaction without a binding lock again when what it may sign changes.
+
+Two quorums sign the two epochs' ids of an input, so the vote check holds a masternode to one
+transaction per input only where it is a member of both. A double spend timed to the block at
+which an input's epoch changes, signed by disjoint members, can still get a lock in each epoch;
+both then keep both spends out of the blocks they bind.
+
 ## InstantSend at the retirement
 
 **The signers.** Once a tripwire proof is in a block, masternodes sign no lock for a transaction
@@ -195,41 +261,32 @@ that the retirement makes invalid, nor for one that spends from such a transacti
 nor for a transaction that is already in a block. They count a parent as locked only by a lock
 that will still bind once ECDSA is retired.
 
-**The rule.** A lock binds the block built on block `P` if ECDSA is not retired for that block, or
-if the cycle of the quorum that signed the lock (the block its `cycleHash` names) is in the chain of
-`P` at a height of at least `retirement_height − grace`, the height of the proof. The members of
-such a quorum knew of the retirement when they were chosen and lock nothing it makes invalid. A
-lock of an older quorum binds every block below `retirement_height` and no block at or above it.
-Every node judges each block by its own height: a block below the retirement that spends what a
-binding lock names for another transaction is invalid, as on develop, and a block at or above it
-is judged only against locks of newer quorums. Locks of older quorums are not judged by their
-transaction: what the chain holds is enough, and every node decides alike.
+**The retirement epoch.** Epoch 1 can exist where post-quantum outputs can activate. With the
+tripwire proof in the chain of the tip, a masternode signs a transaction under epoch 1 if the quorum
+selected for each epoch-1 id has its cycle (the block its `cycleHash` names) in the chain at a height
+of at least `retirement_height − grace`, the height of the proof; otherwise, below the retirement
+only, under epoch 0 with any quorum; otherwise it waits. From the retirement on, a lock of any
+epoch other than 0, whichever DIP gives it its epoch, is signed only by such a quorum, and none of
+epoch 0 is signed.
 
-**The condition.** A node drops a lock of an older quorum when it arrives only once a ChainLock
-covers the block at `retirement_height`. Before that it takes the lock as develop does, under the
-rule above, and removes none: until that ChainLock a chain may still leave the retirement block,
-and below it the lock binds. A node whose chain changes so that a lock binds again, back below the
-retirement or to a branch that holds the cycle of the lock's quorum, removes from its mempool
-every transaction that conflicts with that lock. When that ChainLock comes, the node forgets, once, every lock of an
-older quorum whose transaction is in no block, and every such lock that waits for its transaction.
-A lock of a newer quorum that names an input of a stored lock of an older quorum is held until
-that ChainLock and taken then, so that every node holds the same locks once it has the same
-ChainLock, whatever came first. The masternodes sign no lock that conflicts with a stored one. At
-that ChainLock each node also forgets, for every lock it forgets, the recovered signatures for its
-inputs and for the lock itself where they are for that lock's transaction, and each masternode its
-votes on them, which would otherwise keep it from voting on them for another transaction until they
-expire; the masternodes then try again the transactions such a lock kept from being locked. The
-votes for a lock that builds on a forgotten one stay until they expire, and a forgotten transaction
-is locked again only by a quorum other than the one that locked it. A lock held
-back is kept in memory: a node restarted before that ChainLock is, until it has the lock again, a
-node that never received it, as on develop. It may have the lock again from an outbound peer
-that has taken it, through the mempool request a node makes on start (`-syncmempool`, on by
-default, each peer at most once in a while); otherwise it does not. From the
-retirement on, a payment in no block counts as locked, for the wallet and for every RPC, only by
-a lock that binds the next block.
+**The rule.** A lock binds the block built on block `P` if ECDSA is not retired for that block, or
+if its epoch is not 0 and the cycle of its quorum is in the chain of `P` at a height of at least
+`retirement_height − grace`. This is what the retirement asks of every lock; a DIP that gives a
+lock another epoch may ask more of it, and the lock binds only if every such DIP lets it. The members of such a quorum knew of the retirement when they were
+chosen and lock nothing it makes invalid. Every node judges each block by its own height: below
+the retirement every lock binds, as on develop; at or above it only those locks.
+
+**Forgetting.** Once the best ChainLock is in the active chain at or above `retirement_height`,
+every lock of epoch 0 is forgotten. Until then it stays: a chain may still go back below the
+retirement, where it binds. (A lock of epoch 1 from a quorum of an older cycle, which no honest
+masternode signs, is kept but binds nothing from the retirement on.) A node whose chain changes so that a lock binds again, back
+below the retirement or to a branch that holds the cycle of the lock's quorum, removes from its
+mempool every transaction that conflicts with that lock. From the retirement on, a payment in no
+block counts as locked, for the wallet and for every RPC, only by a lock that binds the next block.
 
 **First cost.** A payment from post-quantum outputs that an older quorum locked, and that is still
-in no block at the retirement, loses its lock there. It stays valid and waits for a block, about
+in no block at the retirement, loses that lock there. It stays valid; masternodes lock it again
+under epoch 1 once a newer quorum is selected for it, and until then it waits for a block, about
 one block on mainnet. Its lock must be at least 3687 blocks old on mainnet for this to happen,
 because no older quorum signs after its cycle plus the grace period.
 
