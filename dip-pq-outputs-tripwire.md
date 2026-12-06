@@ -224,8 +224,10 @@ post-quantum authorising signature. Where the masternode keys DIP is active:
   signed with it; otherwise `bad-protx-ecdsa-retired`.
 - The key-registration transaction is valid only if the owner's lattice key authorises it.
   Authorisation by the ECDSA owner key or the BLS operator key gives `bad-protx-pq-auth-retired`.
-- The shared-masternode transactions, registrations with external collateral, and every other
-  provider transaction that an ECDSA key authorises are invalid (`bad-protx-ecdsa-retired`).
+- The shared-masternode transactions, a shared registration that brings its collateral among
+  them (its share owners join by ECDSA signatures, and only a dissolution they sign so would spend
+  it), registrations with external collateral, and every other provider transaction that an ECDSA
+  key authorises are invalid (`bad-protx-ecdsa-retired`).
 
 BLS24-509 keys never sign provider transactions. Without that DIP no lattice key exists, and every
 provider transaction that an ECDSA or BLS key authorises is invalid. The reject reasons keep the
@@ -260,7 +262,7 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
   may create one; it simply freezes.
 - **From the lock-in**, the wallet makes no output of more than 100 DASH whose spend rests on
   ECDSA alone (P2PKH, P2PK, bare multisig, P2SH), change included, and sends its change to a
-  post-quantum address. The RPCs that build transactions return an error instead.
+  post-quantum address. Every RPC that builds a transaction, `sendall` included, returns an error instead.
 - **From the activation**, it does not offer such coins for a payment and lists them as not
   spendable, and it puts aside the payments it sent that the freeze makes invalid.
 - A governance proposal's collateral transaction may also have post-quantum outputs, such as
@@ -271,8 +273,11 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
 
 A masternode's payout and collateral scripts may be post-quantum outputs from
 `PQMasternodePayoutHeight`, and, where the chain parameter `PQMasternodePayoutsWithFreeze` is set,
-from the first block at which `ecdsa_freeze` is locked in, so that owners can move in time. Both
-are unset on mainnet and testnet until Dash Platform can parse such a payout.
+from the first block at which `ecdsa_freeze` is locked in, so that owners can move in time.
+`PQMasternodePayoutsWithFreeze` is set on every network, and `PQMasternodePayoutHeight` is unset
+on mainnet and testnet. So Dash Platform must parse post-quantum payout and withdrawal scripts
+before `ecdsa_freeze` is scheduled there: otherwise masternodes could be paid, and withdraw their
+collateral, only to outputs that the freeze freezes.
 
 ## Removed from earlier drafts
 
@@ -323,7 +328,8 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 - Light clients and explorers: must parse the 52-character address and the `OP_2 <32 bytes>`
   script, and, from the freeze, should not show a large ECDSA-only coin as spendable.
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
-  Platform parses them (`PQMasternodePayoutHeight`).
+  Platform parses them (`PQMasternodePayoutHeight`), or until `ecdsa_freeze` is locked in, which
+  is therefore scheduled only after Platform parses them.
 - InstantSend: unchanged until the lock-in of the freeze; see above.
 
 ## Test vectors
