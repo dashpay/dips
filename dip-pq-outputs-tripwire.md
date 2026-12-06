@@ -214,8 +214,13 @@ every transaction that conflicts with that lock. When that ChainLock comes, the 
 older quorum whose transaction is in no block, and every such lock that waits for its transaction.
 A lock of a newer quorum that names an input of a stored lock of an older quorum is held until
 that ChainLock and taken then, so that every node holds the same locks once it has the same
-ChainLock, whatever came first. The masternodes sign no lock that conflicts with a stored one, and
-at that ChainLock try again the transactions such a lock kept from being locked. A lock held
+ChainLock, whatever came first. The masternodes sign no lock that conflicts with a stored one. At
+that ChainLock each node also forgets, for every lock it forgets, the recovered signatures for its
+inputs and for the lock itself where they are for that lock's transaction, and each masternode its
+votes on them, which would otherwise keep it from voting on them for another transaction until they
+expire; the masternodes then try again the transactions such a lock kept from being locked. The
+votes for a lock that builds on a forgotten one stay until they expire, and a forgotten transaction
+is locked again only by a quorum other than the one that locked it. A lock held
 back is kept in memory: a node restarted before that ChainLock is, until it has the lock again, a
 node that never received it, as on develop. It may have the lock again from an outbound peer
 that has taken it, through the mempool request a node makes on start (`-syncmempool`, on by
