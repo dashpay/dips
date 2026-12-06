@@ -163,8 +163,12 @@ role 4 of the entry's key entries, and the entry holds it nowhere else.
 
 A key on BLS24-509 never signs a provider transaction. The operator's BLS12-381 key signs its provider transactions
 (`ProUpServTx`, `ProUpRevTx`, and its registration of its own keys in a ProUpPqTx of the masternode-keys DIP) until
-`S`, whether or not the masternode has a key of this curve; from `S` no BLS key authorises a provider transaction,
-and the masternode's lattice keys of the masternode-keys DIP do.
+`S`, whether or not the masternode has a key of this curve; while `DEPLOYMENT_PQAI2` is active and before `S` an empty
+BLS signature there is invalid (`bad-protx-sig-before-switch`). From `S` no BLS key authorises a provider
+transaction: a `ProUpServTx` or `ProUpRevTx` carries the empty BLS signature, encoded as its zero bytes, and the
+operator's lattice key (role 3 of the masternode-keys DIP) authorises it alone. One with a BLS signature, or of a
+masternode without that key, is invalid (`bad-protx-bls-retired`); another encoding of the empty signature is a
+signature that fails.
 
 From `A` the owner's first lattice key, where an ECDSA owner key signs for it (the masternode-keys DIP's bootstrap),
 names the masternode's operator key on BLS24-509 again if it has one: a bootstrap that leaves it out or names
