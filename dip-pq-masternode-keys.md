@@ -163,7 +163,9 @@ masternode does not have is `bad-protx-pq-auth`.
 
 ## The predefined withdrawal address
 
-- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1. The script is P2PKH or P2SH, or a
+- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1; from the first block in which the ECDSA
+  freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`; the
+  post-quantum outputs DIP, "Provider transactions"). The script is P2PKH or P2SH, or a
   post-quantum output where masternode payout scripts may be ones (see below), and is not the
   collateral's own. The collateral is a P2PKH output. The masternode is not shared.
   `collateralSig` is the collateral key's message signature over:
@@ -171,7 +173,8 @@ masternode does not have is `bad-protx-pq-auth`.
       <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
 
   `<address>` is the address as a wallet shows it: for a post-quantum output, its post-quantum
-  address.
+  address, the Base58Check of the two-byte prefix and the root (the post-quantum outputs DIP,
+  "The output type", **Address**), rebuilt from the script's bytes.
 
   It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
   then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
