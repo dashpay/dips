@@ -206,11 +206,19 @@ the section "InstantSend". It ships with this DIP's deployment.
 **Epochs.** An `ISDLOCK` of version 1 is develop's lock, of epoch 0. Version 2 adds a `uint32`
 field `epoch`, little-endian, after `cycleHash`, and keeps the BLS12-381 signature; its epoch is
 never 0, and a version 1 lock is never of another epoch. Version 3 (an epoch, then a BLS24-509
-signature) is defined by the BLS24-509 quorums DIP (dashpay/dips#201). The numbers are consensus-visible and partitioned: 0 is develop's; 1 to
-`0x7fffffff` are fixed epochs, each defined by one DIP (1: the retirement epoch of the post-quantum
-outputs DIP, dashpay/dips#202); per-event epochs have the high bit set, and the DIP that opens a
-per-event epoch defines its low 31 bits. The first such definition is this DIP's collateral epoch
-(section "InstantSend").
+signature) is defined by the BLS24-509 quorums DIP (dashpay/dips#201).
+
+The numbers are consensus-visible and partitioned. 0 is develop's. 1 to `0x7fffffff` are fixed
+epochs, each defined by one DIP (1: the retirement epoch of the post-quantum outputs DIP,
+dashpay/dips#202). An epoch with bit 31 set is a per-event epoch:
+
+- bits 30–29 name the DIP that defines it (0 is reserved; 1 is this DIP's collateral epochs,
+  section "InstantSend");
+- bit 28 is the era in which the lock was signed;
+- bits 27–0 are defined by that DIP.
+
+The era is 0 unless a DIP sets it to 1; the post-quantum outputs DIP does so from its tripwire
+proof on. A DIP admits only per-event epochs that carry its own id.
 
 **Request ids.** For epoch 0 they are develop's. For any other epoch `e`, the id of an input is
 `SHA256d(ser("inlock") ‖ outpoint ‖ ser32(e))` and the id of the lock is
@@ -227,8 +235,13 @@ order) and index 3, ids shown as in RPC output (byte-reversed):
 | 1 | `730812752de9bf9db6b3907735370ec376b96c2ee2c08835f765e85ff1d6436a` | `cbc3400f7180d5d7b1af92026f14eec2e98d386d07c3435c1551892e3111ae46` |
 | `0x80000005` | `09302e6ed2c23f85ee7890068e4267617f29773b4426774a1445a217a82ca57c` | `389098131b1826b7d8864da258425e2c02bf311e23cf717777b7dcc84a7a6b51` |
 
-**Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch can activate;
-elsewhere it is ignored as any unknown version is, so a chain where none can is develop's.
+The per-event row is the raw number `0x80000005`, of the reserved id 0: ids do not read the
+layout.
+
+**Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch admits it at
+the tip, which means that DIP is active there: this DIP's epochs from `A` on, the retirement epoch
+once the tripwire proof is in the chain. Anywhere else a version 2 lock is ignored, unscored, as
+any unknown version is, so a chain where no DIP admits one behaves as develop does.
 
 **Storage and binding.** A node stores at most one lock per input and per transaction in each
 epoch; locks of different epochs on one input are stored side by side, whatever came first. A DIP
@@ -237,30 +250,50 @@ every such DIP says so. A block that spends what a binding lock names for anothe
 invalid, as on develop, whatever the epoch of the lock: two locks of two epochs for two
 transactions that spend one input keep both out of every block that both bind.
 
+A node stores a verified lock that conflicts with a stored lock of another transaction and
+another epoch even while it does not have that lock's transaction. It also stores a lock that
+waits for its transaction once a lock it stores conflicts with it, in turn for the locks that this
+one conflicts with, unless a stored lock of its own epoch is in its way. So which locks a node
+holds does not depend on the order in which locks and transactions reached it. A lock held this
+way is also held against the blocks above the best ChainLock that already hold a conflicting
+transaction, locked or not, as block validation would hold it; without a ChainLock, against at
+most 24 blocks.
+
 **Forgetting.** A DIP may say that a lock is forgotten, as a function of the active chain, the best
 ChainLock and the lock alone: one that binds nothing on any chain extending that ChainLock. A
 forgotten lock counts as absent everywhere, is dropped on arrival before its signature is checked,
 and is deleted. The node decides this anew at every tip change, ChainLock, reorganisation and
-start; nothing about it depends on the order in which locks, blocks and ChainLocks arrived. A lock
+start. A node starts with the best ChainLock that the coinbase of its tip carries, so a restart
+does not bring back a lock it had forgotten. Nothing about it depends on the order in which locks, blocks and ChainLocks arrived. A lock
 is forgotten by its own standing only, never because a lock it builds on was. A lock that a
 ChainLocked block overrides is removed with every lock that builds on it, of every epoch, as on
 develop: every node that holds that ChainLock removes the same locks. A node
 keeps the recovered signature of a lock it received only if it took the lock.
 
-**Signing.** A DIP may list, for a transaction and the tip, the epochs a masternode may sign it
-under, best first, each with which quorums may sign it. A masternode signs under the first whose
-quorum, selected for each of its request ids at the tip, may sign it, else waits; with no list,
-epoch 0. A DIP may also say which quorums may sign a lock of any epoch that it lets bind; every
-candidate is signed only by a quorum that every DIP lets sign it. A masternode votes on no input in
+**Signing.** For a transaction and the tip, a DIP may say nothing about it; give the epochs a
+masternode may sign it under, each with which quorums may sign it; or say that the transaction is
+signed under no epoch now, in which case no masternode signs it. A masternode then considers only
+the per-event epochs given, where a DIP gives one; otherwise the fixed epochs given, in the order
+of their numbers, then epoch 0; epoch 0 where no DIP gives any. The order in which DIPs are
+considered does not matter. A masternode signs under the first epoch whose quorum, selected for
+each of its request ids at the tip, may sign it, else waits. A DIP may also say which quorums may
+sign a lock of any epoch that it lets bind; every candidate is signed only by a quorum that every
+DIP lets sign it. A masternode votes on no input in
 one epoch while it holds a vote on that input in another epoch for another transaction, until that
 epoch's locks are forgotten; the check and the vote are one step.
 The lock is of the first listed epoch in which every input's signature was recovered. A masternode
 tries every transaction without a binding lock again when what it may sign changes.
 
+**The ChainLock.** A DIP may let a lock that binds nothing in the next block still settle its
+transaction for the ChainLock signer, and for it alone; this DIP's kept locks of mined withdrawals
+are one such case. For everything else (the wallet, the RPCs, mining and CoinJoin) a transaction
+counts as locked only while one of its locks binds the next block.
+
 Two quorums sign the two epochs' ids of an input, so the vote check holds a masternode to one
 transaction per input only where it is a member of both. A double spend timed to the block at
-which an input's epoch changes, signed by disjoint members, can still get a lock in each epoch;
-both then keep both spends out of the blocks they bind.
+which an input's epoch changes, or one in which a DIP gives a transaction a per-event epoch and
+another transaction on the same input a different epoch, can still get a lock in each epoch if
+disjoint members sign them; both locks then keep both spends out of the blocks that both bind.
 
 ## InstantSend
 
@@ -276,18 +309,18 @@ both then keep both spends out of the blocks they bind.
 - **Collateral epochs.** From `A` on, locks have the epochs of the section "InstantSend lock
   epochs" above; before it masternodes sign every transaction in epoch 0. This DIP defines the first per-event epochs: their low 31 bits
   come from a collateral. A transaction that spends the collateral of a masternode listed
-  at the tip is signed under the epoch of that collateral; masternodes sign no lock for a
-  transaction that spends more than one, whose lock would keep one collateral's epoch on inputs
-  that another's address released. Every other transaction is signed in epoch 0, develop's. The
-  epoch of a collateral is
+  at the tip is signed under the epoch of that collateral, and under no other. A transaction that
+  spends more than one is signed under no epoch (its lock would keep one collateral's epoch on
+  inputs that another's address released). This DIP says nothing about any other transaction.
+  The epoch of a collateral, in the era of the tip, is
 
   ```
-  CollateralEpoch(outpoint) = 0x80000000 | (LE32(SHA256d(outpoint)[0..4]) & 0x7fffffff)
+  CollateralEpoch(outpoint) = 0x80000000 | (1 << 29) | (era << 28) | (LE32(SHA256d(outpoint)[0..4]) & 0x0fffffff)
   ```
 
   where `outpoint` is serialized as its 32-byte txid followed by its index as a little-endian
   32-bit number, and `LE32` reads the first four bytes of the hash as a little-endian number.
-  Two collaterals can share an epoch (one pair in 2^31, or about 2^31 hashes for someone who
+  Two collaterals can share an epoch (one pair in 2^28, or about 2^28 hashes for someone who
   grinds an outpoint to match another): that costs liveness only, since an epoch is forgotten
   only when no collateral of it may still have a lock that binds, so a coin locked together with
   one of them may wait longer for a new lock.
@@ -301,12 +334,12 @@ both then keep both spends out of the blocks they bind.
   that builds on it binds by its own inputs. A lock that arrives forgotten is dropped. **No
   block removes a lock** otherwise, except as in develop, where a ChainLocked block overrides a
   lock that binds it.
-- An epoch is forgotten once no collateral of it that is listed at any block from the final
-  block to the tip, with or without an address, may still have a lock that binds after the final
-  block (a collateral spent above the final block was listed at the block before). With no final
-  block yet, the blocks from 24 below the tip count. A masternode's votes in a forgotten epoch no longer count: it votes on no input
-  in one epoch while it holds a vote on that input for another transaction in another epoch
-  that is not forgotten. So a spend of another input of a lock made before `S` is locked in
+- An epoch, of either era, is forgotten once no collateral of it that is listed at any block
+  from the final block to the tip, with or without an address, may still have a lock that binds
+  after the final block (a collateral spent above the final block was listed at the block
+  before). With no final block yet, the blocks from 24 below the tip count. A masternode's votes
+  in a forgotten epoch no longer count: it votes on no input in one epoch while it holds a vote
+  on that input for another transaction in another epoch that is not forgotten. So a spend of another input of a lock made before `S` is locked in
   epoch 0 once the final block reaches `S + K - 1`, where the address is in force in the block
   after it, and not before.
 - Locks of different epochs on the same input are stored side by side. Which one binds a block
@@ -470,9 +503,9 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
   The valid encoding (header `0x20` = 27 + recid 1 + 4) is
   `2001165b1a4c5522886787c9bffa12b16c721444782839f19513125e6d4aff36cb3c15b3daf838071e974b4e94f6ad6fa2a6f8337b75c705c6eaa0d1f349cd6af2`.
 - **Collateral epoch:** for the outpoint whose txid bytes, as serialized, are `01` followed by 31
-  zero bytes, index 0, SHA256d is `d5a45bffe65ef500…1c78a50c` and the epoch is `0xff5ba4d5`; for
-  the txid bytes `00 01 02 … 1f` (as serialized), index 7, SHA256d is `190cbfbfbcddbec7…d54429f4`
-  and the epoch is `0xbfbf0c19`.
+  zero bytes, index 0, SHA256d is `d5a45bffe65ef500…1c78a50c` and the epoch is `0xaf5ba4d5` in era
+  0 and `0xbf5ba4d5` in era 1; for the txid bytes `00 01 02 … 1f` (as serialized), index 7, SHA256d
+  is `190cbfbfbcddbec7…d54429f4` and the epoch is `0xafbf0c19` in era 0 and `0xbfbf0c19` in era 1.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `pqmn_mldsa_tests`.
 
