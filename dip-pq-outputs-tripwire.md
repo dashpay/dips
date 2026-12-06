@@ -1,6 +1,6 @@
 <pre>
   DIP: XXXX
-  Title: Post-Quantum Outputs and an ECDSA Tripwire
+  Title: Post-Quantum Outputs and a Freeze of Large ECDSA-Only Coins
   Author(s): Dash Core developers
   Comments-Summary: No comments yet.
   Status: Draft
@@ -13,12 +13,13 @@
 
 ## Abstract
 
-This DIP adds an output type whose security does not rest on secp256k1, and an objective trigger
-for retiring ECDSA. The output commits to the Merkle root of a tree of scripts. A script checks
-signatures with typed keys: a post-quantum scheme, secp256k1 ECDSA, or both. The tripwire is a
-secp256k1 key that nobody has the private key of; a block that spends an output of it proves that
-ECDSA can be forged, and a grace period later a spend that rests on ECDSA signatures alone is
-invalid. Nothing happens to existing coins before that block.
+This DIP, which is in planning, adds an output type whose security does not rest on secp256k1,
+and a deployment that freezes large coins that only ECDSA protects. The output commits to the
+Merkle root of a tree of scripts. A script checks signatures with typed keys: a post-quantum
+scheme, secp256k1 ECDSA, or both. Once the deployment `ecdsa_freeze` is active, an input that
+spends an output of more than 100 DASH is invalid if its scripts checked an ECDSA signature and no
+post-quantum one. Nothing happens to existing coins before that deployment activates, and the
+release that defines it does not activate it.
 
 ## Motivation
 
@@ -26,19 +27,20 @@ Every Dash coin is controlled by a secp256k1 key. If discrete logarithms on secp
 computable, coins whose public key is on chain can be taken at any time, and other coins while
 their spend waits in the mempool. Nobody can tell from outside how close that is. This DIP
 separates two decisions: a place to move to, available from activation and optional; and a
-retirement of ECDSA that starts only when the chain holds a proof that ECDSA is broken, which only
-someone who has broken it can produce.
+freeze of large coins that rest on ECDSA alone, defined now so that every node already enforces
+it when a later release has masternodes signal it. A freeze limited to coins above 100 DASH keeps
+small payments working with every existing wallet while making a large theft impossible.
 
 ## Activation
 
-Everything here activates with the second post-quantum deployment, `pqai2`
+The output type and its rules activate with the second post-quantum deployment, `pqai2`
 (`Consensus::DEPLOYMENT_PQAI2`, version bit 17, EHF, `NEVER_ACTIVE` on mainnet and testnet;
 devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
 rule changes, `OP_2 <32 bytes>` is a non-standard script with no address, and a wallet writes no
 new record.
 
-Activation is a hard fork: a spend of the new output pushes elements over 520 bytes, which a node
-that has not upgraded rejects. The retirement of ECDSA, taken alone, is a soft fork.
+Activation of `pqai2` is a hard fork: a spend of the new output pushes elements over 520 bytes,
+which a node that has not upgraded rejects. The freeze, taken alone, is a soft fork.
 
 ## The output type
 
@@ -145,131 +147,139 @@ leaf signed on the stateless path.
 
 **Hybrids** need no mechanism. Both keys in one leaf
 (`<ecdsa key> OP_CHECKSIGVERIFY <pq key> OP_CHECKSIG`) require both signatures. A leaf for each key
-lets either sign: the ECDSA leaf is cheap until the retirement and stops working with it.
+lets either sign: the ECDSA leaf is cheap, and from the freeze it no longer spends more than 100 DASH.
 
-## The tripwire
+## Deployment of the freeze
 
-The tripwire key is `0x02 || SHA256(tag || counter)` for the smallest 32-bit big-endian counter
-that gives a secp256k1 x-coordinate, with the tag
-`"Dash PQ tripwire: secp256k1 point with unknown discrete logarithm"`. It is
-`02bc0372…9523d` (counter 4). Nobody can know its private key.
+The freeze is the deployment `ecdsa_freeze` (`Consensus::DEPLOYMENT_ECDSA_FREEZE`), EHF
+(DIP-0023), version bit 18, no timeout:
 
-A **tripwire proof** is a transaction input, in a block for which `pqai2` is active, that spends a
-pay-to-pubkey or pay-to-pubkey-hash output of that key. The first block of the chain that holds
-one sets `tripwire_height`. Anyone may fund a bounty at the key, with a pay-to-pubkey-hash output
-that every wallet can make; it pays whoever can claim it, which is the incentive to publish a
-break.
+| Network | Start | Window | Threshold start / minimum | Falloff |
+|---|---|---|---|---|
+| Mainnet | the release that ships it (to be set) | 4032 | 3226 / 2420 | 5 |
+| Testnet | the release that ships it (to be set) | 100 | 80 / 60 | 5 |
+| Devnets | 0 | 120 | 96 / 72 | 5 |
+| Regtest | 0 | 250 | 200 / 150 | 5 |
 
-**The tripwire is the only trigger.** A retirement of ECDSA without a proof is not part of this
-DIP; if the network wants one, it is a later soft fork with its own deployment.
+**Follow-only.** The release that defines the deployment has its masternodes sign no EHF signal
+for it. Its nodes accept and count a signal that a later release mines, so that release activates
+the freeze on every node of this one. Tests and devnets activate it by miner signalling instead
+(`-vbparams` with EHF off).
 
-## Retirement of ECDSA-only spending
+**After `pqai2`.** The deployment counts signals whatever the state of `pqai2`, but the freeze,
+its lock-in included, applies to a block only where `pqai2` is active for that block as well:
+without post-quantum outputs a frozen coin would have nowhere to go. A chain on which
+`ecdsa_freeze` became active first is frozen from the first block on which `pqai2` is active.
 
-`retirement_height = tripwire_height + grace`. The grace is 4032 blocks on mainnet, 864 on
-testnet and devnets, 100 on regtest. No chain but regtest may have one shorter than two DKG
-cycles of its InstantSend quorums, their mining window and the signing offset (634 blocks with
-mainnet's quorums).
+**Timing.** The deployment is locked in for at least one window before it is active: about seven
+days on mainnet, 100 blocks on testnet. The lock-in already changes what masternodes and wallets
+do (below); consensus changes at activation.
 
-From `retirement_height` on, an input is invalid if its scripts verified at least one ECDSA
-signature and no post-quantum signature (a check against an unknown key type counts as
-post-quantum). This holds for every output type: P2PKH, P2SH and the ECDSA leaf of a new output
-alike. Scripts that need no signature, and scripts that also check a post-quantum signature, keep
-working. The same block on stops what only an ECDSA or BLS signature authorises outside a
-transaction input:
+## The freeze
 
-- provider transactions need a post-quantum authorising signature. Where the masternode keys DIP
-  ("Post-Quantum Masternode Keys and the Predefined Withdrawal Address") is active:
-  - `ProUpServTx` and `ProUpRevTx` are valid only for a masternode that has registered its
-    operator lattice key, and are signed with it; otherwise `bad-protx-bls-retired`. The same
-    holds from the switch to BLS24-509 quorums, if that comes first.
-  - `ProUpRegTx` is valid only for a masternode that has registered its owner lattice key, and is
-    signed with it; otherwise `bad-protx-ecdsa-retired`.
-  - The key-registration transaction is valid only if the owner's lattice key authorises it.
-    Authorisation by the ECDSA owner key or the BLS operator key gives
-    `bad-protx-pq-auth-retired`.
-  - The shared-masternode transactions, registrations with external collateral, and every other
-    provider transaction that an ECDSA key authorises are invalid (`bad-protx-ecdsa-retired`).
+From the first block in which `ecdsa_freeze` is active, an input is invalid if both hold:
 
-  BLS24-509 keys never sign provider transactions. Without that DIP no lattice key exists, and
-  every provider transaction that an ECDSA or BLS key authorises is invalid;
-- asset unlocks and masternode hard-fork signals are invalid;
-- no superblock is paid, and a quorum commitment no longer counts against a masternode.
+- the output it spends is worth **more than 100 DASH** (`value > 100 × 10^8` duffs);
+- its scripts **verified at least one ECDSA signature and no post-quantum signature**.
 
-A masternode's payout and collateral scripts may be post-quantum outputs from
-`PQMasternodePayoutHeight`, and, where the chain parameter `PQMasternodePayoutsWithRetirement` is
-set, from the block that holds the tripwire proof. Both are unset on mainnet and testnet until
-Dash Platform can parse such a payout.
+The rule is per input: the other inputs of the transaction do not help an input that is frozen,
+and the values of several inputs are not added up. It holds for every output type, whatever its
+creation height. Which checks count, across the whole evaluation of the input (redeem script and
+leaf script included), a successful check only:
 
-## InstantSend lock epochs
+| Script | Counts as |
+|---|---|
+| P2PK, P2PKH | ECDSA, one per successful `CHECKSIG`/`CHECKSIGVERIFY` |
+| bare and P2SH multisig | ECDSA, one per signature that matches a key in `CHECKMULTISIG(VERIFY)` |
+| `CHECKDATASIG(VERIFY)` | ECDSA |
+| leaf check with a secp256k1 key | ECDSA |
+| leaf check with any other key type, known or unknown | post-quantum |
 
-InstantSend lock epochs are specified in the section "InstantSend lock epochs" of the DIP
-Post-Quantum Masternode Keys and the Predefined Withdrawal Address (dashpay/dips#200): the
-version 2 `ISDLOCK`, the partition of the epoch numbers, the request ids of an epoch and their test
-vectors, acceptance, storage and binding, forgetting and signing. This DIP defines the fixed epoch
-1, the retirement epoch, and the rule that follows.
+So an input that checks no signature (a hash lock, a time lock alone) is not frozen: ECDSA never
+protected it. Neither is a hybrid leaf that checks an ECDSA and a post-quantum signature. A check
+with an empty signature that pushes false does not count.
 
-## InstantSend at the retirement
+**Exemption of masternode collaterals.** Where the masternode keys DIP ("Post-Quantum Masternode
+Keys and the Predefined Withdrawal Address", dashpay/dips#200) is active, an input that spends a
+collateral whose predefined withdrawal address is in force at the block is not frozen. That DIP
+already makes such a spend pay the whole collateral to the withdrawal address, so whoever can
+forge the collateral key's signature can only return the collateral to its owner. A collateral
+without an address in force is frozen like any other coin above 100 DASH. Whether the address is
+in force is judged as that DIP judges it, by the masternode list of the block before; a
+reorganisation to below the height from which it binds takes the exemption away.
 
-**The signers.** Once a tripwire proof is in a block, masternodes sign no lock for a transaction
-that the retirement makes invalid, nor for one that spends from such a transaction in the mempool.
-They count a parent as locked only by a lock that will still bind once ECDSA is retired. They sign
-no lock for a transaction that is already in a block until the best ChainLock covers the block
-before the retirement; from then on every block that no ChainLock covers has ECDSA retired, and a
-transaction in one is locked after the fact under epoch 1.
+**Mempool.** A node records, for each transaction it accepts, which of its inputs above 100 DASH
+rest on ECDSA alone. At the activation, and after a reorganisation, it removes the transactions
+with such an input that the freeze does not exempt, and every transaction that spends from one.
 
-**The retirement epoch.** A lock of epoch 1 is accepted only where the tripwire proof is in the
-chain of the tip; before that it is dropped as a lock of an unknown version is. With the proof in
-the chain, the era is 1, a masternode signs every transaction under epoch 1 and none under epoch 0,
-and a lock of any epoch other than 0, whichever DIP gives it its epoch, is signed only by a quorum
-of the new era: one whose cycle (the block its `cycleHash` names) is in the chain at a height of at
-least `retirement_height − grace`, the height of the proof. A transaction with an input whose
-selected quorum is older waits for one of the new era.
+## Provider transactions
 
-**The rule.** A lock binds the block built on block `P` if ECDSA is not retired for that block, or
-if its epoch is neither 0 nor an event epoch of era 0 and the cycle of its quorum is in the chain
-of `P` at a height of at least `retirement_height − grace`. This is what the retirement asks of
-every lock; a DIP that gives a lock another epoch may ask more of it, and the lock binds only if
-every such DIP lets it. The members of such a quorum knew of the retirement when they were chosen
-and lock nothing it makes invalid. Every node judges each block by its own height: below the
-retirement every lock binds, as on develop; at or above it only those locks.
+From the first block in which `ecdsa_freeze` is active, a provider transaction needs a
+post-quantum authorising signature. Where the masternode keys DIP is active:
 
-**Forgetting.** Once the best ChainLock is in the active chain at or above `retirement_height`,
-every lock that a quorum of the old era signed is forgotten: every lock of epoch 0 and of an event
-epoch of era 0, and every lock whose quorum's cycle is in the active chain below the proof, among
-the four cycles before the cycle of the proof (no older quorum is still selected to sign). Until
-then it stays: a chain may still go back below the retirement, where it binds. A node starts with
-the best ChainLock that the coinbase of its tip carries, which covers at most the tip's parent: a
-node restarted with the retirement block as its tip forgets the older locks again once the
-ChainLock over that block arrives or the next block is connected, and one restarted later forgets
-them from its start. A node whose chain changes so that a lock binds again, back below the retirement or to
-a branch that holds the cycle of the lock's quorum, removes from its mempool every transaction that
-conflicts with that lock. From the retirement on, a payment in no block counts as locked, for the
-wallet and for every RPC, only by a lock that binds the next block.
+- `ProUpServTx` and `ProUpRevTx` are valid only for a masternode that has registered its operator
+  lattice key, and are signed with it; otherwise `bad-protx-bls-retired`. The same holds from the
+  switch to BLS24-509 quorums, if that comes first.
+- `ProUpRegTx` is valid only for a masternode that has registered its owner lattice key, and is
+  signed with it; otherwise `bad-protx-ecdsa-retired`.
+- The key-registration transaction is valid only if the owner's lattice key authorises it.
+  Authorisation by the ECDSA owner key or the BLS operator key gives `bad-protx-pq-auth-retired`.
+- The shared-masternode transactions, registrations with external collateral, and every other
+  provider transaction that an ECDSA key authorises are invalid (`bad-protx-ecdsa-retired`).
 
-**First cost.** A payment from post-quantum outputs that was locked before the proof, and that is
-still in no block at the retirement, loses that lock there. It stays valid; masternodes lock it
-again under epoch 1, and until then it waits for a block, about one block on mainnet. Its lock is
-at least the grace period old, 4032 blocks on mainnet, because no lock of epoch 0 is signed after
-the proof.
+BLS24-509 keys never sign provider transactions. Without that DIP no lattice key exists, and every
+provider transaction that an ECDSA or BLS key authorises is invalid. The reject reasons keep the
+names of an earlier draft.
 
-**Second cost.** From the proof until a quorum of the new era holds each place in the quorum
-rotation, a payment with an input that falls to an older quorum is not locked, and waits for a
-ChainLock. The first cycle that begins after the proof brings such quorums once its commitments
-are mined, so for up to about one cycle all payments wait, and fewer as the places are taken. A
-place whose DKG fails waits for the next cycle. With the grace period of two cycles, the mining
-window and the signing offset, a place still held by an older quorum at the retirement takes 13
-failed DKGs in a row there on mainnet, 2 on testnet.
+Asset unlocks, masternode hard-fork signals, quorum commitments and superblocks are not affected.
 
-## Relay policy
+## InstantSend
 
-- After activation, paying to the new output is standard. Spending it is standard if the
+**From the lock-in, masternodes sign no lock for a transaction in the mempool that the freeze
+makes invalid**, nor for one that spends from such a transaction there. Such a transaction is
+valid until the activation, so a miner takes it after the usual wait for a lock, and ChainLocks
+do not stall. A transaction that is already in a block is locked as before, after the fact.
+
+A lock signed before the lock-in binds as any lock does and is never forgotten. Its transaction
+stays valid for at least the whole lock-in window, so a locked payment is normally mined within
+blocks. In the remaining case, a locked transaction that no block takes for more than a window,
+the lock holds the transaction's other inputs, which belong to its signer; its frozen input could
+not move anyway. Every node treats the lock alike, so this costs no consensus.
+
+InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
+
+## Relay policy and wallet
+
+- After `pqai2` activation, paying to the new output is standard. Spending it is standard if the
   `scriptSig` is at most 25 000 bytes, the leaf version is `0xd0` and every key in an executed
   check has a known type.
 - The dust threshold assumes a 650-byte spend: 2079 duffs at the default rate (P2PKH: 546).
-- A spend refused only for an upgrade hook, or one that rests on ECDSA alone after the retirement,
-  does not get the relaying peer punished.
+- A spend refused only for an upgrade hook, or one that the freeze makes invalid, does not get the
+  relaying peer punished: it was valid one block earlier.
+- There is no relay rule against creating an output that the freeze will freeze. Other software
+  may create one; it simply freezes.
+- **From the lock-in**, the wallet makes no output of more than 100 DASH whose spend rests on
+  ECDSA alone (P2PKH, P2PK, bare multisig, P2SH), change included, and sends its change to a
+  post-quantum address. The RPCs that build transactions return an error instead.
+- **From the activation**, it does not offer such coins for a payment and lists them as not
+  spendable, and it puts aside the payments it sent that the freeze makes invalid.
 
-## Wallet
+## Masternode payouts
+
+A masternode's payout and collateral scripts may be post-quantum outputs from
+`PQMasternodePayoutHeight`, and, where the chain parameter `PQMasternodePayoutsWithFreeze` is set,
+from the first block at which `ecdsa_freeze` is locked in, so that owners can move in time. Both
+are unset on mainnet and testnet until Dash Platform can parse such a payout.
+
+## Removed from earlier drafts
+
+Earlier drafts of this DIP retired ECDSA-only spending of every amount a grace period after a
+"tripwire proof": a spend, in a block, of an output of a secp256k1 key with no known private key.
+The tripwire key, the proof and its bounty, the grace period, the retirement epoch and era of
+InstantSend locks, and the suspension of asset unlocks, hard-fork signals, quorum commitments and
+superblocks are not part of this DIP any more. A freeze that the network signals replaces them.
+
+## Wallet keys
 
 Descriptor wallets with private keys that hold their mnemonic. The keys come from the BIP 39 seed
 through the hardened tree of `key-wallet` (`dashpay/rust-dashcore`, branch
@@ -297,20 +307,21 @@ until `key-wallet` defines them. Platform's numbers are used where
 A wallet without its mnemonic has no post-quantum addresses: the tree starts from the seed, and a
 BIP 32 fallback would put the keys under a master key whose public half the wallet file holds. It
 is told so once post-quantum outputs are active on its chain; before that it loads as it does
-without this DIP.
+without this DIP. The two-leaf address of type 4 is spent through its SHRINCS leaf from the
+lock-in of the freeze.
 
-New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. After the retirement
-the wallet puts aside the payments that the retirement makes invalid and offers its post-quantum
-coins.
+New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. `getpqinfo` reports
+`ecdsa_freeze` with `locked_in`, `active` and the `threshold` of 100 DASH.
 
 ## Compatibility
 
-- Nodes: hard fork at `pqai2`. Until a tripwire proof, nothing changes for existing outputs.
+- Nodes: hard fork at `pqai2`; soft fork at `ecdsa_freeze`, which the release that defines it
+  follows without signalling. Until the freeze activates nothing changes for existing outputs.
 - Light clients and explorers: must parse the 52-character address and the `OP_2 <32 bytes>`
-  script; they need no new consensus code before the retirement.
+  script, and, from the freeze, should not show a large ECDSA-only coin as spendable.
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
   Platform parses them (`PQMasternodePayoutHeight`).
-- InstantSend: unchanged until a tripwire proof; see above for the retirement.
+- InstantSend: unchanged until the lock-in of the freeze; see above.
 
 ## Test vectors
 
@@ -318,11 +329,6 @@ coins.
 `contrib/pqsig/gen_dip_vectors.py` computes them from this text with no code of the implementation.
 
 ```
-Tripwire key          02bc037283009246c426ddbaf5d310790b31e58da8e3af9a67f13c415249f9523d   (counter 4)
-  HASH160             529a6642dae95ae305e71872372c106f0a1175ec
-  mainnet address     XiDcCr21QL3cpqkoxEhwHKVaFzYSa5ogY2
-  testnet address     yTrDDo6SqshhAagMX62LKLuvYH2p45VYSm
-
 Root 000102…1f        mainnet  Xq2RrfSBvQJw4eQ6vSrQHQs7jPSvyc5fbr4iSNdjV99N7LVahLSd
                       testnet  Tq12EN9xqstnGC1yERpToDnNVamYYA1maGDR9RdcNHb5EyHrR88U
                       script   5220000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
@@ -370,6 +376,22 @@ input 1, leaf B, key type 01, ALL                 da0a918b8c517eff99579fccd66962
 
 SHRINCS and SLH-DSA vectors: `src/test/data/pqsig_shrincs.json` (from the reference at
 `ab78e53e`) and `src/test/data/pqsig_slhdsa_acvp.json` (NIST ACVP).
+
+The freeze, for an input whose scripts succeed once the freeze is active (the unit tests of
+`src/test/pq_script_tests.cpp` and `test/functional/feature_ecdsa_freeze.py` check them):
+
+| Spent output | Value | Signatures checked | Frozen |
+|---|---|---|---|
+| P2PKH | 100.00000000 | ECDSA | no |
+| P2PKH | 100.00000001 | ECDSA | yes |
+| P2PKH 100.00000001 and P2PKH 100.00000000 in one transaction | | ECDSA, ECDSA | the first input; the transaction is invalid |
+| P2PK, bare 1-of-1 multisig, P2SH 1-of-1 multisig | 150 | ECDSA | yes |
+| P2SH of `OP_TRUE` | 150 | none | no |
+| leaf `<ecdsa key> OP_CHECKSIGVERIFY <SHRINCS key> OP_CHECKSIG` | 150 | ECDSA and post-quantum | no |
+| leaf with a secp256k1 key alone | 150 | ECDSA | yes |
+| leaf with a SHRINCS or SLH-DSA key | 150 | post-quantum | no |
+| leaf `<key> OP_CHECKSIG OP_NOT` with an empty signature | 150 | none (a failed check) | no |
+| collateral with a withdrawal address in force (dashpay/dips#200) | 1000 | ECDSA | no |
 
 Key derivation: `src/wallet/test/hardenedtree_tests.cpp` checks the master node and the eight
 paths that `key-wallet` pins (`key-wallet/src/derivation_hardened.rs` at `d57ba6ed19da`), from the mnemonic
