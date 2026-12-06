@@ -150,7 +150,7 @@ From `S`:
 | Role | Type from `S` | What changes |
 |---|---|---|
 | ChainLocks | the network's ChainLock type of this curve | a block at height `h` is locked by the type in force for `h + 1`: the last ChainLock of BLS12-381 is for `S - 2` |
-| InstantSend | the network's InstantSend type of this curve | locks of version 2 (below) |
+| InstantSend | the network's InstantSend type of this curve | locks of version 3 (below) |
 | EHF signals | the network's EHF type of this curve | signal version 2, a 64-byte signature |
 | Platform | its type of this curve, or BLS12-381 where the network leaves it there | asset unlock version 3 |
 
@@ -188,7 +188,7 @@ after it.
 - Masternodes sign InstantSend locks with the BLS12-381 type while the next block is below `S - 4`, sign none while
   it is in `[S - 4, S - 1]`, and sign with the type of this curve from `S`. At the block `S - 1` they sign for what
   waits in the mempool without a lock.
-- A node takes a lock of version 1 while its next block is below `S`, and a lock of version 2 once its chain has
+- A node takes a lock of version 1 while its next block is below `S`, and a lock of version 3 once its chain has
   decided `S`, both where the lock arrives and where it is written.
 - A lock binds until its transaction is mined, whichever its version: one lock per input, and a lock that a node
   holds stays. An input voted or locked by the BLS12-381 type for one transaction is not voted for another by the
@@ -199,7 +199,7 @@ after it.
 
 | Object | Form on BLS24-509 |
 |---|---|
-| InstantSend lock (`isdlock`) | version 3: the fields of version 1, then the lock's epoch (uint32, any value, 0 included) after `cycleHash`, then a 64-byte signature |
+| InstantSend lock (`isdlock`) | version 3: the fields of version 1 with a 64-byte signature |
 | ChainLock | message `clsigbls24`: height (4), block hash (32), scheme id 1, the signature as a byte string |
 | Batched signature shares | message `qbsigs24`, 64-byte shares |
 | `qsigshare`, `qsigrec`, DKG messages, `qdata` | unchanged messages; the LLMQ type says the curve, sizes follow |
@@ -212,13 +212,10 @@ Sign hashes and request ids are those of DIP-6/7/8 unchanged:
 `signHash = SHA256d(llmqType ‖ quorumHash ‖ requestId ‖ msgHash)`. The `llmqType` byte is what separates two
 types of one curve.
 
-`isdlock` version 2 is a lock of InstantSend's lock epochs, as the masternode-keys DIP defines them: an epoch other
-than 0, then a BLS12-381 signature. Version 3 carries an epoch as well, so that a lock signed on this curve can be
-of any epoch: `cycleHash`, then the epoch (4 bytes, little-endian), then the 64-byte signature. Its request ids, of
-the lock and of each input, are those of its epoch: in epoch 0 those of DIP-10, in any other the same preimage with
-the epoch (4 bytes, little-endian) appended, as for version 2. A lock signed by a type of this curve is version 3;
-otherwise a lock of epoch 0 is version 1 and one of another epoch version 2. Version 3 is known only on a network
-with the quorum types of this curve.
+`isdlock` version 3 has the fields of version 1 (`nVersion`, the inputs, `txid`, `cycleHash`) with the 64-byte
+signature in place of the 96-byte one. Its request ids, of the lock and of each input, are those of DIP-10. A lock
+signed by a type of this curve is version 3, any other version 1. Version 3 is known only on a network with the
+quorum types of this curve; elsewhere it is a version that is not known, as before.
 
 Signer scheme ids (one byte): 0 a quorum on BLS12-381 (96-byte signature), 1 a quorum on BLS24-509 (64-byte
 signature); others are refused.
@@ -254,7 +251,7 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 - Light clients, Platform and SDKs need: the new type numbers, the 64-byte and 256-byte encodings, `clsigbls24`,
   `isdlock` version 3, commitment versions 5 and 6, coinbase version 6, `mnlistdiff` version 2 and the list entry
   above.
-- Until `A` every message and payload is as before; a version 2 lock or a `clsigbls24` is treated as unknown.
+- Until `A` every message and payload is as before; a version 3 lock or a `clsigbls24` is treated as unknown.
 
 ## Test vectors
 
