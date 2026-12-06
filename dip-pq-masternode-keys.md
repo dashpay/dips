@@ -34,8 +34,8 @@ the owner chose in advance.
 - All rules below apply from the first block in which `DEPLOYMENT_PQAI` (EHF, bit 16) is
   active. Its activation height is called `A`. Before it, type 19 is an unknown type, no
   payload is larger than today, and nothing in this document runs: every InstantSend lock is
-  develop's, and a version 2 lock is dropped unscored, as develop drops it. Whether a rule
-  applies is decided by `pqai` being active at the tip, not by its being scheduled.
+  develop's. Whether a rule applies is decided by `pqai` being active at the tip, not by its
+  being scheduled.
 - **Deadline `T = A + D`.** `D` is a chain parameter: 1,000 blocks on regtest, 4,000 on devnets,
   and a placeholder of 24,192 blocks (six weeks) on mainnet and testnet. On mainnet `D` is set
   when pqai's dates are set, so that the deadline lands before the v25.1 switch (`pqai2`).
