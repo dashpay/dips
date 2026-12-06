@@ -155,12 +155,16 @@ From `S`:
 | Platform | its type of this curve, or BLS12-381 where the network leaves it there | asset unlock version 3 |
 
 The types of BLS12-381 that a role leaves are no longer enabled from `S`: they run no DKG and their commitments are
-refused. From `S` a masternode without an operator key on BLS24-509 has no operator signature: every message its
-operator signs (`mnauth`, governance votes and triggers, `dsq`, `dstx`, provider transactions, including the
-operator's registration of its own keys in a ProUpPqTx of the masternode-keys DIP) is signed, from `A`, with the
-key of this curve where the masternode has one, else with the BLS12-381 key, and from `S` only with the key of this
-curve. Verifiers apply the same rule with the masternode list they check against. The key of this curve is role 4 of
-the entry's key entries, and the entry holds it nowhere else.
+refused. From `S` a masternode without an operator key on BLS24-509 has no operator signature on the network: every
+message its operator signs as itself (`mnauth`, governance votes and triggers, `dsq`, `dstx`) is signed, from `A`,
+with the key of this curve where the masternode has one, else with the BLS12-381 key, and from `S` only with the key
+of this curve. Verifiers apply the same rule with the masternode list they check against. The key of this curve is
+role 4 of the entry's key entries, and the entry holds it nowhere else.
+
+A key on BLS24-509 never signs a provider transaction. The operator's BLS12-381 key signs its provider transactions
+(`ProUpServTx`, `ProUpRevTx`, and its registration of its own keys in a ProUpPqTx of the masternode-keys DIP) until
+`S`, whether or not the masternode has a key of this curve; from `S` no BLS key authorises a provider transaction,
+and the masternode's lattice keys of the masternode-keys DIP do.
 
 From `A` the owner's first lattice key, where an ECDSA owner key signs for it (the masternode-keys DIP's bootstrap),
 names the masternode's operator key on BLS24-509 again if it has one: a bootstrap that leaves it out or names
@@ -168,9 +172,10 @@ another is invalid (`bad-protx-bls24-auth-key-set`). A secp256k1 key could other
 this curve away, or put its own in its place, and with it the masternode's seats in the quorums that form before
 `S` and sign from it.
 
-Where an operator signature closes `mnauth`, a `ProUpServTx` or a `ProUpRevTx`, its size says its curve: 64 bytes
-of this curve, 96 of BLS12-381. The masternode-keys DIP's lattice section may follow it; no size that section can
-have is 32 bytes off another, so what is left of the message still decides. In a governance vote or trigger of an
+`mnauth` keeps its 96-byte BLS12-381 signature; from `A` a signature of the same challenge by the node's key of this
+curve (64 bytes) may follow it, and the masternode-keys DIP's lattice signature may follow either. What is left of
+the message after the BLS12-381 signature says whether the 64 bytes are there: 64 bytes, or 64 more than a lattice
+signature can take. In a governance vote or trigger of an
 operator that also has a lattice key, the BLS signature (64 or 96 bytes) comes first and the lattice signature
 after it.
 
@@ -190,7 +195,7 @@ after it.
 
 | Object | Form on BLS24-509 |
 |---|---|
-| InstantSend lock (`isdlock`) | version 2: the fields of version 1, then a 64-byte signature |
+| InstantSend lock (`isdlock`) | version 3: the fields of version 1, then the lock's epoch (uint32, any value, 0 included) after `cycleHash`, then a 64-byte signature |
 | ChainLock | message `clsigbls24`: height (4), block hash (32), scheme id 1, the signature as a byte string |
 | Batched signature shares | message `qbsigs24`, 64-byte shares |
 | `qsigshare`, `qsigrec`, DKG messages, `qdata` | unchanged messages; the LLMQ type says the curve, sizes follow |
@@ -202,6 +207,14 @@ after it.
 Sign hashes and request ids are those of DIP-6/7/8 unchanged:
 `signHash = SHA256d(llmqType ‖ quorumHash ‖ requestId ‖ msgHash)`. The `llmqType` byte is what separates two
 types of one curve.
+
+`isdlock` version 2 is a lock of InstantSend's lock epochs, as the masternode-keys DIP defines them: an epoch other
+than 0, then a BLS12-381 signature. Version 3 carries an epoch as well, so that a lock signed on this curve can be
+of any epoch: `cycleHash`, then the epoch (4 bytes, little-endian), then the 64-byte signature. Its request ids, of
+the lock and of each input, are those of its epoch: in epoch 0 those of DIP-10, in any other the same preimage with
+the epoch (4 bytes, little-endian) appended, as for version 2. A lock signed by a type of this curve is version 3;
+otherwise a lock of epoch 0 is version 1 and one of another epoch version 2. Version 3 is known only on a network
+with the quorum types of this curve.
 
 Signer scheme ids (one byte): 0 a quorum on BLS12-381 (96-byte signature), 1 a quorum on BLS24-509 (64-byte
 signature); others are refused.
@@ -235,7 +248,7 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 
 - A node of a release without this DIP cannot follow a chain on which `DEPLOYMENT_PQAI2` is active.
 - Light clients, Platform and SDKs need: the new type numbers, the 64-byte and 256-byte encodings, `clsigbls24`,
-  `isdlock` version 2, commitment versions 5 and 6, coinbase version 6, `mnlistdiff` version 2 and the list entry
+  `isdlock` version 3, commitment versions 5 and 6, coinbase version 6, `mnlistdiff` version 2 and the list entry
   above.
 - Until `A` every message and payload is as before; a version 2 lock or a `clsigbls24` is treated as unknown.
 
