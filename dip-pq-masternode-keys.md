@@ -195,6 +195,69 @@ masternode does not have is `bad-protx-pq-auth`.
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
+## InstantSend lock epochs
+
+This section describes a mechanism that other DIPs may use; this DIP's own use of it follows in
+the section "InstantSend". It ships with this DIP's deployment.
+
+**Epochs.** An `ISDLOCK` of version 1 is develop's lock, of epoch 0. Version 2 adds a `uint32`
+field `epoch`, little-endian, after `cycleHash`; its epoch is never 0, and a version 1 lock is
+never of another epoch. The numbers are consensus-visible and partitioned: 0 is develop's; 1 to
+`0x7fffffff` are fixed epochs, each defined by one DIP (1: the retirement epoch of the post-quantum
+outputs DIP, dashpay/dips#202); per-event epochs have the high bit set, and the DIP that opens a
+per-event epoch defines its low 31 bits. The first such definition is this DIP's collateral epoch
+(section "InstantSend").
+
+**Request ids.** For epoch 0 they are develop's. For any other epoch `e`, the id of an input is
+`SHA256d(ser("inlock") ‖ outpoint ‖ ser32(e))` and the id of the lock is
+`SHA256d(ser("islock") ‖ ser(inputs) ‖ ser32(e))`, `ser` as in develop. Votes, recovered signatures,
+signing sessions and the stored locks are keyed by these ids, so the artefacts of two epochs never
+meet: none is erased to make way for another, and each expires as on develop.
+
+Test vectors, for the input with transaction hash `0x00…01` (the byte `01` first in serialized
+order) and index 3, ids shown as in RPC output (byte-reversed):
+
+| Epoch | Input id | Lock id (that input alone) |
+| --- | --- | --- |
+| 0 | `b9c1baac5a326be96416bfa2221345d4207e501efad9fb4a4527ae82af9a4724` | `15b1a05f1a90e68d3c16960b739e2709e9926d994622de290705a14ff07fb2ee` |
+| 1 | `730812752de9bf9db6b3907735370ec376b96c2ee2c08835f765e85ff1d6436a` | `cbc3400f7180d5d7b1af92026f14eec2e98d386d07c3435c1551892e3111ae46` |
+| `0x80000005` | `09302e6ed2c23f85ee7890068e4267617f29773b4426774a1445a217a82ca57c` | `389098131b1826b7d8864da258425e2c02bf311e23cf717777b7dcc84a7a6b51` |
+
+**Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch can activate;
+elsewhere it is ignored as any unknown version is, so a chain where none can is develop's.
+
+**Storage and binding.** A node stores at most one lock per input and per transaction in each
+epoch; locks of different epochs on one input are stored side by side, whatever came first. A DIP
+says which of its locks bind which block, as a function of the chain; a lock binds a block only if
+every such DIP says so. A block that spends what a binding lock names for another transaction is
+invalid, as on develop, whatever the epoch of the lock: two locks of two epochs for two
+transactions that spend one input keep both out of every block that both bind.
+
+**Forgetting.** A DIP may say that a lock is forgotten, as a function of the active chain, the best
+ChainLock and the lock alone: one that binds nothing on any chain extending that ChainLock. A
+forgotten lock counts as absent everywhere, is dropped on arrival before its signature is checked,
+and is deleted. The node decides this anew at every tip change, ChainLock, reorganisation and
+start; nothing about it depends on the order in which locks, blocks and ChainLocks arrived. A lock
+is forgotten by its own standing only, never because a lock it builds on was. A lock that a
+ChainLocked block overrides is removed with every lock that builds on it, of every epoch, as on
+develop: every node that holds that ChainLock removes the same locks. A node
+keeps the recovered signature of a lock it received only if it took the lock.
+
+**Signing.** A DIP may list, for a transaction and the tip, the epochs a masternode may sign it
+under, best first, each with which quorums may sign it. A masternode signs under the first whose
+quorum, selected for each of its request ids at the tip, may sign it, else waits; with no list,
+epoch 0. A DIP may also say which quorums may sign a lock of any epoch that it lets bind; every
+candidate is signed only by a quorum that every DIP lets sign it. A masternode votes on no input in
+one epoch while it holds a vote on that input in another epoch for another transaction, until that
+epoch's locks are forgotten; the check and the vote are one step.
+The lock is of the first listed epoch in which every input's signature was recovered. A masternode
+tries every transaction without a binding lock again when what it may sign changes.
+
+Two quorums sign the two epochs' ids of an input, so the vote check holds a masternode to one
+transaction per input only where it is a member of both. A double spend timed to the block at
+which an input's epoch changes, signed by disjoint members, can still get a lock in each epoch;
+both then keep both spends out of the blocks they bind.
+
 ## InstantSend
 
 - No InstantSend lock overrides the block that sets an address. A lock made before `S` on a spend
@@ -206,11 +269,9 @@ masternode does not have is `bad-protx-pq-auth`.
   the chain alone: as it connects a block, every node records the height and hash of each
   collateral whose address the block ended in force, and the record counts only where that block
   is an ancestor. A lock whose ending block a reorganisation removed binds again.
-- **Lock epochs.** Where the rule can activate, locks have the epochs of the section
-  "InstantSend lock epochs" of the post-quantum outputs DIP (dashpay/dips#202): an `ISDLOCK` of
-  version 2 carries a 32-bit epoch, and a masternode's votes on a lock's inputs and on its
-  request are per epoch. This DIP's epochs are per-event epochs whose low 31 bits come from the
-  collateral, not from a height. A transaction that spends the collateral of a masternode listed
+- **Collateral epochs.** Where the rule can activate, locks have the epochs of the section
+  "InstantSend lock epochs" above. This DIP defines the first per-event epochs: their low 31 bits
+  come from a collateral. A transaction that spends the collateral of a masternode listed
   at the tip is signed under the epoch of that collateral; masternodes sign no lock for a
   transaction that spends more than one, whose lock would keep one collateral's epoch on inputs
   that another's address released. Every other transaction is signed in epoch 0, develop's. The
