@@ -1,0 +1,282 @@
+<pre>
+  DIP: XXXX
+  Title: Witnesses for Post-Quantum Spends
+  Author(s): Dash Core developers
+  Comments-Summary: No comments yet.
+  Status: Draft
+  Type: Standard
+  Layer: Consensus (hard fork)
+  Created: 2026-12-05
+  License: MIT License
+</pre>
+
+## Abstract
+
+The spending data of a post-quantum output (signature, leaf script, control block) moves from
+the `scriptSig` into a per-input witness, serialized as BIP 144 serializes it. The `scriptSig`
+of such an input is `OP_RETURN` followed by a 32-byte hash of its witness, so the transaction
+id still commits to every byte of the witness. There is no second transaction id and no
+commitment in the coinbase. Witness bytes count a quarter towards block cost and fee size,
+have a cap of their own per block, and are counted against the block's signature operations.
+
+## Motivation
+
+A post-quantum signature is 0.5 to 8 kB where an ECDSA input is 148 bytes. In the `scriptSig`
+it is paid for at the full rate, counts in full against the block size, and is kept for as
+long as the block. A witness that the txid commits to keeps every guarantee that names a
+transaction by its id (InstantSend locks, ChainLocks, Merkle proofs, the mempool, relay)
+while letting signatures be discounted, and leaves room to drop them from old blocks later. It must ship with post-quantum outputs:
+once those are active with their data in the `scriptSig`, any other form needs a new output
+version and a second migration.
+
+## Activation
+
+This DIP activates together with post-quantum outputs on the v25.1 Enhanced Hard Fork
+deployment (the second deployment after `DEPLOYMENT_PQAI`; `useEHF = true`). It has no
+deployment of its own.
+
+- On a chain whose parameters do not schedule the deployment, nothing in this DIP applies, a
+  transaction is never read in the extended form, and a node differs from one without this
+  DIP only in its protocol version (70243) and in mempool memory per input (an empty witness).
+- On a chain that schedules it, the parser, the message length limit and the service bit
+  below apply from start-up; the consensus rules apply from the first block for which the
+  deployment is active.
+
+**Activation before the parent is connected.** Whether an EHF deployment is active for a block
+follows from a record made when the block's parent is connected. For a block whose parent is
+not connected a node answers: *inactive* where the parent's median time is before the start
+time, the height is below the minimum activation height, or the state at the last connected
+ancestor cannot reach ACTIVE by the block's height (one state step per window end); *active*
+where that state is ACTIVE, or LOCKED_IN and the block lies past the next window end;
+*unknown* otherwise. For an *unknown* block: it is requested with witnesses, from a peer that
+sends them; it is held to the rules with witnesses (which every block valid without them also
+keeps); a failure is treated as malformed data, never marked invalid; the verdict is final
+when the parent is connected. A block with witnesses that then turns out to be inactive is
+`bad-witness-premature`, as at receipt.
+
+## Serialization
+
+Transactions have two forms:
+
+- **Base form:** the serialization of today.
+- **Extended form** (BIP 144 with Dash's payload after the lock time):
+
+```
+[nVersion 2][nType 2][0x00][0x01][inputs][outputs][witness of each input][nLockTime 4][extra payload, if nVersion >= 3 and nType != 0]
+```
+
+A witness is a vector of byte strings: a compact size count, then each item as a compact size
+and its bytes. A transaction is in the extended form if and only if some input has a
+non-empty witness. A parser reads a zero input count followed by flag `0x01` as the extended
+form, except that **a transaction of type 5, 6, 7 or 9 is never read in the extended form,
+at any version** (these types have no spending inputs; an asset unlock with one output is
+otherwise byte for byte a marker and a flag). A parser refuses a witness of more than 1,000
+items at its count, before reading the items.
+
+`txid = SHA256d(base form)`. Base size is the size of the base form; total size the size of
+the form in which the transaction is held. `weight = 3 × base size + total size`;
+`vsize = ceil(weight / 4)`.
+
+## Witness inputs
+
+```
+witness_hash(w) = SHA256(SHA256("Dash/witness") || SHA256("Dash/witness") || ser(w))
+```
+
+where `ser(w)` is the witness as serialized above.
+
+- A **witness input** has `scriptSig` exactly `0x6a 0x20 <witness_hash(w)>` (34 bytes).
+- **Form rule** (context-free): an input has a non-empty witness if and only if it is a
+  witness input, and then `witness_hash` of its witness equals the committed hash. A coinbase
+  input has no witness. A commitment to a witness with no items is invalid
+  (`bad-txns-witness-commitment-empty`).
+- **Spend rule:** an output `OP_2 <32 bytes>` is spent only by a witness input, and the
+  stack of the post-quantum spend is read from the witness: the last item is the control
+  block, the item before it the leaf script, the items before that the initial stack. A
+  witness input that spends any other output fails (`OP_RETURN`).
+- **Limits:** at most 1,000 items, each at most 8,000 bytes, at most 100,000 bytes serialized.
+
+A copy of a transaction is **complete** (every committed witness present and matching),
+**stripped** (a committed witness missing, nothing else wrong) or **malformed** (a witness
+that does not match its commitment, or a witness on an input without one). The form is a
+function of the bytes alone. A stripped copy has the txid of the complete transaction and is
+not that transaction.
+
+## Block limits
+
+For the block after `prev`, with `S` the block size limit (2,000,000 bytes, or the adaptive
+limit where that is active):
+
+| Rule | Limit |
+|---|---|
+| block weight | `4 × S` (8,000,000) |
+| witness bytes in the block (total size − base size) | `min(2 × S, 4,000,000)` (4,000,000) |
+| transaction base size | 100,000 bytes |
+| transaction weight | 400,000 |
+| signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below |
+
+The base size of a block therefore stays within `S`. A block in which witnesses are not
+active and that has a witness is invalid (`bad-witness-premature`).
+
+Post-quantum spends per block stop growing with `S` once the witnesses of a block reach
+4,000,000 bytes (at `S = 2 MB`); above that only the base size grows. A later deployment can
+raise the cap.
+
+### Signature operations of a witness
+
+For each input that spends an `OP_2 <32 bytes>` output, in a block for which this DIP is
+active, add:
+
+```
+sigops(w) = number of OP_CHECKSIG (0xac) and OP_CHECKSIGVERIFY (0xad) opcodes in the leaf
+          + floor(size of ser(w) / 400)
+```
+
+1. The **leaf** is the item before the last, whatever the control block says: also for a leaf
+   version that is not defined, a malformed or an empty control block. A stack of fewer than
+   two items has no leaf.
+2. The leaf is read as a script from its first byte, pushes skipped with their data; opcodes
+   are counted executed or not. No other opcode counts. **Reading stops at the first opcode
+   that does not decode**; what was counted before it stays. `MAX_OPS_PER_SCRIPT` does not
+   apply to the count.
+3. Nothing is added for an input that spends any other output.
+
+This bounds the verification work of witnesses in a block by today's limit: a leaf has no
+loops and no multi-signature opcodes, and every non-ECDSA signature is longer than the 520
+bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-128s, the dearest
+per byte, needs one ECDSA verification's work per 443 bytes).
+
+## Policy
+
+- Fee rates and package limits use `vsize`; a transaction's size for fees is
+  `max(vsize, 20 × sigops)`.
+- A witness larger than 25,000 bytes is not relayed.
+- A witness input is not relayed if its leaf verified more ECDSA signatures than one per 168
+  units of `(300 + size of ser(w))`, the density of the densest standard input today.
+- A stripped or malformed copy is dropped without being recorded against its txid (no reject
+  filter, orphan pool, extra-transaction pool or InstantSend state); a malformed one scores
+  the sending peer 100.
+
+## Peer-to-peer
+
+- **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version on a chain that
+  schedules the deployment reads and sends witnesses.
+- **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, on `MSG_TX` (1), `MSG_DSTX` (16) and
+  `MSG_BLOCK` (2). A request with the flag is answered in the extended form; without it, in the
+  base form. A node sets the flag only towards a peer of version 70243 or later, and only for
+  what can have a witness: a block for which witnesses are active or *unknown*, a transaction
+  once they are active for the block after the tip.
+- **Peers below 70243:** a transaction with a witness is neither announced nor sent to them
+  (a request for it is answered `notfound`), unless the peer has loaded a bloom filter, in
+  which case it gets the base form. Blocks are served to them in the base form; a
+  `getblocktxn` that asks for a transaction with a witness is answered with the block in the
+  base form.
+- **Orphans:** the parent of an orphan is requested as `MSG_DSTX` with the flag. A stripped
+  answer to a request counts as answered by that peer, and the next announcer is asked at once.
+- **Unrequested stripped copies** from a peer of 70243 or later: the whole transaction is
+  requested from that peer with the flag.
+- **`cmpctblock`, `blocktxn`** carry transactions in the extended form; a reconstructed block
+  is checked for wholeness before use.
+- **Message length:** on a chain that schedules the deployment, `block`, `blocktxn` and
+  `cmpctblock` from a peer that has completed the handshake may be up to
+  `max(3 MiB, R + 1 MiB)` bytes, with `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` the largest
+  block (6,048,576 with `S = 2 MB`, 12,048,576 with `S = 8 MB`); every other message,
+  and every message before the handshake, at most 3 MiB.
+- No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
+  serves every block it has with its witnesses.
+
+## Storage and pruning
+
+A block is stored in `blk?????.dat` in the extended form, as it travels to a peer that asks
+for witnesses; a block without witnesses is stored byte for byte as before. Undo data, the
+transaction index (its offsets count the extended form), `-reindex` and `-reindex-chainstate`
+read it as it is. A record may be up to `R` bytes (5,000,000 with `S = 2 MB`, 11,000,000 with `S = 8 MB`), or
+`S_max` where the deployment is not scheduled. `-prune` drops old blocks with their
+witnesses; there is no way to keep a block and drop its witnesses. A peer that does not ask
+for witnesses is sent the base form, serialized from the stored block.
+
+## RPC, REST and ZMQ
+
+- `-rpcserialversion` (default 0): hex from RPC and REST is in the base form; 1 gives the
+  extended form. `-zmqserialversion` (default 0) does the same for the raw ZMQ topics; under 1
+  a parser of `rawtxlocksig` / `rawchainlocksig` must know the extended form to find the lock
+  that follows.
+- Decoded transactions show `txinwitness` (hex items), `vsize` and `weight`; an input whose
+  witness is missing from the copy shows `"witness_missing": true`. `getblock` shows
+  `strippedsize` and `weight`.
+- `getblocktemplate` includes transactions with witnesses only for a client that sends the
+  deployment's rule name; `data` is then the extended form and `hash` the txid.
+
+## Key type 0x20: ML-DSA-44
+
+*Draft section; final inclusion and parameter set (ML-DSA-44 vs. ML-DSA-65) remain under review.*
+
+Where post-quantum outputs are active, key type `0x20` is an ML-DSA-44 public key (1 + 1,312
+bytes). A signature is 2,420 bytes followed by the sighash type byte, verified with an empty
+context by FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices
+of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing
+and at most 80), `‖z‖∞ < γ1 − β`, and exact lengths. A push of up to 8,000 bytes is allowed in
+a leaf. Signers use 32 fresh random bytes (hedged signing).
+
+## Compatibility
+
+- **Nodes that have not upgraded** follow the chain until the first block with a post-quantum
+  spend and stop there (the commitment's `OP_RETURN` fails for them). This DIP is a hard fork.
+  An old node scores the peer that serves it that block.
+- **Wallets and libraries** read the base form by default from every interface. A library
+  that knows BIP 144 reads the extended form of every type but 5, 6, 7 and 9 as Bitcoin does;
+  rust-dashcore already applies the same type exception.
+- **Light clients** ask without the flag and get the base form.
+- **Platform** reads txids, outputs and asset lock proofs, none of which changes.
+
+## Test vectors
+
+1. One legacy input and one witness input: txid
+   `6d7f81842497695d8059e2e155336a7a75345f54ba08e419f83220c1be06e4c5`, base size 309, total
+   size 951, weight 1,878, vsize 470; the witness input's commitment is
+   `6a2037680a43361395354956cf91385cdf9a5e441a5a9e953e19919cf32219b7d2ca`. Hex:
+   `witness_tests/the_extended_serialization_is_bip_144_with_the_payload_behind_it` and
+   `legacy_and_pq_input` in Dash Core `witness_tests`.
+2. One witness input with a first-use SHRINCS-sized signature: txid
+   `40ec348dbfc7c9b44dc9d95301dfe6eb9ebe1897b01d4fa933c0f6d32ac267d7`, base size 119, total
+   size 5,957, weight 6,314, vsize 1,579 (`one_pq_input` in `witness_tests`).
+3. Signature operations of a witness (items in hex, first to last):
+
+| Witness stack | Size | Opcodes | `sigops(w)` |
+|---|---|---|---|
+| no items | 1 | 0 | 0 |
+| `acacac` | 5 | 0 | 0 |
+| `acacad`, `d1` | 7 | 3 | 3 |
+| `acacad`, `c1` | 7 | 3 | 3 |
+| `acacad`, empty | 6 | 3 | 3 |
+| `00`, `ac4c05acac`, `d1` | 11 | 1 | 1 |
+| `02acadac`, `d1` | 8 | 1 | 1 |
+| `63ac67ad68`, `d1` | 9 | 2 | 2 |
+| `aeafbabb`, `d1` | 8 | 0 | 0 |
+| 391 zero bytes, `51`, `d1` | 399 | 0 | 0 |
+| 392 zero bytes, `51`, `d1` | 400 | 0 | 1 |
+| 791 zero bytes, `ac`, `d1` | 799 | 1 | 2 |
+| 792 zero bytes, `ac`, `d1` | 800 | 1 | 3 |
+
+4. ML-DSA-44 strict verification. Key `ML-DSA.KeyGen_internal(00 01 … 1f)` (SHA-256 of the
+   public key `9f107644c1084526af3bc8098680b05499a2325a644e388fb4f970e058d19d46`), message
+   `00` followed by 31 bytes `5a`, empty context, `rnd` 32 zero bytes; valid signature
+   SHA-256 `a0e2b64c775000360d1e66bf441150d62edc77d8f0fdbda11db263861e9470f8`. Each of these
+   must be refused:
+
+| Signature | SHA-256 | Taken by |
+|---|---|---|
+| bytes 2,336 and 2,337 swapped | `502792406974c63e15fb595395667c30b5ed274cd0bc5a734c78eaf39e41dc6c` | a loose hint decoder |
+| first unused hint byte set to 1 | `c71d8d31e44a1a4058ecc140c3d5e2f29166cd70bd7b7adf85d492e38402bf00` | a loose hint decoder |
+| last count (byte 2,419) set to 81 | `ecf9407d78e565b24270e919be2bbc63350cbcded70b978042145ba5f99d49a3` | none |
+| second count set to the first less one | `b21976a4d1b58fa5d5965926a0944915150bb3236962a2865c22a08063e335d2` | none |
+| signed with `‖z‖∞ = γ1 − β` (130,994) | `ce54925dedff8cae02a5da16c65b2c0472d77aed3d836e7fd0afb3a2e3bc9990` | a verifier that checks `≤` |
+| signed with `‖z‖∞ = 131,026` | `745468cab11aaf1c4628c3227b8a100fc81211e5715e352c54b284307d990b79` | a verifier that does not check `z` |
+
+   The last two are in [`dip-pq-witness/mldsa-z-vectors.json`](dip-pq-witness/mldsa-z-vectors.json); all are in
+   `pqsig_mldsa_tests/signatures_that_only_a_loose_decoder_takes`. NIST ACVP known answers:
+   `src/test/data/pqsig_mldsa44_acvp.json`.
+
+## Copyright
+
+Copyright (c) 2026 The Dash Core developers. [Licensed under the MIT License](https://opensource.org/licenses/MIT)
