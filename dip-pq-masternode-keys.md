@@ -212,7 +212,14 @@ masternode does not have is `bad-protx-pq-auth`.
   of a mined transaction whose lock InstantSend forgets (`nInstantSendKeepLock`: 24 blocks on
   mainnet, 6 elsewhere), whichever is higher. It then binds nothing on any chain a node can still
   take. A node removes such a lock when a block has spent one of its inputs otherwise, and
-  whenever it finds the lock in the way of another transaction or lock.
+  whenever it finds the lock in the way of another transaction or lock. It removes that lock
+  alone: a lock is never removed because a lock it builds on was.
+- Masternodes sign no lock for a transaction an ancestor of which, unconfirmed or in a block
+  that is not final (above the best ChainLocked block; with ChainLocks off, also less than
+  `nInstantSendKeepLock` deep), spends the collateral of a masternode listed before it, with or
+  without an address: the ancestor's lock may come to bind nothing, while a lock on the child,
+  whose own inputs are no collateral, would go on binding. Chains of locks on other coins are
+  locked as before.
 - A lock that arrives when it already binds nothing in that sense is dropped. A lock that arrives
   after blocks that conflict with it invalidates none in which it binds nothing, whatever the
   node saw before; develop's rule applies to the others.
@@ -223,10 +230,16 @@ masternode does not have is `bad-protx-pq-auth`.
   vote on each input of the lock and on the lock's request, and the recovered signatures for
   them, where they are for the removed lock's transaction, so that the quorum can sign the spend
   that replaces it. Nodes that have the same ChainLock hold the same locks, whatever the order in
-  which the locks arrived.
+  which the locks arrived, with two exceptions: a node that is behind `S` when the newer lock
+  arrives refuses it as a conflicting lock, and a node restarted before the ChainLock forgets
+  the locks it held back. Each has the newer lock once a peer relays it again.
 - After a reorganisation the mempool drops every transaction that conflicts with a lock that
   binds the next block again.
 - Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
+  Once such a spend is mined they lock it, as any mined transaction, and that lock is kept
+  though it binds nothing, so that the ChainLock, which waits for a lock on each recent
+  transaction, is signed at once. A lock of another spend of one of its other inputs keeps that
+  lock from being made, and the block then waits, as in develop.
 
 **What this gives up.** A lock made before `S` protects a payment from the collateral only until
 `S + K`. A payer who holds the collateral key, has a payment locked and then lets the owner set
