@@ -239,9 +239,9 @@ The per-event row is the raw number `0x80000005`, of the reserved id 0: ids do n
 layout.
 
 **Acceptance.** A version 2 lock is accepted only where a DIP that defines its epoch admits it at
-the tip, which means that DIP is active there: this DIP's epochs from `A` on, the retirement epoch
-once the tripwire proof is in the chain. Anywhere else a version 2 lock is ignored, unscored, as
-any unknown version is, so a chain where no DIP admits one behaves as develop does.
+the tip, which means that DIP is active there: the retirement epoch once the tripwire proof is in
+the chain. Anywhere else a version 2 lock is ignored, unscored, as any unknown version is, so a
+chain where no DIP admits one behaves as develop does.
 
 **Storage and binding.** A node stores at most one lock per input and per transaction in each
 epoch; locks of different epochs on one input are stored side by side, whatever came first. A DIP
@@ -310,10 +310,13 @@ disjoint members sign them; both locks then keep both spends out of the blocks t
   collateral whose address the block ended in force, and the record counts only where that block
   is an ancestor. A lock whose ending block a reorganisation removed binds again.
 - **One input.** From `A` on, masternodes sign no lock for a transaction that spends the
-  collateral of a masternode listed at the tip together with any other input. A lock that may
-  come to bind nothing then holds the collateral alone: every lock that conflicts with it spends
-  the collateral too, so develop's vote check settles which is made, and no other coin is ever
-  held by a lock that binds nothing. The cost: a payment from a collateral pays its fee from the
+  collateral of a masternode listed at the tip together with any other input. A lock made while
+  the collateral is listed that may come to bind nothing then holds the collateral alone: every
+  lock that conflicts with it spends the collateral too, so develop's vote check settles which is
+  made, and no other coin is held by such a lock once it binds nothing. A lock made before the
+  collateral `C` is listed is develop's and may hold another input with it: a lock on a spend of
+  `C` and a coin `in0` keeps `in0` from any other spend until `S + K - 1`, as on develop, and
+  binds nothing from `S + K`. The cost: a payment from a collateral pays its fee from the
   collateral. (A withdrawal pays the address the collateral's whole value and so needs a fee
   input; it is not locked before it is mined in any case, see below.) This DIP's locks are develop's, of epoch 0: it gives and admits no epoch (its id 1 in
   the section "InstantSend lock epochs" is reserved).
@@ -323,13 +326,15 @@ disjoint members sign them; both locks then keep both spends out of the blocks t
   forgotten once it binds nothing in the block after the final block: it then binds nothing on
   any chain a node can still take. The lock of a transaction that a block above the final block
   holds, and that spent a collateral there while its address was in force, is kept until the
-  final block covers that block. A forgotten lock counts as absent and is deleted alone: a lock
+  final block covers that block; a node looks for such transactions in the 24 blocks below the
+  tip only, so one mined deeper above the final block (ChainLocks stalled that long) has its lock
+  forgotten as any other. A forgotten lock counts as absent and is deleted alone: a lock
   that builds on it binds by its own inputs. A lock that arrives forgotten is dropped. **No
   block removes a lock** otherwise, except as in develop, where a ChainLocked block overrides a
   lock that binds it.
 - Forgetting a lock releases no vote: votes of epoch 0 count as on develop, so a coin that a
-  forgotten lock held, the collateral alone, can only be locked again for the transaction it was
-  voted for. Which locks bind a block is decided by the rule above, not by the order in which they
+  forgotten lock held (the collateral alone, for a lock made while the collateral was listed) can
+  only be locked again for the transaction it was voted for. Which locks bind a block is decided by the rule above, not by the order in which they
   arrived: nodes that have the same ChainLock hold the same locks. A lock that binds nothing in
   the next block takes nothing out of the mempool, and a transaction counts as locked (for the
   wallet's balances, RPCs, CoinJoin and mining) only while its lock binds the next block. A
@@ -366,8 +371,10 @@ that leaves the payment out and pays the address instead conflicts with the lock
 spend does. A merchant who sees such a lock sees `withdrawalAddressEffectiveHeight` in the
 masternode's entry. **Why 576:** one day of blocks. That is longer than any locked transaction
 waits to be mined in practice (a lock asks for its transaction at once, and miners take it in
-the next block). Nothing else keeps such a payment out of blocks: its lock holds the collateral
-alone, and every other lock on the collateral would be for the same transaction. It is also
+the next block). Nothing else keeps such a payment out of blocks: its lock, made while the
+collateral is listed, holds the collateral alone, and every other lock on the collateral would be
+for the same transaction. A lock made before the collateral is listed may also hold another
+input `in0`, which no other transaction can then spend until `S + K - 1`. It is also
 short enough that an address set before a break is in force soon after.
 
 ## The deadline
