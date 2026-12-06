@@ -39,8 +39,8 @@ the owner chose in advance.
   when pqai's dates are set, so that the deadline lands before the v25.1 switch (`pqai2`).
 - **Selection height `S_q = T - L`**, where `L` is the life of the chain's longest-lived quorum
   (`Consensus::Params::PqmnQuorumLifeBlocks`: for each quorum type, the DKG interval times the
-  number of intervals a selection stays in use plus two; 3,456 on mainnet and testnet, 144 on
-  regtest). `D >= L` on every chain.
+  number of intervals a selection stays in use plus two; 3,456 on mainnet, testnet and devnets,
+  144 on regtest). `D >= L` on every chain; on a devnet `S_q = A + 544`.
 - **`mnauth` grace `G`:** 576 blocks on mainnet and testnet, 48 on devnets and regtest.
 - **Withdrawal delay `K`:** 576 blocks on mainnet and testnet, 8 on devnets and regtest.
 
@@ -62,7 +62,8 @@ None of these is an option.
   It signs nothing in this specification except its proof of possession.
 - **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
 - **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
-  `chainId` is the hash of the network's genesis block.
+  `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
+  genesis block (block 1), so that two devnets do not share signatures.
 
 | Purpose | `body` | Signed by |
 |---|---|---|
@@ -124,7 +125,9 @@ The key's identifier must be the one the state names.
 | `vchSig` | 65 B ECDSA for `nAuth` 1; empty for 2; 96 B BLS12-381 basic scheme for 3 |
 | `pqAuth` | empty for 1 and 3; the lattice owner key over the `protx` message for 2 |
 
-The limit for its payload is 24,000 bytes; the largest valid one is 23,945. Who may do what,
+Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
+does nothing and is `bad-protx-pq-empty`. The limit for its payload is 24,000 bytes; the largest
+valid one is 23,945. Who may do what,
 judged against the masternode's state before the transaction (the tip's list in the mempool,
 the list as the block has built it so far in a block):
 
@@ -132,7 +135,7 @@ the list as the block has built it so far in a block):
 |---|---|---|---|
 | 1 | no lattice owner key, not shared | must set an owner key; may set any other key and the address. **Clears roles 3 and 4 unless it names them again** | `bad-protx-pq-auth`, `-bootstrap` |
 | 2 | `pqAuth` is the owner key | set, replace any key; set or replace the address | `bad-protx-pq-auth`, `-sig` |
-| 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key** | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
+| 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
 
 The operator's BLS12-381 key may thus set the post-quantum operator keys only while none is
 set. From then on only the owner sets, replaces or clears them, as for the BLS key today. The
@@ -160,6 +163,10 @@ masternode does not have is `bad-protx-pq-auth`.
 
       <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
 
+  It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
+  then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
+  other encoding of the same signature, which recovers the same key, is
+  `bad-protx-pq-withdrawal-consent`
   (`bad-protx-pq-withdrawal-address`, `-consent`, `-collateral`). An address can be replaced
   the same way. Nothing removes it.
 - **`S`** is the height of the block that first gave the collateral an address. It is stored as
@@ -175,7 +182,13 @@ masternode does not have is `bad-protx-pq-auth`.
   - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`, the owner lattice
     key's signature over the `protx` message of the new registration (`bad-protx-pq-move-auth`).
     Its collateral output pays the address, so the address's key stays unpublished. The new
-    masternode starts without an address.
+    masternode starts without an address. Such a `ProRegTx` also:
+    - has its collateral among its own outputs, and is not a shared masternode;
+    - carries a role 1 key in its section;
+    - spends the collateral of at most one masternode with a lattice owner key
+      (`bad-protx-pq-move`);
+    - names no operator lattice key that a listed masternode holds, the moved one's included
+      (`bad-protx-dup-key`).
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
@@ -248,7 +261,9 @@ only: a node restarted before that ChainLock has it again when a peer relays it.
   - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
     followed by the ML-DSA-65 signature (3,405 B), and both must verify.
   - A change of either key removes the votes that key signed, as today.
-  - Where `pqai` is not active, a vote or trigger of the new sizes is dropped without penalty.
+  - Where `pqai` can activate but is not active yet, a vote or trigger of the new sizes is
+    dropped without penalty. Where it cannot activate (mainnet and testnet today), such a message
+    is malformed as it is without this specification.
   - Orphan votes with lattice signatures have a cache of 16,384 entries. Each masternode has a
     share of 32 votes per key, and a full share keeps its newest votes.
 - **`mnauth`.** A masternode with an operator lattice key appends `CompactSize || sig` over the
@@ -256,10 +271,46 @@ only: a node restarted before that ChainLock has it again when a peer relays it.
   - For `G` blocks after `operatorKeyHeight`, the BLS signature alone is accepted.
   - From `operatorKeyHeight + G` both are required; a missing lattice signature leaves an
     ordinary peer.
-  - A node closes each BLS-only connection of such a masternode at a random time within the
-    first half of the grace, so the masternodes of one block do not all reconnect at once.
+  - A node closes each BLS-only connection of such a masternode at a random time, so that the
+    masternodes of one block do not all reconnect at once: when it first sees the connection
+    it draws a deadline uniformly within the next `G · nPowTargetSpacing / 2` seconds (12 hours
+    on mainnet and testnet, one hour on regtest), and closes the connection at that deadline or
+    at `operatorKeyHeight + G`, whichever comes first.
+  - A BLS-only connection never takes the place of one with both keys; one with both keys
+    replaces an older BLS-only one.
+  - A lattice signature that fails scores 10. A second `MNAUTH` on a connection after one that
+    was refused without a score (the lattice signature missing) scores 100, as any second
+    `MNAUTH` does.
   - The operator node holds its key from `-masternodepqkey=<seed>`.
   - `masternode status` reports `MISSING` or `MISMATCH`.
+
+## Cost of the key checks in a block
+
+Every node checks the lattice signatures and proofs of possession of the provider
+transactions of a block. Each counts against the block's budget, whether or not it is checked
+(a transaction may fail before it). Its weight is the instructions a check retires, in
+thousands, measured with `bench_dash` (x86-64, GCC `-O2`, the median of repeated runs; time on
+the same machine in brackets):
+
+| Check | Weight | |
+|---|---|---|
+| ML-DSA-44 signature or proof (role 2) | 1,180 | (45 µs) |
+| ML-DSA-65 signature or proof (role 3) | 1,941 | (71 µs) |
+| ML-DSA-87 signature or proof (role 1) | 3,281 | (116 µs) |
+| BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
+
+The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
+or `ProUpPqTx` by its role (an entry of no known role at the role 4 weight), and each non-empty
+`CPqAuth` (`pqMoveAuth`, `pqAuth` of a `ProUpRegTx`, `ProUpServTx`, `ProUpRevTx` or `ProUpPqTx`)
+by the role whose public key has its key's size (another size at the role 1 weight). A block's
+total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
+against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
+`bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
+
+Within a transaction the proofs of possession are checked last: after every check of the list,
+the collateral and the inputs hash, and after the authorising signature. A node's mempool checks
+them only once the transaction's input scripts verify, so that a peer has to sign real inputs
+before a proof is checked for it.
 
 ## Compatibility
 
@@ -279,6 +330,9 @@ only: a node restarted before that ChainLock has it again when a peer relays it.
 
 ## Test vectors
 
+Hashes and identifiers below are printed in their serialized byte order, as they enter the
+messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as for every hash.
+
 - **BLS24-509, from the library's frozen set** (`src/bls24/vectors/signatures.json`,
   `prove_possession/00`; checked in `pqmn_keys_tests`):
   - secret 2 (52 bytes, big-endian); `chainId` `8081…9f`; anchor type 1, anchor `4041…5f`
@@ -297,6 +351,14 @@ only: a node restarted before that ChainLock has it again when a peer relays it.
   | Largest `ProRegTx` section | 23,784 |
   | State growth with keys | 111 |
 
+- **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
+  (compressed, address `yXQsTFfMUkAa7j9TeKQXn8woS8umNDzGPn`); it signs, with the message prefix
+  of `signmessage`,
+
+      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 1111111111111111111111111111111111111111111111111111111111111111 (collateral 2222222222222222222222222222222222222222222222222222222222222222:0, chain regtest)
+
+  The valid encoding (header `0x20` = 27 + recid 1 + 4) is
+  `2001165b1a4c5522886787c9bffa12b16c721444782839f19513125e6d4aff36cb3c15b3daf838071e974b4e94f6ad6fa2a6f8337b75c705c6eaa0d1f349cd6af2`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `pqmn_mldsa_tests`.
 
