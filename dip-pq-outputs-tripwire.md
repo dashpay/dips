@@ -215,8 +215,9 @@ that ChainLock and taken then, so that every node holds the same locks once it h
 ChainLock, whatever came first. The masternodes sign no lock that conflicts with a stored one, and
 at that ChainLock try again the transactions such a lock kept from being locked. A lock held
 back is kept in memory: a node restarted before that ChainLock is, until it has the lock again, a
-node that never received it, as on develop, and has it again from the mempool request it makes
-on start (`-syncmempool`, on by default) while its transaction is in no block. From the
+node that never received it, as on develop. It may have the lock again from an outbound peer
+that has taken it, through the mempool request a node makes on start (`-syncmempool`, on by
+default, each peer at most once in a while); otherwise it does not. From the
 retirement on, a payment in no block counts as locked, for the wallet and for every RPC, only by
 a lock that binds the next block.
 
