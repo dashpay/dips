@@ -177,15 +177,21 @@ alike. Scripts that need no signature, and scripts that also check a post-quantu
 working. The same block on stops what only an ECDSA or BLS signature authorises outside a
 transaction input:
 
-- provider updates authorised by an owner's ECDSA key or an operator's BLS key (ProUpRegTx,
-  ProUpServTx, ProUpRevTx, the shared-masternode transactions, and registrations with external
-  collateral) are invalid. Where the masternode keys DIP ("Post-Quantum Masternode Keys and the
-  Predefined Withdrawal Address") is active, a provider transaction needs a lattice signature
-  instead: `ProUpServTx` and `ProUpRevTx` the operator's (a BLS12-381 signature alone gives
-  `bad-protx-bls-retired`), `ProUpRegTx` the owner's (`bad-protx-ecdsa-retired`), and its
-  key-registration transaction the owner's (`bad-protx-pq-auth-retired`; authorisation by the
-  ECDSA owner key or the BLS operator key is refused). BLS24-509 keys never sign provider
-  transactions. Without that DIP no lattice key exists, and the rule above refuses them all;
+- provider transactions need a post-quantum authorising signature. Where the masternode keys DIP
+  ("Post-Quantum Masternode Keys and the Predefined Withdrawal Address") is active:
+  - `ProUpServTx` and `ProUpRevTx` are valid only for a masternode that has registered its
+    operator lattice key, and are signed with it; otherwise `bad-protx-bls-retired`. The same
+    holds from the switch to BLS24-509 quorums, if that comes first.
+  - `ProUpRegTx` is valid only for a masternode that has registered its owner lattice key, and is
+    signed with it; otherwise `bad-protx-ecdsa-retired`.
+  - The key-registration transaction is valid only if the owner's lattice key authorises it.
+    Authorisation by the ECDSA owner key or the BLS operator key gives
+    `bad-protx-pq-auth-retired`.
+  - The shared-masternode transactions, registrations with external collateral, and every other
+    provider transaction that an ECDSA key authorises are invalid (`bad-protx-ecdsa-retired`).
+
+  BLS24-509 keys never sign provider transactions. Without that DIP no lattice key exists, and
+  every provider transaction that an ECDSA or BLS key authorises is invalid;
 - asset unlocks and masternode hard-fork signals are invalid;
 - no superblock is paid, and a quorum commitment no longer counts against a masternode.
 
@@ -229,10 +235,13 @@ retirement every lock binds, as on develop; at or above it only those locks.
 
 **Forgetting.** Once the best ChainLock is in the active chain at or above `retirement_height`,
 every lock that a quorum of the old era signed is forgotten: every lock of epoch 0 and of an event
-epoch of era 0, and every lock whose quorum's cycle is in the active chain below the proof. Until
+epoch of era 0, and every lock whose quorum's cycle is in the active chain below the proof, among
+the four cycles before the cycle of the proof (no older quorum is still selected to sign). Until
 then it stays: a chain may still go back below the retirement, where it binds. A node starts with
-the best ChainLock that the coinbase of its tip carries, so a restart forgets nothing it had
-forgotten. A node whose chain changes so that a lock binds again, back below the retirement or to
+the best ChainLock that the coinbase of its tip carries, which covers at most the tip's parent: a
+node restarted with the retirement block as its tip forgets the older locks again once the
+ChainLock over that block arrives or the next block is connected, and one restarted later forgets
+them from its start. A node whose chain changes so that a lock binds again, back below the retirement or to
 a branch that holds the cycle of the lock's quorum, removes from its mempool every transaction that
 conflicts with that lock. From the retirement on, a payment in no block counts as locked, for the
 wallet and for every RPC, only by a lock that binds the next block.
