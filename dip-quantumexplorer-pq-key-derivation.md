@@ -244,6 +244,8 @@ m / 9' / coin_type' / 17' / account' / key_class' / key_type' / index'
 
 `account'`, `key_class'` and `index'` are 32-bit levels with the meaning DIP-17 gives them. This path differs from the secp256k1 path of DIP-17 in two ways: it has a key type level after `key_class'`, and its index is hardened.
 
+This DIP defines the derivation of Platform payment keys and not their addresses. [DIP-18](dip-0018.md) encodes the hash of a compressed secp256k1 public key or of a script. It defines no encoding for a key of the hardened tree or of the P-384 tree. How such a key becomes a Platform address has to be defined by another DIP.
+
 Which key types Dash Platform accepts for which purpose is a rule of Dash Platform and not of this DIP. The derivation is defined for every key type of the hardened tree at every path above.
 
 ### The P-384 Tree
@@ -318,7 +320,7 @@ Every level is hardened, as in DIP-13. This DIP defines no P-384 path for the su
 m / 9' / coin_type' / 17' / account' / key_class' / 10' / index
 ```
 
-`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all addresses of the account and key class.
+`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all payment keys of the account and key class. As for the hardened tree, the address encoding of these keys is not defined here.
 
 **DashPay incoming funds** ([DIP-15](dip-0015.md)):
 
@@ -332,9 +334,10 @@ The DashPay path cannot be used in contact requests yet. The `encryptedPublicKey
 
 ### Wallet Behavior
 
-* Both trees start from the BIP39 seed `S`. A wallet that holds only a BIP32 extended private key, or only extended public keys, MUST report that it cannot derive these keys. It MUST NOT substitute another derivation.
+* Both trees start from the BIP39 seed `S`. A wallet without the seed, such as one that holds only a BIP32 extended private key or only BIP32 extended public keys, cannot compute the master node of the hardened tree or the master key of the P-384 tree. It MUST report that it cannot derive these keys, and it MUST NOT substitute another derivation, such as one that starts from a BIP32 key.
+* A wallet that holds an extended P-384 public key MAY derive the public keys of its non-hardened children, as [The P-384 Tree](#the-p-384-tree) defines. It needs no seed for that.
 * A wallet MUST derive a key of the types in this DIP only at the paths of this DIP when the key is meant to be recovered from the mnemonic.
-* A watch-only wallet cannot derive any key of the hardened tree, nor a Platform address made from one. It can derive P-384 public keys below an extended P-384 public key.
+* A watch-only wallet cannot derive any key of the hardened tree, public or private. Of the keys in this DIP it can derive only P-384 public keys below an extended P-384 public key it was given.
 * A wallet MUST NOT use the key material of one key type as a key of another type, and MUST NOT use either half of a composite key as a key of its own.
 * Hardware wallets SHOULD show the tree and the key type next to the path, because a path alone does not name a key.
 
