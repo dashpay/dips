@@ -163,11 +163,15 @@ masternode does not have is `bad-protx-pq-auth`.
 
 ## The predefined withdrawal address
 
-- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1. The script is P2PKH or P2SH, and is not the
+- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1. The script is P2PKH or P2SH, or a
+  post-quantum output where masternode payout scripts may be ones (see below), and is not the
   collateral's own. The collateral is a P2PKH output. The masternode is not shared.
   `collateralSig` is the collateral key's message signature over:
 
       <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
+
+  `<address>` is the address as a wallet shows it: for a post-quantum output, its post-quantum
+  address.
 
   It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
   then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
@@ -197,6 +201,24 @@ masternode does not have is `bad-protx-pq-auth`.
       (`bad-protx-dup-key`).
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
+
+**Post-quantum outputs (`pqai2`).** Once the ECDSA freeze is active (the post-quantum outputs
+DIP), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
+rests on ECDSA alone. That output is no longer a listed collateral, so it is frozen when spent. So:
+
+- A withdrawal address may be a post-quantum output from the block on which masternode payout
+  and collateral scripts may be ones: `pqai2` active and the masternode payout height reached,
+  or the freeze locked in where the chain allows payouts from then on. Before that block such an
+  address is `bad-protx-pq-withdrawal-address`. The move rule's collateral output then pays a
+  post-quantum output, which gives the new masternode a post-quantum collateral.
+- A registration that brings its collateral may hold it in a post-quantum output from the same
+  block. A registration on a collateral that exists still needs a P2PKH collateral, whose key
+  signs it (`bad-protx-collateral-dest`), and from the freeze on it is refused altogether.
+- A post-quantum collateral gets no withdrawal address (`bad-protx-pq-withdrawal-collateral`):
+  no ECDSA key controls it, and no key consents for it. A spend of it checks a post-quantum
+  signature, which the freeze does not apply to.
+- The RPC shows a post-quantum withdrawal address as `pqWithdrawalAddress`, in place of
+  `withdrawalAddress`, as it does for payout and collateral addresses.
 
 ## InstantSend
 
