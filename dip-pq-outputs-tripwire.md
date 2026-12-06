@@ -208,7 +208,9 @@ transaction: what the chain holds is enough, and every node decides alike.
 **The condition.** A node drops a lock of an older quorum when it arrives only once a ChainLock
 covers the block at `retirement_height`. Before that it takes the lock as develop does, under the
 rule above, and removes none: until that ChainLock a chain may still leave the retirement block,
-and below it the lock binds. When that ChainLock comes, the node forgets, once, every lock of an
+and below it the lock binds. A node whose chain changes so that a lock binds again, back below the
+retirement or to a branch that holds the cycle of the lock's quorum, removes from its mempool
+every transaction that conflicts with that lock. When that ChainLock comes, the node forgets, once, every lock of an
 older quorum whose transaction is in no block, and every such lock that waits for its transaction.
 A lock of a newer quorum that names an input of a stored lock of an older quorum is held until
 that ChainLock and taken then, so that every node holds the same locks once it has the same
