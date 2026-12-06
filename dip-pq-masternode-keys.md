@@ -201,8 +201,9 @@ This section describes a mechanism that other DIPs may use; this DIP's own use o
 the section "InstantSend". It ships with this DIP's deployment.
 
 **Epochs.** An `ISDLOCK` of version 1 is develop's lock, of epoch 0. Version 2 adds a `uint32`
-field `epoch`, little-endian, after `cycleHash`; its epoch is never 0, and a version 1 lock is
-never of another epoch. The numbers are consensus-visible and partitioned: 0 is develop's; 1 to
+field `epoch`, little-endian, after `cycleHash`, and keeps the BLS12-381 signature; its epoch is
+never 0, and a version 1 lock is never of another epoch. Version 3 (an epoch, then a BLS24-509
+signature) is defined by the BLS24-509 quorums DIP (dashpay/dips#201). The numbers are consensus-visible and partitioned: 0 is develop's; 1 to
 `0x7fffffff` are fixed epochs, each defined by one DIP (1: the retirement epoch of the post-quantum
 outputs DIP, dashpay/dips#202); per-event epochs have the high bit set, and the DIP that opens a
 per-event epoch defines its low 31 bits. The first such definition is this DIP's collateral epoch
