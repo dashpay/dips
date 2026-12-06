@@ -33,7 +33,10 @@ the owner chose in advance.
 
 - All rules below apply from the first block in which `DEPLOYMENT_PQAI` (EHF, bit 16) is
   active. Its activation height is called `A`. Before it, type 19 is an unknown type, no
-  payload is larger than today, and nothing in this document runs.
+  payload is larger than today, and nothing in this document runs: every InstantSend lock is
+  develop's, and a lock of a collateral epoch (below) is dropped unscored, as develop drops it.
+  Whether a rule applies is decided by `pqai` being active at the tip, not by its being
+  scheduled.
 - **Deadline `T = A + D`.** `D` is a chain parameter: 1,000 blocks on regtest, 4,000 on devnets,
   and a placeholder of 24,192 blocks (six weeks) on mainnet and testnet. On mainnet `D` is set
   when pqai's dates are set, so that the deadline lands before the v25.1 switch (`pqai2`).
@@ -270,8 +273,8 @@ both then keep both spends out of the blocks they bind.
   the chain alone: as it connects a block, every node records the height and hash of each
   collateral whose address the block ended in force, and the record counts only where that block
   is an ancestor. A lock whose ending block a reorganisation removed binds again.
-- **Collateral epochs.** Where the rule can activate, locks have the epochs of the section
-  "InstantSend lock epochs" above. This DIP defines the first per-event epochs: their low 31 bits
+- **Collateral epochs.** From `A` on, locks have the epochs of the section "InstantSend lock
+  epochs" above; before it masternodes sign every transaction in epoch 0. This DIP defines the first per-event epochs: their low 31 bits
   come from a collateral. A transaction that spends the collateral of a masternode listed
   at the tip is signed under the epoch of that collateral; masternodes sign no lock for a
   transaction that spends more than one, whose lock would keep one collateral's epoch on inputs
@@ -298,9 +301,10 @@ both then keep both spends out of the blocks they bind.
   that builds on it binds by its own inputs. A lock that arrives forgotten is dropped. **No
   block removes a lock** otherwise, except as in develop, where a ChainLocked block overrides a
   lock that binds it.
-- An epoch is forgotten once none of its collaterals that is listed at the final block or at the
-  tip, or that a block above the final block spent, may still have a lock that binds after the
-  final block. A masternode's votes in a forgotten epoch no longer count: it votes on no input
+- An epoch is forgotten once no collateral of it that is listed at any block from the final
+  block to the tip, with or without an address, may still have a lock that binds after the final
+  block (a collateral spent above the final block was listed at the block before). With no final
+  block yet, the blocks from 24 below the tip count. A masternode's votes in a forgotten epoch no longer count: it votes on no input
   in one epoch while it holds a vote on that input for another transaction in another epoch
   that is not forgotten. So a spend of another input of a lock made before `S` is locked in
   epoch 0 once the final block reaches `S + K - 1`, where the address is in force in the block
@@ -308,23 +312,29 @@ both then keep both spends out of the blocks they bind.
 - Locks of different epochs on the same input are stored side by side. Which one binds a block
   is decided by the rule above, not by the order in which they arrived: nodes that have the same
   ChainLock hold the same locks. A lock that binds nothing in the next block takes nothing out
-  of the mempool, and a transaction counts as locked (for the wallet's balances, for mining and
-  for the ChainLock, which waits for a lock on each recent transaction) only while its lock
-  binds the next block. A wallet asks again whether a transaction it once saw locked is still
-  locked.
-- Masternodes sign no lock for a transaction an ancestor of which, unconfirmed or in a block
-  above the final block, spends the collateral of a masternode listed before it, with or
-  without an address: the ancestor's lock may come to bind nothing, while a lock on the child,
-  whose own inputs are no collateral, would go on binding. Chains of locks on other coins are
-  locked as before.
+  of the mempool, and a transaction counts as locked (for the wallet's balances, RPCs, CoinJoin
+  and mining) only while its lock binds the next block. A wallet asks again whether a
+  transaction it once saw locked is still locked.
+- From `A` on, masternodes sign no lock for a transaction an ancestor of which, unconfirmed or in
+  a block above the final block, spends the collateral of a masternode listed before it, with
+  or without an address: the ancestor's lock may come to bind nothing, while a lock on the
+  child, whose own inputs are no collateral, would go on binding. With no ChainLocked block yet,
+  the blocks less than `nInstantSendKeepLock` deep count as not final. An ancestor that the
+  transaction index has not reached is looked for in the 24 blocks below the tip at most
+  (`MAX_UNSETTLED_BLOCKS_READ`), and a transaction with more than 1,000 such ancestors is not
+  locked (`MAX_ANCESTORS`). Chains of locks on other coins are locked as before.
 - A lock that arrives after blocks that conflict with it invalidates none in which it binds
   nothing, whatever the node saw before; develop's rule applies to the others.
 - After a reorganisation the mempool drops every transaction that conflicts with a lock that
   binds the next block again.
 - Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
-  Once such a spend is mined they lock it in epoch 0, as any mined transaction. While its block
-  is above the final block that lock is kept, and counts as locked, though it binds nothing, so
-  that the ChainLock of the block is signed at once.
+  Once such a spend is mined they lock it as any mined transaction, under the epoch the other
+  rules give it (0 where none does). While its block is above the final block that lock is
+  kept. It binds nothing and is not reported as locked; it counts only for the ChainLock of its
+  block, which waits for a lock on each recent transaction and is then signed at once. A block
+  that holds a collateral spend and a transaction that spends its output gets no lock for the
+  second (its ancestor is not final), so its ChainLock waits as develop's waits for a
+  transaction without a lock, at most until the transaction is ten minutes old.
 
 **What this gives up.** A lock made before `S` protects a payment from the collateral only until
 `S + K`. A payer who holds the collateral key, has a payment locked and then lets the owner set
