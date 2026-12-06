@@ -23,7 +23,7 @@ Post-quantum signatures are roughly 5× to 40× larger than ECDSA signatures, re
 This DIP activates with the `pqai` Enhanced Hard Fork deployment (`Consensus::DEPLOYMENT_PQAI`, version bit 16, `useEHF = true`, defined in dashpay/dash#8317).
 
 - Before `DEPLOYMENT_PQAI` is active, all existing consensus rules, block limits (2,000,000 bytes / 40,000 sigops), and `cbTx` version 4 remain unchanged.
-- From the first block where `DEPLOYMENT_PQAI` is active, the rules below are enforced. They need `cbTx` version 4, so they also require the v20 and v24 deployments to be active, as they are on every network before `pqai` can activate.
+- From the first block where `DEPLOYMENT_PQAI` is active, the rules below are enforced. Because they extend `cbTx` version 4, they also require the v20 and v24 deployments to be active.
 
 ## Coinbase Payload (`cbTx`) Version 5
 
@@ -99,10 +99,7 @@ Per-transaction limits (the 1,000,000-byte consensus transaction size limit, the
 
 ### Early Validation (Before Connection)
 
-On a network where `DEPLOYMENT_PQAI` can activate, a block's size and signature operations are checked on arrival, before it is stored or relayed:
-
-- If parent `P` is already connected (or is the active tip), enforce `limit(expected)` and `limit(expected) / 50`, which are today's 2,000,000 bytes and 40,000 sigops while the rules are not in force.
-- If parent `P` is not yet connected (out-of-order download / side branch), or its coinbase is not available to the node (below the base of an assumeutxo snapshot), bound by `ceiling` and `ceiling / 50` on arrival, then enforce exact rules 1–5 at `ConnectBlock`.
+Before `DEPLOYMENT_PQAI` is active, blocks arriving over P2P are bounded by 2,000,000 bytes and 40,000 sigops. Once `DEPLOYMENT_PQAI` is active, arrival validation bounds blocks by `ceiling` and `ceiling / 50` as a DoS cap, and exact rules 1–5 are enforced at connection (`ConnectBlock`).
 
 ### With Witnesses
 
@@ -111,9 +108,7 @@ Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active
 ## Compatibility
 
 - **Hard fork:** nodes without this DIP reject the first block mined under it (`cbTx` version 5) and every block above 2,000,000 bytes.
-- **Networks where `pqai` cannot activate** (mainnet and testnet until a start time is set): nothing changes. Version 5 is unknown there and a payload is read as version 4, as today.
-- **Devnets and regtest**, where `pqai` can activate from genesis, use the parameters above; the P2P and arrival bounds below apply to them from the upgrade.
-- **P2P message limit:** `MAX_PROTOCOL_MESSAGE_LENGTH` stays `3 MiB` before handshake (`verack`), then rises to `max(3 MiB, ceiling + 1 MiB)` on a network where `DEPLOYMENT_PQAI` can activate.
+- **P2P message limit:** `MAX_PROTOCOL_MESSAGE_LENGTH` stays `3 MiB` before handshake (`verack`), then rises to `max(3 MiB, ceiling + 1 MiB)`.
 - **Compact blocks (BIP 152):** Blocks with >65,535 transactions are announced by header and served as full blocks rather than compact blocks.
 - **Partial Merkle trees (`CPartialMerkleTree`):** Max transaction bound scales to `ceiling / 60`.
 - **Block files (`blk*.dat`):** The bound on a record read back from disk scales from 2 MB to `ceiling`.
@@ -127,9 +122,9 @@ Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active
 
 ### What the 8 MB ceiling implies
 
-**InstantSend.** At the rate of payments that fills an 8 MB block (35,200 one-input payments per 2.5 minutes, about 235 a second), InstantSend falls behind today: on a 16-masternode devnet with mainnet's `SPORK_21_QUORUM_ALL_CONNECTED` setting, 80% to 93% of the payments were locked within 7.5 minutes, the same with and without this DIP, while every payment was locked at the rate of a 6 MB block. The limit cannot reach the ceiling before about 361 days of full blocks at the parameters above, and the batched verification of recovered signatures and InstantSend locks planned for the BLS24-509 quorums (v25.1) has to close that gap before it does.
+**InstantSend.** At the rate of payments that fills an 8 MB block (35,200 one-input payments per 2.5 minutes, about 235 a second), InstantSend falls behind today: on a 16-masternode devnet with mainnet's `SPORK_21_QUORUM_ALL_CONNECTED` setting, 80% to 93% of the payments were locked within 7.5 minutes, the same with and without this DIP, while every payment was locked at the rate of a 6 MB block. The limit cannot reach the ceiling before about 361 days of full blocks at the parameters above, and batched verification of recovered signatures and InstantSend locks has to close that gap before it does.
 
-**The witness discount (v25.1).** If a witness section allows up to `2.5 × limit` total block bytes, a block at the 8 MB ceiling can reach 20 MB. That is above `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) and above the P2P message limit of this DIP (`ceiling + 1 MiB`, 9,048,576 bytes), so the witness deployment must either raise both to fit the largest total block size it allows (the message limit as `max(3 MiB, total + 1 MiB)`) or cap the total size below them. Sizes are then counted in virtual bytes ("With Witnesses" above), so witness bytes raise the limit at their discounted weight.
+**The witness discount.** If a witness section allows up to `2.5 × limit` total block bytes, a block at the 8 MB ceiling can reach 20 MB. That is above `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) and above the P2P message limit of this DIP (`ceiling + 1 MiB`, 9,048,576 bytes), so the witness deployment must either raise both to fit the largest total block size it allows (the message limit as `max(3 MiB, total + 1 MiB)`) or cap the total size below them. Sizes are then counted in virtual bytes ("With Witnesses" above), so witness bytes raise the limit at their discounted weight.
 
 ## Test Vectors
 
