@@ -263,6 +263,9 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
   post-quantum address. The RPCs that build transactions return an error instead.
 - **From the activation**, it does not offer such coins for a payment and lists them as not
   spendable, and it puts aside the payments it sent that the freeze makes invalid.
+- A governance proposal's collateral transaction may also have post-quantum outputs, such as
+  change, when it is mined in a block for which `pqai2` is active. Its other outputs are still
+  P2PKH or unspendable, and the burn it must carry is unchanged.
 
 ## Masternode payouts
 
