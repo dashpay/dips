@@ -207,16 +207,34 @@ for witnesses is sent the base form, serialized from the stored block.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
   deployment's rule name; `data` is then the extended form and `hash` the txid.
 
-## Key type 0x20: ML-DSA-44
+## Key types 0x20 and 0x21: ML-DSA
 
-*Draft section; final inclusion and parameter set (ML-DSA-44 vs. ML-DSA-65) remain under review.*
+*Draft section; whether ML-DSA is in the first activation remains under review.*
 
-Where post-quantum outputs are active, key type `0x20` is an ML-DSA-44 public key (1 + 1,312
-bytes). A signature is 2,420 bytes followed by the sighash type byte, verified with an empty
-context by FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices
-of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing
-and at most 80), `‖z‖∞ < γ1 − β`, and exact lengths. A push of up to 8,000 bytes is allowed in
-a leaf. Signers use 32 fresh random bytes (hedged signing).
+Where post-quantum outputs are active, two parameter sets of FIPS 204 are key types of a leaf:
+
+| Key type | Scheme | Key | Signature element | Cost of a check |
+|---|---|---|---|---|
+| `0x20` | ML-DSA-44 | 1 + 1,312 bytes | 2,420 bytes plus 1 hash-type byte | 250 |
+| `0x21` | ML-DSA-65 | 1 + 1,952 bytes | 3,309 bytes plus 1 hash-type byte | 400 |
+
+A signature is verified with an empty context by FIPS 204 `ML-DSA.Verify`, strictly: the hint
+decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes
+zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65),
+`‖z‖∞ < γ1 − β`, and exact lengths. A push of up to 8,000 bytes is allowed in a leaf. Signers
+use 32 fresh random bytes (hedged signing). The cost against the validation budget follows the
+work of a verification: 1.18 million instructions for ML-DSA-44 and 1.94 million for ML-DSA-65,
+against 0.44 million for an ECDSA check at 50.
+
+With the post-quantum outputs DIP, the key types a leaf accepts are therefore `0x01` (SHRINCS),
+`0x02` and `0x03` (compressed secp256k1 ECDSA), `0x10` (SLH-DSA-SHA2-128s), `0x20` (ML-DSA-44)
+and `0x21` (ML-DSA-65). `0x00`, `0x04`, `0x06` and `0x07` fail the script; every other type,
+including `0x22`, which is left for ML-DSA-87, is unknown until a later deployment defines it.
+
+Both parameter sets stay valid; which one a wallet uses is the wallet's choice. Dash Core's wallet
+makes ML-DSA-65 keys: an address of one ML-DSA-65 leaf, or of an ML-DSA-65 leaf and an
+SLH-DSA-SHA2-128s leaf, the second spent only when the owner chooses not to rely on ML-DSA. Its
+ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platform's `ML_DSA_65`.
 
 ## Compatibility
 
@@ -275,7 +293,7 @@ a leaf. Signers use 32 fresh random bytes (hedged signing).
 
    The last two are in [`dip-pq-witness/mldsa-z-vectors.json`](dip-pq-witness/mldsa-z-vectors.json); all are in
    `pqsig_mldsa_tests/signatures_that_only_a_loose_decoder_takes`. NIST ACVP known answers:
-   `src/test/data/pqsig_mldsa44_acvp.json`.
+   `src/test/data/pqsig_mldsa44_acvp.json` and `src/test/data/pqsig_mldsa65_acvp.json`.
 
 ## Copyright
 
