@@ -232,8 +232,8 @@ against 0.44 million for an ECDSA check at 50.
 
 With the post-quantum outputs DIP, the key types a leaf accepts are therefore `0x01` (SHRINCS),
 `0x02` and `0x03` (compressed secp256k1 ECDSA), `0x10` (SLH-DSA-SHA2-128s), `0x20` (ML-DSA-44)
-and `0x21` (ML-DSA-65). `0x00`, `0x04`, `0x06` and `0x07` fail the script; every other type,
-including `0x22`, which is left for ML-DSA-87, is unknown until a later deployment defines it.
+and `0x21` (ML-DSA-65). `0x00`, `0x04`, `0x06` and `0x07` fail the script; every other type is
+unknown until a later deployment defines it.
 
 Both parameter sets stay valid; which one a wallet uses is the wallet's choice. Dash Core's wallet
 makes ML-DSA-65 keys: an address of one ML-DSA-65 leaf, or of an ML-DSA-65 leaf and an
