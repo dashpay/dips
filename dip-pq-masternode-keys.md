@@ -92,7 +92,8 @@ None of these is an option.
   (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
 - A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the owner and the
   operator lattice key is refused (`bad-protx-pq-key-reuse`): the owner key is kept cold, and
-  the operator key lives on the server.
+  the operator key lives on the server. Keys distinct across masternodes are recommended too,
+  though no rule checks that: a key's proof of possession leaves the choice to its holder.
 
 ## Masternode state
 
