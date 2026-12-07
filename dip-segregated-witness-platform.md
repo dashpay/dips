@@ -132,7 +132,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `WITNESS_VERSION` | `0x00` | First byte of a witness |
 | `WITNESS_HASH_TAG` | `DASH_PLATFORM_WITNESS` | Tag of the witness hash |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
-| `MAX_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
+| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars a node keeps, of those it holds |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
@@ -418,7 +418,7 @@ charges the same fee.
 
 * A state transition MUST NOT be longer than `MAX_STATE_TRANSITION_BYTES`: in the legacy form
   its bytes, in the split form the transaction and the witness together.
-* Where `MAX_WITNESS_BYTES` is set, a witness MUST NOT be longer than it.
+* Where `MAX_TRANSITION_WITNESS_BYTES` is set, a witness MUST NOT be longer than it.
 * The witnesses of a block, encoded as its sidecar, MUST NOT be longer than
   `BLOCK_MAX_WITNESS_BYTES`. Witness bytes do not count against the block size limit.
 
