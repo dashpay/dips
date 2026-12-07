@@ -509,7 +509,8 @@ A client is anything that builds, signs or submits a state transition.
    proves nothing. The client MUST confirm the outcome only by proofs: a proof of state for the
    spent nonce or outpoint and the effect of the transition, and, to learn which of two versions
    of the same intent was committed, a proof that the transaction with its id is included in an
-   authenticated block.
+   authenticated block. A result a node returns for an id is likewise a hint unless it is
+   proven.
 1. A client that changes anything in the transaction, the nonce and the fee increase included,
    has built another state transition with another id.
 1. A client MUST NOT rely on reading a witness back from the network: a node may have deleted
@@ -624,9 +625,11 @@ it accepts eight encodings of one signature. Fixing the byte leaves one.
 
 Platform charges no fee per byte of a state transition today: stored bytes are paid for when
 they are stored, and each signature is paid for per check. Witness bytes are not stored in
-state. The limit per block bounds what a block can carry. A price per byte can be added by a
-later protocol version on the lengths of the witness entries, without changing the forms. See
-[Out of scope](#out-of-scope) and [Security Considerations](#security-considerations).
+state. The limit per block bounds what a block can carry. A later protocol version can add a
+price per byte. With the types of the keys they name, the declarations fix the length of every
+entry but a P2SH one, so a node without the witness can price those; pricing P2SH entries needs
+their length in the transaction, a change of the format. See [Out of scope](#out-of-scope) and
+[Security Considerations](#security-considerations).
 
 ### Why state transitions with a shielded bundle are left in the legacy form
 
