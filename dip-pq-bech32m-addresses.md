@@ -14,21 +14,23 @@
 ## Abstract
 
 This DIP defines the address of a post-quantum output (`OP_2 <32-byte root>`, the output type of
-the post-quantum outputs DIP): BIP 350 (bech32m) over version 2 and the 32-byte program, under the
-prefixes `ds` (mainnet), `tds` (testnet and devnets) and `dsrt` (regtest). It fixes one printed
-form, the decoding rules and their errors, a governance rule that keeps one spelling per
-proposal, and the records by which `-addressindex` and `-spentindex` answer for such addresses.
-It changes no consensus rule and no network message.
+the post-quantum outputs DIP) in the Bech32m layout of DIP-0018, under the same human-readable
+part as Dash Platform addresses: `dash` on mainnet and `tdash` on testnet, devnets and regtest.
+The payload is the type byte `0x30` followed by the root. It fixes Dash Core's range of DIP-0018
+type bytes, one printed form, the decoding rules and their errors, a governance rule that keeps
+one spelling per proposal, and the records by which `-addressindex` and `-spentindex` answer for
+such addresses. It changes no consensus rule and no network message.
 
 ## Motivation
 
 A post-quantum output commits to a 32-byte root. Base58Check addresses carry 20-byte hashes and
 one version byte per type; a 32-byte form in Base58 is 52 characters, has no error location and
-no case-insensitive form. Bech32m is the format the rest of the industry already decodes: any
-BIP 350 library given the prefix returns version 2 and the 32 bytes. It locates up to two
-substituted characters and fits a QR code's alphanumeric mode in upper case (a `dash:` URI with
-the address in upper case is a version 3 symbol, the same as for a P2PKH address today). Explorers need the node's address index to
-answer for the new addresses, without changing what existing indexes hold.
+no case-insensitive form. Bech32m locates up to two substituted characters and fits a QR code's
+alphanumeric mode in upper case. Dash already has a Bech32m address format: DIP-0018's, with one
+human-readable part per network and a type byte that says what the payload is. Using it for Core
+outputs too gives users one prefix per network, and wallets one decoder that tells a Platform
+address from a Core address by the type byte. Explorers need the node's address index to answer
+for the new addresses, without changing what existing indexes hold.
 
 ## Activation
 
@@ -48,59 +50,66 @@ outputs (the v25.1 deployment, `DEPLOYMENT_PQAI2`):
 ### Encoding
 
 ```
-address = hrp || "1" || base32(version || convertbits(program, 8, 5, pad)) || checksum
+address = hrp || "1" || base32(convertbits(type_byte || data, 8, 5, pad)) || checksum
 ```
 
-BIP 350 without change: `version` is 2 (the character `z`), `program` is the 32-byte root of the
-output `OP_2 <root>`, `checksum` is bech32m (constant `0x2bc830a3`). An address is 62, 63 or 64
-characters.
+DIP-0018's layout: `checksum` is bech32m (constant `0x2bc830a3`), and the 8-bit payload is the
+type byte followed by its data. For a post-quantum output the type byte is `0x30` and the data is
+the 32-byte root of the output `OP_2 <root>`: a 33-byte payload, 53 characters of data.
 
 | Network | `hrp` | Begins | Length |
 |---|---|---|---|
-| Mainnet | `ds` | `ds1z` | 62 |
-| Testnet, devnets | `tds` | `tds1z` | 63 |
-| Regtest | `dsrt` | `dsrt1z` | 64 |
+| Mainnet | `dash` | `dash1x` | 64 |
+| Testnet, devnets, regtest | `tdash` | `tdash1x` | 65 |
 
-The prefix is a chain parameter (`Bech32HRP()`); devnets share testnet's, as they share its Base58
-prefixes. Platform's DIP-18 addresses use `dash`/`tdash` with another layout; no string is valid
-under both, and each decoder refuses the other's by the prefix.
+The human-readable part is DIP-0018's (`Bech32PlatformHRP()` in Dash Core). Platform addresses
+and post-quantum addresses share it and are told apart by the type byte alone.
 
-### Which programs are addresses
+### Type bytes
 
-Version 2 with a 32-byte program is the only address of this encoding. Every other version and
-length is refused, and no node produces one. On Dash an `OP_n <program>` script of an undefined
-version is spendable by anyone and non-standard to create, so an address for it would be a trap.
-A later output type that commits to 32 bytes is one more row of this rule; one that commits to
-more than 40 bytes cannot have an address of this form (BIP 173's limit).
+DIP-0018 assigns type bytes in a registry. This DIP uses the following; Dash Core's ranges are
+reserved in that registry by a separate amendment to DIP-0018:
+
+| Type byte | Characters | Owner | Meaning |
+|---|---|---|---|
+| `0x00`, `0x10`, `0x80`, `0xb0`, `0xd8` | `q`, `z`, `s`, `k`, `m` | Platform | DIP-0018 |
+| `0x30` | `x` | Core | post-quantum output: the 32-byte root |
+| `0x31` to `0x7f` | | Core | reserved for later Core output types |
+| `0xc0` to `0xc7` | `c` | Core | reserved for a Bech32m form of Core's ECDSA outputs |
+
+A Core decoder turns `0x30` with exactly 32 bytes of data into `OP_2 <root>`, and nothing else
+into a Core script: every other byte of Core's ranges is refused, so that a string of a type that
+no rule defines yet can never build a script that anyone can spend. A later Core output type is
+one more row here, with its own length. A string whose type byte is not Core's is handled as a
+Platform address, as before this DIP.
 
 ### Decoding
 
-A string is first tried as Base58Check, exactly as before this DIP; only a string that is not a
-Base58 address reaches the rules below. They run in order, and the first that fails is the error
-(`validateaddress` returns it, with `error_locations` where the checksum can locate them):
+A string under the network's human-readable part is not tried as Base58; any other string is
+first tried as Base58Check, exactly as before this DIP. The rules below run in order, and the
+first that fails is the error (`validateaddress` returns it, with `error_locations` where the
+checksum can locate them):
 
 | # | Condition | Error |
 |---|---|---|
-| 1 | not a bech32/bech32m string (characters, mixed case, separator, over 90 characters, checksum) | the message of BIP 350's error location: "Invalid Bech32m checksum", "Invalid Bech32 checksum", "Invalid character or mixed case", "Invalid Base 32 character", "Bech32 string too long", "Invalid separator position", "Invalid checksum" |
-| 2 | prefix other than the chain's (and other than Platform's) | "Invalid or unsupported prefix for Bech32m address (expected ds, got bc)." |
-| 3 | empty data part | "Empty Bech32 data section" |
-| 4 | version 0 | "Version 0 programs do not exist on Dash" |
-| 5 | version 1 to 16 with the bech32 (BIP 173) checksum | "Dash Core addresses require the Bech32m checksum" |
-| 6 | version above 16 | "Invalid Bech32m address program version" |
-| 7 | padding of five bits or more, or not zero | "Invalid padding in Bech32m data section" |
-| 8 | program outside 2 to 40 bytes | "Invalid Bech32m address program size (N bytes)" |
-| 9 | version 1, or 3 to 16 | "Unsupported Bech32m address program version (N)" |
-| 10 | version 2, program not 32 bytes | "Invalid program size for a version 2 address (N bytes, must be 32)" |
-| 11 | version 2, 32 bytes, deployment never active on this chain | "Post-quantum addresses are not in use on this chain" |
+| 1 | not a bech32/bech32m string (characters, mixed case, separator, over 90 characters, checksum) | the message of the error location: "Invalid Bech32m checksum", "Invalid Bech32 checksum", "Invalid character or mixed case", "Invalid Base 32 character", "Bech32 string too long", "Invalid separator position", "Invalid checksum" |
+| 2 | prefix other than the network's | "Invalid or unsupported prefix for Bech32m address (expected dash, got ds)." |
+| 3 | type byte not Core's | the Platform address handling of DIP-0018, unchanged: a valid Platform address is "This is a Dash Platform address, not a Dash Core address"; otherwise its error, such as "Invalid Platform address payload length" or "Unknown DIP-18 type byte" |
+| 4 | Core type byte, bech32 (BIP 173) checksum | "Dash Bech32m addresses require the Bech32m checksum" |
+| 5 | Core type byte, padding of five bits or more, or not zero | "Invalid padding in Bech32m data section" |
+| 6 | Core type byte other than `0x30` | "Reserved Dash Core address type (0x31)" |
+| 7 | `0x30`, payload not 33 bytes | "Invalid payload length for a post-quantum address (N bytes, must be 33)" |
+| 8 | `0x30`, 33 bytes, deployment never active on this network | "Post-quantum addresses are not in use on this chain" |
 
-Rules 1 to 8 take the prefix as an argument and are what BIP 350's own vectors run against. A
-string under Platform's prefix keeps the error it had before this DIP.
+The type byte is the first eight bits of the data part, so rule 3 is decided before the payload
+is checked.
 
 ### Case and the printed form
 
 - A node prints lower case, always, through one function (`EncodeDestination`): RPC results,
-  descriptors (`addr(ds1z…)`), the wallet's address book, the GUI, logs. There is no second form;
-  the 52-character Base58 form of experimental builds is not decoded on any chain.
+  descriptors (`addr(dash1x…)`), the wallet's address book, the GUI, logs. There is no second form;
+  the forms of experimental builds (Base58, and BIP 350 under `ds`, `tds` and `dsrt`) are not
+  decoded on any network.
 - A decoder accepts all lower case or all upper case and refuses mixed case.
 - A `dash:` URI written for a QR code holds the address in upper case; URIs are parsed in either
   case.
@@ -114,7 +123,7 @@ payment_address must be in lower case". Every node applies the rule in proposal 
 that makes a proposal writes the address in lower case before anything commits to it. Superblock
 triggers are written by masternodes with the printed form; payments are compared as scripts.
 
-A post-quantum address takes 62 to 64 of a proposal's 512 bytes.
+A post-quantum address takes 64 or 65 of a proposal's 512 bytes.
 
 ### Before activation, on a chain that schedules the outputs
 
@@ -216,64 +225,56 @@ indexes. Neither index runs on a pruned node, as before.
   script. Nodes with and without this DIP share a network.
 - **Nodes where the deployment is never active:** every answer to these RPCs, and every record of
   both indexes, is what a node without this DIP gives and writes. The only differences are error
-  messages for strings that both refuse: a string under the chain's own prefix gets the reason
-  from the table above, and a valid bech32 string under another prefix gets rule 2's message,
-  where a node without this DIP says "Invalid or unsupported Bech32m or Base58 encoding."
+  messages for strings that both refuse: a string with a Core type byte gets the reason from the
+  table above, and a valid bech32 string under another prefix gets rule 2's message, where a node
+  without this DIP says "Invalid or unsupported Bech32m or Base58 encoding." Platform addresses
+  get the messages they got.
 - **Existing indexes** keep working without a reindex, unless they were written past the
   activation by a node that did not index the outputs (above).
 - **Wallets** keep labels, purposes, avoid-reuse marks, receive requests and `addr()` descriptors
-  under the address text. A wallet file that names an address in the Base58 form of experimental
-  builds is not loaded, with an error that names the cause, and is not changed.
-- **When the form is final:** once a wallet or a governance object on a network that people
-  share holds an address. Until then a prefix change is three strings.
-- **Outside Core**, before a public network uses the form: libraries that decode under these
-  prefixes MUST accept only version 2 with 32 bytes, and refuse in particular the strings in the
-  last table below, each of which would build a script that anyone can spend. The prefixes are to
-  be registered in SLIP-173.
+  under the address text. A wallet file that names an address in a form of experimental builds
+  (Base58, or BIP 350 under `ds`, `tds` or `dsrt`) is not loaded, with an error that names the
+  cause, and is not changed.
+- **Platform software** that decodes DIP-0018 addresses already refuses type `0x30`, which it does
+  not know. Software that reads both kinds dispatches on the type byte.
+- **Outside Core**, before a public network uses the form: a library that turns these strings into
+  scripts MUST accept only type `0x30` with 32 bytes of data, and refuse the other Core type bytes
+  and lengths in the last table below: a script built from them could be spent by anyone.
 
 ## Test vectors
 
 Valid (script `5220 || root`):
 
 ```
-Root 000102…1f        mainnet  ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sk4e462
-                      testnet  tds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0shvtjt9
-                      regtest  dsrt1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sc02u38
-Root 00…00            mainnet  ds1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqlpjh6n
-                      testnet  tds1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7cqstu
-                      regtest  dsrt1zqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq3mp737
-Root ff…ff            mainnet  ds1zlllllllllllllllllllllllllllllllllllllllllllllllllllsal3xny
-                      testnet  tds1zlllllllllllllllllllllllllllllllllllllllllllllllllllsuxrpzt
-                      regtest  dsrt1zlllllllllllllllllllllllllllllllllllllllllllllllllllsn9z0cf
-One-leaf tree of A    mainnet  ds1zg6gqtpsx8xmsufcde7dhv6gsx7e9aw7vrpjv02tfgp7srrrkg94qzzaasn
-(root 4690…416a)      testnet  tds1zg6gqtpsx8xmsufcde7dhv6gsx7e9aw7vrpjv02tfgp7srrrkg94qrm06pu
-                      regtest  dsrt1zg6gqtpsx8xmsufcde7dhv6gsx7e9aw7vrpjv02tfgp7srrrkg94qvcw5m7
-Tree of A and B       mainnet  ds1zkhcafp8mhdf6lhk7jzqzgvk4r0cajvf33kvd63hh0y07xk3dn5esl6yz6r
-(root b5f1…9d33)      testnet  tds1zkhcafp8mhdf6lhk7jzqzgvk4r0cajvf33kvd63hh0y07xk3dn5es7rk9tv
-                      regtest  dsrt1zkhcafp8mhdf6lhk7jzqzgvk4r0cajvf33kvd63hh0y07xk3dn5es3qht3w
+Root 000102…1f        mainnet  dash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p735sl35
+                      test     tdash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7w4yukl
+Root 00…00            mainnet  dash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqslvm72
+                      test     tdash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq07ccep
+Root ff…ff            mainnet  dash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7y4cvuf
+                      test     tdash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7m5v0mz
+One-leaf tree of A    mainnet  dash1xprfqpvxqcumwr38ph8ekanfzqmmyh4mesvxf3afd9q86qvvweqk59ch2h6
+(root 4690…416a)      test     tdash1xprfqpvxqcumwr38ph8ekanfzqmmyh4mesvxf3afd9q86qvvweqk56erfs3
+Tree of A and B       mainnet  dash1xz6lr4yylwa48t77m6ggqfpj65dlrkf3xxxe3h2x7au3lc669kwnx7pxwt2
+(root b5f1…9d33)      test     tdash1xz6lr4yylwa48t77m6ggqfpj65dlrkf3xxxe3h2x7au3lc669kwnxpqjdvp
 ```
 
-The trees of keys A and B are those of the post-quantum outputs DIP's vectors. Upper case of each
-valid string decodes to the same script.
+"test" is testnet, devnets and regtest. The trees of keys A and B are those of the post-quantum
+outputs DIP's vectors. Upper case of each valid string decodes to the same script.
 
 Invalid on mainnet (root `000102…1f` unless said):
 
 | String | Error |
 |---|---|
-| `ds1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysn5s2hmg` (version 0, 20 bytes) | Version 0 programs do not exist on Dash |
-| `ds1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s5lqnva` (version 0, 32 bytes) | Version 0 programs do not exist on Dash |
-| `ds1pqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0s7gq65p` (version 1) | Unsupported Bech32m address program version (1) |
-| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnheadyu` (version 2, 20 bytes) | Invalid program size for a version 2 address (20 bytes, must be 32) |
-| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0srffelg` (BIP 173 checksum) | Dash Core addresses require the Bech32m checksum |
-| `ds1rqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sf7fs85` (version 3) | Unsupported Bech32m address program version (3) |
-| `ds1sqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sah2aun` (version 16) | Unsupported Bech32m address program version (16) |
-| `ds1zqqqsyqCyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sk4e462` (mixed case) | Invalid character or mixed case, at 10 |
-| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpuqpzysnzs23v9ccrydpk8qarc0sk4e462` (one substitution) | Invalid Bech32m checksum, at 30 |
-| `tds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0shvtjt9` (testnet's) | Invalid or unsupported prefix for Bech32m address (expected ds, got tds). |
-| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sk4e462` on a chain where the deployment is never active | Post-quantum addresses are not in use on this chain |
-
-The first seven are accepted today by libraries that implement BIP 350 for every version
-(rust-dashcore among them) and must not be.
+| `dash1xyqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7tt9qjr` (type `0x31`) | Reserved Dash Core address type (0x31) |
+| `dash1cqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7neuzxg` (type `0xc0`) | Reserved Dash Core address type (0xc0) |
+| `dash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv7d864u` (type `0x30`, 20 bytes) | Invalid payload length for a post-quantum address (21 bytes, must be 33) |
+| `dash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7ygqn5k` (BIP 173 checksum) | Dash Bech32m addresses require the Bech32m checksum |
+| `dash1kqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7dq2ayc` (type `0xb0`, 32 bytes) | Invalid Platform address payload length |
+| `dash1xqqqzQsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p735sl35` (mixed case) | Invalid character or mixed case, at 10 |
+| `dash1xqqqzqsrqszsvpcgpy9qkrqdpq83qygjzv2p29shrqv35xcur50p735sl35` (one substitution) | Invalid Bech32m checksum, at 30 |
+| `tdash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7w4yukl` (the test networks') | Invalid or unsupported prefix for Bech32m address (expected dash, got tdash). |
+| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sk4e462` (BIP 350 form of experimental builds) | Invalid or unsupported prefix for Bech32m address (expected dash, got ds). |
+| `dash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p735sl35` on a network where the deployment is never active | Post-quantum addresses are not in use on this chain |
 
 Address index, the history key of a type 3 output (root `a0a1…bf`, height `0x01020304`, position
 `0x0a0b0c0d`, txid `4041…5f`, output 7, not spent):
