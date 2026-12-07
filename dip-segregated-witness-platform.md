@@ -87,8 +87,7 @@ block loses no guarantee that names a transition by its id.
   as the Tenderdash specification
 * Tenderdash consensus version 3, the hard fork that activates the Tenderdash specification
   together with the full consensus parameter commitment
-  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)) and same-block
-  randomness ([dashpay/tenderdash#1583](https://github.com/dashpay/tenderdash/pull/1583))
+  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593))
 
 The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
 are not specified by a DIP yet. They are defined by Platform protocol version 16; the key type
@@ -385,8 +384,7 @@ and is unchanged: nonces, and the outpoint of an asset lock, are part of the con
 ### Execution and fees
 
 The result of executing a block is a function of its transactions and of the state before it.
-With the other consensus inputs fixed, the block's randomness under Tenderdash consensus
-version 3 included, it MUST NOT depend on any witness, on whether witnesses were supplied, nor on
+It MUST NOT depend on any witness, on whether witnesses were supplied, nor on
 `witness_part_set_header`, the part-set header of the witness sidecar that the Tenderdash
 specification passes with a block. This covers:
 
