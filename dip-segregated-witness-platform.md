@@ -407,6 +407,13 @@ Let `A` be the first block of `ACTIVATION_VERSION`.
 * The legacy form stays valid after activation, for every kind and every key type. A later
   protocol version may retire it.
 
+A chain may start with this DIP active: at `ACTIVATION_VERSION` or a later protocol version,
+with Tenderdash consensus version 3 and the parameters above in force from its first block, as
+the Tenderdash specification allows. `A` is then the chain's initial height. Block `A` returns
+no parameter update for this DIP. Both forms are valid from the first block, which may carry a
+witness sidecar, and every other rule stated for the blocks after `A` applies from the second
+block.
+
 Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
 block `A` already commits to the new parameters. A validator MUST NOT signal
 `ACTIVATION_VERSION` before it does.
@@ -526,8 +533,8 @@ be reproduced without them.
 
 ### Why both forms stay valid
 
-Block `A` cannot carry witnesses, and the mempool holds legacy-form transitions when it is
-proposed. Clients upgrade on their own schedule. Transitions of the two forms never share an
+On a running chain block `A` cannot carry witnesses, and the mempool holds legacy-form
+transitions when it is proposed. Clients upgrade on their own schedule. Transitions of the two forms never share an
 id or a signature, because the marker is part of what is signed and hashed.
 
 ### Why the first byte of a compact ECDSA signature is fixed
