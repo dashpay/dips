@@ -126,7 +126,7 @@ The key type level of a path is hardened and equals the key type number of Dash 
 
 This DIP assigns no derivation to the numbers `2'`, `3'` and `4'`.
 
-Dash Platform does not have the key type `ML_DSA_44` yet. The level `12'` is the number it is to take. The level is part of the path, so another number would change every key derived with it.
+Dash Platform does not have the key type `ML_DSA_44` yet, so a key of type `12'` cannot be registered on an identity or used for a Platform address until it does. The level `12'` is the number it is to take. The level is part of the path, so another number would change every key derived with it.
 
 Types `5'` and `9'` use the same signature scheme. Each has its own key type level and its own label (see [Key Material](#key-material)), so the two keys at otherwise equal paths are different keys.
 
@@ -727,6 +727,7 @@ This DIP comes with the following changes, which register the new levels and poi
 * [DIP-13](dip-0013.md) lists the key types `5'` to `12'` for identity authentication keys.
 * [DIP-15](dip-0015.md) notes the P-384 path under feature `15'` and that contact requests cannot carry its extended public key yet.
 * [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the hardened tree and of the P-384 tree.
+* [DIP-18](dip-0018.md) limits its rule on the P2PKH encoding to secp256k1 keys.
 
 ## Copyright
 
