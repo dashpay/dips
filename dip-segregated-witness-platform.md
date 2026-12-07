@@ -433,7 +433,13 @@ the witness are checked where witnesses are checked ([Node obligations](#node-ob
 This DIP activates with Platform protocol version `ACTIVATION_VERSION`, by the protocol upgrade
 mechanism of Platform. It needs no deployment on the Core chain.
 
-Let `A` be the first block of `ACTIVATION_VERSION`.
+Let `A` be the first block whose protocol version is `ACTIVATION_VERSION` or higher while the
+protocol version of the block before it is lower. This covers an upgrade that skips
+`ACTIVATION_VERSION`.
+
+A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version lower than
+`ACTIVATION_VERSION`. Consensus version 3 activates segregated witness and the full consensus
+parameter commitment together, so a chain does not run consensus version 3 without this DIP.
 
 * Block `A` returns a consensus parameter update that sets the Tenderdash consensus version to
   3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
@@ -454,7 +460,7 @@ witness sidecar.
 
 Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
 block `A` already commits to the new parameters. A validator MUST NOT signal
-`ACTIVATION_VERSION` before it does.
+`ACTIVATION_VERSION` or a later protocol version before it does.
 
 This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` and the block size limit MUST NOT be
 raised, while the ABCI
