@@ -469,10 +469,12 @@ specification requires this of both ends of the ABCI connection.
 * **N1.** A node MUST validate the witness of a split-form transition before it admits the transition
   to its mempool.
 * **N2.** When a node checks a transition in its mempool again after a block, it MUST apply the state
-  rules again (nonces, balances, keys). It does not verify the witness again, because the
-  witness was verified when the transition was admitted, unless the keys of the signing
-  identity changed since then, for example because the signing key was disabled or replaced.
-  It then MUST verify the witness again.
+  rules again (nonces, balances, keys). The key rule runs on every such check: each identity key
+  the transition names MUST exist in the current state and MUST NOT be disabled. It does not
+  depend on a change of the identity's revision: the keys of a masternode identity are disabled
+  without one. The node does not verify the witness again, because the witness was verified
+  when the transition was admitted, unless a named key differs from the key the witness was
+  verified with. It then MUST verify the witness again.
 * **N3.** A validator MUST validate the witnesses of a block before it votes for the block.
 * **N4.** A node MUST verify the signatures of a legacy-form transition whenever it executes the
   transition. They are part of the block and are never omitted.
