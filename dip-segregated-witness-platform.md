@@ -148,8 +148,8 @@ peers. A node that syncs blocks older than that, without a trust anchor or after
 snapshot older than the window, obtains their witnesses from archive nodes, which the Tenderdash
 specification defines as nodes that keep every sidecar. A network that activates this DIP MUST
 run archive nodes; how many is an operational requirement that no protocol rule enforces. While
-both stay constant, a node needs up to `WITNESS_RETENTION` times
-`BLOCK_MAX_WITNESS_BYTES` of storage for the witnesses it keeps.
+both stay constant, the retention window costs a node up to `WITNESS_RETENTION` times
+`BLOCK_MAX_WITNESS_BYTES` of storage. An archive node's storage grows with the chain.
 
 ### Encoding
 
@@ -354,7 +354,7 @@ The transition id is a property of the bytes that were submitted. It is the `TxI
 Tenderdash specification. For the split form it commits to the witness through the witness
 hash, as a Core transaction id commits to its witnesses, so it is known only once every
 signature is in the witness. A transition signed again keeps its id only if the witness comes
-out byte for byte the same: the same signers, each signing deterministically.
+out byte for byte the same; a retry resends the same bytes (C6).
 
 There is no second identifier, for clients or for nodes: the Tenderdash specification
 identifies a pair by its `TxID` alone.
@@ -392,8 +392,8 @@ and is unchanged: nonces, and the outpoint of an asset lock, are part of the con
 
 ### Execution and fees
 
-The result of executing a block is a function of its transactions and of the state before it.
-It MUST NOT depend on any witness, on whether witnesses were supplied, nor on
+With every other input of the block fixed, the result of executing a block is a function of its
+transactions and of the state before it. It MUST NOT depend on any witness, on whether witnesses were supplied, nor on
 `witness_part_set_header`, the part-set header of the witness sidecar that the Tenderdash
 specification passes with a block. This covers:
 
@@ -458,7 +458,9 @@ parameter commitment together, so a chain does not run consensus version 3 witho
 
 A chain may start with this DIP active: at `ACTIVATION_VERSION` or a later protocol version,
 with Tenderdash consensus version 3 and the parameters above in force from its first block, as
-the Tenderdash specification allows. `A` is then the chain's initial height. Block `A` returns
+the Tenderdash specification allows. Its genesis parameters MUST then be the complete, validated
+snapshot that the full consensus parameter commitment requires of a chain that starts at
+consensus version 3. `A` is then the chain's initial height. Block `A` returns
 no parameter update for this DIP. Both forms are valid from the first block, which may carry a
 witness sidecar.
 
@@ -479,12 +481,14 @@ specification requires this of both ends of the ABCI connection.
 * **N1.** A node MUST validate the witness of a split-form transition before it admits the transition
   to its mempool.
 * **N2.** When a node checks a transition in its mempool again after a block, it MUST apply the state
-  rules again (nonces, balances, keys). The key rule runs on every such check: each identity key
-  the transition names MUST exist in the current state and MUST NOT be disabled. It does not
+  rules again (nonces, balances, keys). The key rule runs on every such check: each identity key that authorizes
+  the transition, such as the key of the identity key slot, MUST exist in the current state and
+  MUST NOT be disabled. Keys that the transition adds, with their proofs of possession, are not
+  subject to this rule. It does not
   depend on a change of the identity's revision: the keys of a masternode identity are disabled
   without one. The node does not verify the witness again, because the witness was verified
-  when the transition was admitted, unless a named key differs from the key the witness was
-  verified with. It then MUST verify the witness again.
+  when the transition was admitted, unless an authorizing key differs from the key the witness
+  was verified with. It then MUST verify the witness again.
 * **N3.** A validator MUST validate the witnesses of a block before it votes for the block.
 * **N4.** A node MUST verify the signatures of a legacy-form transition whenever it executes the
   transition. They are part of the block and are never omitted.
