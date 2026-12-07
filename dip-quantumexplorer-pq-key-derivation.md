@@ -320,7 +320,7 @@ Every level is hardened, as in DIP-13. This DIP defines no P-384 path for the su
 m / 9' / coin_type' / 17' / account' / key_class' / 10' / index
 ```
 
-`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all payment keys of the account and key class. As for the hardened tree, the address encoding of these keys is not defined here.
+`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all P-384 payment keys of the account and key class. It derives no secp256k1 key and no key of the hardened tree. As for the hardened tree, the address encoding of these keys is not defined here.
 
 **DashPay incoming funds** ([DIP-15](dip-0015.md)):
 
