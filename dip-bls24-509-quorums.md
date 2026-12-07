@@ -149,7 +149,7 @@ From `S`:
 
 | Role | Type from `S` | What changes |
 |---|---|---|
-| ChainLocks | the network's ChainLock type of this curve | a block at height `h` is locked by the type in force for `h + 1`: the last ChainLock of BLS12-381 is for `S - 2` |
+| ChainLocks | the network's ChainLock type of this curve | a block at height `h` is locked by the type in force for `h + 1`: the last ChainLock of BLS12-381 is for `S - 2`, so the first ChainLock of this curve is for `S - 1`, if that block is locked before the next one arrives |
 | InstantSend | the network's InstantSend type of this curve | locks of version 3 (below) |
 | EHF signals | the network's EHF type of this curve | signal version 2, a 64-byte signature |
 | Platform | its type of this curve, or BLS12-381 where the network leaves it there | asset unlock version 3 |
