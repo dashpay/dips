@@ -117,8 +117,8 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Declaration | What the transaction says about a slot: its slot kind and everything about it that the fee depends on |
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
-| Complete | A pair whose witness is present and has a matching entry for every slot |
-| Stripped | A transaction in the split form without its witness |
+| Complete | A pair whose witness is present, matches the witness hash and has a matching entry for every slot |
+| Stripped | A split-form transaction that is otherwise well formed, without its witness |
 | Malformed | A pair whose witness does not match the transaction: a witness whose hash is not the witness hash, an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition |
 
 A stripped copy has the transition id of the complete pair and is not that state transition.
@@ -134,7 +134,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars every node keeps |
+| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars a node keeps, of those it holds |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
@@ -144,8 +144,8 @@ so that every valid witness fits in a block. Together with the block size limit 
 bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
-peers. A node needs up to `WITNESS_RETENTION` times `BLOCK_MAX_WITNESS_BYTES` of storage for
-the witnesses it keeps.
+peers. While both stay constant, a node needs up to `WITNESS_RETENTION` times
+`BLOCK_MAX_WITNESS_BYTES` of storage for the witnesses it keeps.
 
 ### Encoding
 
@@ -310,10 +310,10 @@ signature of the same message under the same key for a party without the private
 
 | Scheme | Rule |
 | --- | --- |
-| ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. The first byte is `27 + r`, plus 4 if the key is compressed, where `r` is the recovery id under which the signature recovers the key the slot names, or the key whose hash the slot names. No other first byte is valid, also where the key is known and need not be recovered |
+| ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. Where the slot names the key, the first byte is `27 + r`, plus 4 if that key is compressed. Where the slot names a key hash, the key is the compressed key of that hash and the first byte is `31 + r`. `r` is the recovery id under which the signature recovers that key. No other first byte is valid, also where the key is known and need not be recovered |
 | ECDSA on P-384 | Exactly 96 bytes, `r` then `s`, with `s` in the lower half of the group order |
 | BLS12-381 | Exactly 96 bytes, the compressed encoding of a point of the signature group, in the correct subgroup |
-| ML-DSA | FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65), `‖z‖∞ < γ1 − β`, and exact lengths |
+| ML-DSA | FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65), `‖z‖∞ < γ1 − β`, and exact lengths: a public key of 1,312 bytes and a signature of 2,420 bytes for ML-DSA-44, 1,952 and 3,309 bytes for ML-DSA-65 |
 | SLH-DSA | The exact length of the parameter set, verified by FIPS 205 `slh_verify` |
 | Composite of ML-DSA and ECDSA P-384 | The two signatures at their exact lengths, each valid under its own rule |
 
@@ -383,7 +383,8 @@ and is unchanged: nonces, and the outpoint of an asset lock, are part of the con
 ### Execution and fees
 
 The result of executing a block is a function of its transactions and of the state before it.
-It MUST NOT depend on any witness, on whether witnesses were supplied, nor on
+With the other consensus inputs fixed, the block's randomness under Tenderdash consensus
+version 3 included, it MUST NOT depend on any witness, on whether witnesses were supplied, nor on
 `witness_part_set_header`, the part-set header of the witness sidecar that the Tenderdash
 specification passes with a block. This covers:
 
@@ -404,7 +405,7 @@ The fee of a state transition in the split form MUST be computed from the transa
 * there is no fee per byte of witness.
 
 A node that holds the witness checks it against the declarations
-([Validity](#validity), rule 1). A node that executes a committed block without its witnesses
+([Validity](#validity), rule 2). A node that executes a committed block without its witnesses
 charges the same fee.
 
 ### Size limits
@@ -445,7 +446,8 @@ Every node MUST run software that implements Tenderdash consensus version 3 befo
 block `A` already commits to the new parameters. A validator MUST NOT signal
 `ACTIVATION_VERSION` before it does.
 
-This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` MUST NOT be raised, while the ABCI
+This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` and the block size limit MUST NOT be
+raised, while the ABCI
 transport of Drive cannot accept the largest request the parameters allow: a block of the block
 size limit with a witness sidecar of `BLOCK_MAX_WITNESS_BYTES`, encoding overhead included. The
 Tenderdash specification requires this of both ends of the ABCI connection.
@@ -472,7 +474,7 @@ Tenderdash specification requires this of both ends of the ABCI connection.
    configured and that block's proven ancestors; when it replays, at start-up, a block it
    already applied and recorded a witness status for; and when it processes a block it saved
    with the status `omitted` and has not applied yet. It then skips the authorization of
-   split-form transitions and MUST apply every other rule.
+   split-form transitions and MUST apply every other rule that does not read the witness.
 1. A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
    retention window that the Tenderdash specification sets from `Block.WitnessRetention`.
 1. A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
@@ -499,10 +501,12 @@ A client is anything that builds, signs or submits a state transition.
    with another id unless every signature is deterministic, and a client SHOULD sign
    deterministically where the scheme allows it. Of two state transitions of the same intent,
    the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that
-   a transition with that id is held in its mempool, or that it was committed at a height. Neither answer is evidence: a held transition may still
-   be dropped, and a node's answer proves nothing. The client MUST confirm the outcome only by a
-   proof of state, the spent nonce and the effect of the transition, reading the result of the
-   transition by its id.
+   a transition with that id is held in its mempool, or that it was committed at a height.
+   Neither answer is evidence: a held transition may still be dropped, and a node's answer
+   proves nothing. The client MUST confirm the outcome only by a proof of state, the spent nonce
+   or outpoint and the effect of the transition, reading the result of the transition by its
+   id. To learn which of two versions of the same intent was committed, it verifies the
+   inclusion of a transaction by its id against an authenticated block.
 1. A client that changes anything in the transaction, the nonce and the fee increase included,
    has built another state transition with another id.
 1. A client MUST NOT rely on reading a witness back from the network: a node may have deleted
@@ -519,9 +523,10 @@ A client is anything that builds, signs or submits a state transition.
 * **Asset lock proofs of post-quantum spends.** This DIP does not change asset lock proofs, and
   it activates independently of the Core witness DIP. Once the Core witness DIP is active, an
   asset lock transaction that spends a post-quantum output has a base and an extended form.
-  Platform needs its outputs and its txid, which is taken from the base form, so a proof has to
-  carry the base form or Platform has to read the extended one. The specification of asset
-  lock proofs has to settle which.
+  Platform needs its outputs and its txid, which is taken from the base form. An instant asset
+  lock proof embeds the transaction, so it has to carry the base form or Platform has to read
+  the extended one; a chain asset lock proof names an outpoint and carries no transaction. The
+  specification of asset lock proofs has to settle which form an instant proof carries.
 
 ## Rationale
 
@@ -533,8 +538,8 @@ at the end of the transaction:
 
 * a `DataHash` proof of a transaction, together with the witness bytes, proves which witness
   authorized it, also after nodes deleted the sidecar ([What is proven](#what-is-proven));
-* a block hash names the witnesses of its valid sidecar, and nobody without the signing keys
-  can give a transition another id by replacing its witness;
+* a block hash names the witnesses of its valid sidecar, and a relay that holds one complete
+  pair cannot give the transition another id by replacing its witness;
 * the id of a Core transaction and of a Platform state transition mean the same to the tools
   and wallets that handle both.
 
@@ -547,15 +552,15 @@ with the bytes it sent and signs deterministically where it can
 | --- | --- | --- |
 | What the id covers | The base form, which holds a hash of each witness | The transaction, which holds a hash of the witness |
 | Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, its last 32 bytes |
-| What is signed | The base form without the commitments | The transaction without the witness hash |
+| What is signed | Defined by its signature hashing rules | The transaction without the witness hash |
 | Second identifier | None | None for clients; a node remembers refused pairs by another hash |
 | Copies | Complete, stripped, malformed | The same terms |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
-| Fee | By virtual size | By check, none by byte |
+| Fee | By `max(vsize, 20 × sigops)`, `vsize = ceil(weight / 4)` | By check, none by byte |
 | Deleting witnesses | With the block only, in this first version | Alone, once the block is older than the retention window |
 | ML-DSA verification | Strict, with an empty context | The same decoding and bounds; message and context from [Signatures](#signatures) |
 
-The remaining difference is that witnesses can be deleted alone. The Core witness DIP stores a
+One difference is that witnesses can be deleted alone. The Core witness DIP stores a
 block in the extended form and defines no way to keep a block and drop its witnesses, though it
 leaves room for one. A Tenderdash block does not contain its witnesses and commits to them
 through one field, so the block is stored, served and proven without them from the start.
@@ -584,8 +589,8 @@ that the state is a function of the transactions alone.
 A node that executes an old block without its witnesses has to compute the same fees as the
 validators did. The fee of a check depends on the key type and, for an address, on the form of
 its witness, so the transaction says which, and a node that has the witness checks that the
-two agree. The schemes in use have fixed signature and key lengths, so a declaration also fixes
-the length of its entry.
+two agree. The schemes in use have fixed signature and key lengths, so for every slot kind but
+P2SH a declaration also fixes the length of its entry.
 
 For a P2SH input the legacy form charges one ECDSA verification for each key the verifier
 tries, which depends on which keys signed: two of three keys cost two verifications when the
@@ -648,8 +653,9 @@ that carries a bundle.
 * **Nodes that omit witnesses.** A node that executes without witnesses relies on the commit of
   the block. It reaches another state root, and stops, if any result depends on a witness. The
   rule in [Execution and fees](#execution-and-fees) is what prevents this, and an
-  implementation SHOULD test every block with witnesses, without them, and with other valid
-  witnesses for the same transactions.
+  implementation SHOULD test every block with witnesses and without them, comparing the complete
+  results, and test that a block with the same header and witnesses that do not match its
+  witness hashes is rejected.
 * **Unauthorized transitions in a block.** Every node executes the split-form transitions of a
   block it accepted as authorized, and a node that omits witnesses accepts a committed block
   without checking them. A rule that let an unauthorized
@@ -666,15 +672,16 @@ that carries a bundle.
 * **Verification that nobody pays for.** A refused pair pays no fee. A witness that does not
   match the witness hash of a known transaction is refused after one hash, before any signature
   is verified. A broken witness whose hash matches needs a transaction of its own, which costs
-  a node one verification, as a transition with a broken signature does today. What bounds it is what bounds it today: whatever limits a node applies
-  to the peers it accepts transactions from, and the memory of refused pairs. Peer limits and
+  a node the checks up to the one that fails, as a transition with a broken signature does
+  today. What bounds it is what bounds it today: whatever limits a node applies to the peers it
+  accepts transactions from, and the memory of refused pairs. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
   is not the dearest to check, so the witness space of a block can be filled at a lower cost
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
   other transitions with large witnesses. Pricing witness bytes is a follow-up
   ([Out of scope](#out-of-scope)).
-* **History.** Once witnesses are deleted, the authorization of an old transition can no
+* **History.** Once every copy of a witness is lost, the authorization of its transition can no
   longer be shown independently. See [What is proven](#what-is-proven).
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
   consensus post-quantum.
@@ -684,7 +691,7 @@ that carries a bundle.
 | ID | Claim | Before this DIP | After this DIP |
 | --- | --- | --- | --- |
 | E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, which holds the witness hash but no signatures. The legacy form is unchanged |
-| E2 | The key holder authorized the state transition | Implied by E1: the signatures are in the proven bytes | For the split form, E1 together with the witness bytes, whose tagged hash is the proven witness hash. A compact proof |
+| E2 | The key holder authorized the state transition | Implied by E1: the signatures are in the proven bytes | For the split form, E1 together with the witness bytes, whose tagged hash is the proven witness hash, proves which witness was committed. A compact proof. Checking its signatures also needs the keys its slots name, as they were at that height: an identity key or a stored address key comes from state |
 | E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | The witness hash stays in the transaction. Whoever kept the witness, the client or an archive, can still prove E2. Without the witness bytes only the validators' acceptance remains |
 | E3 | The effect of a state transition | A state proof against the app hash | Unchanged |
 | E4 | An RPC answer: a transition held or committed, a witness returned beside a transaction | Never evidence | Never evidence |
