@@ -36,8 +36,7 @@ small payments working with every existing wallet while making a large theft imp
 The output type and its rules activate with the second post-quantum deployment, `pqai2`
 (`Consensus::DEPLOYMENT_PQAI2`, version bit 17, EHF, `NEVER_ACTIVE` on mainnet and testnet;
 devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
-rule changes, `OP_2 <32 bytes>` is a non-standard script with no address, and a wallet writes no
-new record.
+rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
 Activation of `pqai2` is a hard fork: a spend of the new output pushes elements over 520 bytes,
 which a node that has not upgraded rejects. The freeze, taken alone, is a soft fork.
@@ -57,12 +56,9 @@ branch_hash = SHA256(SHA256("DashPQ/branch") || SHA256("DashPQ/branch") || min(a
 A tree with one leaf has `root = leaf_hash`. Depth is at most 128. The only leaf version defined
 is `0xd0`.
 
-**Address.** Base58Check of a two-byte prefix and the root, 52 characters:
-
-| Network | Prefix bytes | First characters |
-|---|---|---|
-| Mainnet | 208, 102 | `Xq` |
-| Testnet, devnets, regtest | 181, 91 | `Tq` |
+**Address.** This DIP defines no address encoding. "Bech32m Addresses for Post-Quantum Outputs"
+(dashpay/dips#204) specifies how an output of this type is written as an address: DIP-0018's
+Bech32m layout under `dash` and `tdash`, with the type byte `0x30` followed by the root.
 
 ## Spending
 
@@ -289,6 +285,8 @@ Earlier drafts of this DIP retired ECDSA-only spending of every amount a grace p
 The tripwire key, the proof and its bounty, the grace period, the retirement epoch and era of
 InstantSend locks, and the suspension of asset unlocks, hard-fork signals, quorum commitments and
 superblocks are not part of this DIP any more. A freeze that the network signals replaces them.
+Earlier drafts also defined a Base58Check address for the output; dashpay/dips#204 defines its
+address instead.
 
 ## Wallet keys
 
@@ -328,8 +326,8 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 
 - Nodes: hard fork at `pqai2`; soft fork at `ecdsa_freeze`, which the release that defines it
   follows without signalling. Until the freeze activates nothing changes for existing outputs.
-- Light clients and explorers: must parse the 52-character address and the `OP_2 <32 bytes>`
-  script, and, from the freeze, should not show a large ECDSA-only coin as spendable.
+- Light clients and explorers: must parse the `OP_2 <32 bytes>` script and its address
+  (dashpay/dips#204), and, from the freeze, should not show a large ECDSA-only coin as spendable.
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
   Platform parses them (`PQMasternodePayoutHeight`), or until `ecdsa_freeze` is locked in, which
   is therefore scheduled only after Platform parses them.
@@ -350,25 +348,21 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 
 `src/test/pq_script_tests.cpp` (`dip_test_vectors`) checks these, and
 `contrib/pqsig/gen_dip_vectors.py` computes them from this text with no code of the implementation.
+The addresses of these roots are among the vectors of dashpay/dips#204.
 
 ```
-Root 000102…1f        mainnet  Xq2RrfSBvQJw4eQ6vSrQHQs7jPSvyc5fbr4iSNdjV99N7LVahLSd
-                      testnet  Tq12EN9xqstnGC1yERpToDnNVamYYA1maGDR9RdcNHb5EyHrR88U
-                      script   5220000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+Root 000102…1f        script   5220000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
 
 Leaf A  script        21100102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20ac
                       (SLH-DSA key 0102…20, OP_CHECKSIG)
         leaf hash     469005860639b70e270dcf9b76691037b25ebbcc1864c7a969407d018c76416a
-        one-leaf tree mainnet  Xq2xvzLfz9b9WdCJCLpDX7SVNL6N29pXmKm2AW4yFG1TKcCpgv9j
-                      testnet  Tq1ZJh4SudAziApAWKnH2vMk8XQyahkdjjuisZ4r8QTATEye7NiP
-                      control  d1
+        one-leaf tree control  d1
 Leaf B  script        31010102…2f30ac   (SHRINCS key 0102…30, OP_CHECKSIG)
         leaf hash     ffbf7a80a03a5f76ee14be30ef94939b6f30bcc23b74540dbbe2500924c103b0
 Leaf C  script        210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ac
                       (ECDSA key: the generator point, OP_CHECKSIG)
         leaf hash     6e083c7c4c0e68871137e3b582cb9f20a1617290589d705a2a992bc663f644ac
 Tree of A and B       root     b5f1d484fbbb53afdede90802432d51bf1d931318d98dd46f7791fe35a2d9d33
-                      mainnet  Xq3oz6T5kgdzmVzAHdtdJNKfjCMfUEfEq646thvovsAnWeLT8CPM
                       control for A   d1 || leaf hash of B
                       control for B   d1 || leaf hash of A
 ```
