@@ -440,7 +440,8 @@ Let `A` be the first block of `ACTIVATION_VERSION`.
   3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
   `WITNESS_RETENTION`. It supplies every parameter group, as the full consensus parameter
   commitment requires of the update that activates version 3. Block `A` itself has no witness
-  sidecar.
+  sidecar. Every later update of the block group resends both witness parameters, since a block
+  group replaces all four of its fields.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
   lower height, and at `A`, it MUST be refused without a fee as not active.
 * The legacy form stays valid after activation, for every kind and every key type. A later
