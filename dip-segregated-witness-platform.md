@@ -48,7 +48,8 @@ its last 32 bytes, a hash of the witness. The id of a state transition is the ha
 transaction, so, as a Dash Core transaction id does, it commits to every byte of the witness.
 A witness counts toward the size limit of its state transition.
 The witnesses of a block have a limit of their own, do not count against the block size, and
-may be deleted by a node once their block is older than a retention window.
+may be deleted by a node once their block is older than a retention window. Archive nodes keep
+every witness.
 
 This DIP specifies the two byte strings, the id, the limits, the fee rule, the activation and
 what a client has to do. It relies on the witness sidecar that Tenderdash carries beside a
@@ -143,7 +144,11 @@ so that every valid witness fits in a block. Together with the block size limit 
 bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
-peers. While both stay constant, a node needs up to `WITNESS_RETENTION` times
+peers. A node that syncs blocks older than that, without a trust anchor or after a state sync
+snapshot older than the window, obtains their witnesses from archive nodes, which the Tenderdash
+specification defines as nodes that keep every sidecar. A network that activates this DIP MUST
+run archive nodes; how many is an operational requirement that no protocol rule enforces. While
+both stay constant, a node needs up to `WITNESS_RETENTION` times
 `BLOCK_MAX_WITNESS_BYTES` of storage for the witnesses it keeps.
 
 ### Encoding
@@ -477,7 +482,8 @@ Tenderdash specification requires this of both ends of the ABCI connection.
    with the status `omitted` and has not applied yet. It then skips the authorization of
    split-form transitions and MUST apply every other rule that does not read the witness.
 1. A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
-   retention window that the Tenderdash specification sets from `Block.WitnessRetention`.
+   retention window that the Tenderdash specification sets from `Block.WitnessRetention`. An
+   archive node deletes none.
 1. A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
    transition. For a committed transition a node MAY answer by its id without the witness, but
    MUST say that it does not hold the witness, as the Tenderdash specification distinguishes an
@@ -685,8 +691,9 @@ that carries a bundle.
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
   other transitions with large witnesses. Pricing witness bytes is a follow-up
   ([Out of scope](#out-of-scope)).
-* **History.** Once every copy of a witness is lost, the authorization of its transition can no
-  longer be shown independently. See [What is proven](#what-is-proven).
+* **History.** The network relies on archive nodes to keep every witness. If every copy of a
+  witness is lost anyway, the authorization of its transition can no longer be shown
+  independently. See [What is proven](#what-is-proven).
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
   consensus post-quantum.
 
@@ -696,14 +703,14 @@ that carries a bundle.
 | --- | --- | --- | --- |
 | E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, which holds the witness hash but no signatures. The legacy form is unchanged |
 | E2 | The key holder authorized the state transition | E1, with the proven signatures checked against the keys as they were at that height | For the split form, E1 together with the witness bytes, whose tagged hash is the proven witness hash, proves which witness was committed. A compact proof. Checking its signatures also needs the keys its slots name, as they were at that height: an identity key or a stored address key comes from state |
-| E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | The witness hash stays in the transaction. Whoever kept the witness, the client or an archive, can still prove E2. Without the witness bytes only the validators' acceptance remains |
+| E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | The witness hash stays in the transaction. The network relies on archive nodes to keep every witness, so they, or the client, can still prove E2. Without the witness bytes only the validators' acceptance remains |
 | E3 | The effect of a state transition | A state proof against the app hash | Unchanged |
 | E4 | An RPC answer: a transition held or committed, a witness returned beside a transaction | Never evidence | Never evidence |
 
-E2' limits non-repudiation to the witnesses someone kept. Once no copy of a witness is left,
-nobody can show from the chain that the key holder authorized the transition, only that the
-validators accepted it. A party that may need that proof keeps the witness. The archival of
-sidecars is left for later.
+E2' rests on archive nodes, which the network relies on for history and for new nodes that
+sync. No protocol rule can enforce that they exist. If no copy of a witness is left, nobody can
+show from the chain that the key holder authorized the transition, only that the validators
+accepted it, so a party that may need that proof also keeps the witness.
 
 ## Test Vectors
 
