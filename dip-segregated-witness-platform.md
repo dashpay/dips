@@ -356,9 +356,8 @@ hash, as a Core transaction id commits to its witnesses, so it is known only onc
 signature is in the witness. A transition signed again keeps its id only if the witness comes
 out byte for byte the same: the same signers, each signing deterministically.
 
-There is no second identifier at the Platform level. The `WTxID` of the Tenderdash
-specification names a pair as a node received it, for its memory of refused pairs, and is not
-exposed to clients.
+There is no second identifier, for clients or for nodes: the Tenderdash specification
+identifies a pair by its `TxID` alone.
 
 ### Validity
 
@@ -568,7 +567,7 @@ with the bytes it sent and signs deterministically where it can
 | What the id covers | The base form, which holds a hash of each witness | The transaction, which holds a hash of the witness |
 | Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, its last 32 bytes |
 | What is signed | Defined by its signature hashing rules | The transaction without the witness hash |
-| Second identifier | None | None for clients; a node remembers refused pairs by another hash |
+| Second identifier | None | None |
 | Copies | Complete, stripped, malformed | The same terms |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
 | Fee | By `max(vsize, 20 × sigops)`, `vsize = ceil(weight / 4)` | By check, none by byte |
@@ -684,14 +683,14 @@ that carries a bundle.
   witness, and so can anyone who has seen two witnesses for the same signed part, by combining
   their entries; the nonce lets at most one of those state transitions execute.
 * **Refused pairs.** Anyone can submit a known transaction with a broken witness. A node MUST
-  NOT let that block the complete pair: what it remembers about a refused pair is remembered
-  for that pair, not for the transition id.
+  NOT let that block the complete pair: the Tenderdash specification remembers no refusal, and
+  a refused or in-flight pair never blocks another pair with the same id.
 * **Verification that nobody pays for.** A refused pair pays no fee. A witness that does not
   match the witness hash of a known transaction is refused after one hash, before any signature
   is verified. A broken witness whose hash matches needs a transaction of its own, which costs
   a node the checks up to the one that fails, as a transition with a broken signature does
-  today. What bounds it is what bounds it today: whatever limits a node applies to the peers it
-  accepts transactions from, and the memory of refused pairs. Peer limits and
+  today, each time it is sent. What bounds it is what bounds it today: whatever limits a node
+  applies to the peers it accepts transactions from. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
   is not the dearest to check, so the witness space of a block can be filled at a lower cost
