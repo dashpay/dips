@@ -365,7 +365,9 @@ and is unchanged: nonces, and the outpoint of an asset lock, are part of the con
 ### Execution and fees
 
 The result of executing a block is a function of its transactions and of the state before it.
-It MUST NOT depend on any witness, nor on whether witnesses were supplied. This covers:
+It MUST NOT depend on any witness, on whether witnesses were supplied, nor on
+`witness_part_set_header`, the part-set header of the witness sidecar that the Tenderdash
+specification passes with a block. This covers:
 
 * the state root;
 * the result, the fee and the events of each transition;
@@ -520,6 +522,12 @@ another transaction.
 The legacy form does not sign the id of the signing key. In the split form the fee depends on
 the type of that key, so the id has to be in the transaction, and what is in the transaction is
 signed.
+
+### Why execution does not depend on the witness part-set header
+
+The header is committed in the block, so every node sees the same value, and depending on it
+would not make nodes diverge. It is excluded so that the state is a function of the
+transactions, not of which valid witnesses the proposer chose.
 
 ### Why the transaction declares its witnesses
 
