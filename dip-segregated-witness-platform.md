@@ -418,7 +418,12 @@ block `A` already commits to the new parameters. A validator MUST NOT signal
 1. A validator MUST validate the witnesses of a block before it votes for the block.
 1. A node MUST verify the signatures of a legacy-form transition whenever it executes the
    transition. They are part of the block and are never omitted.
-1. A node MAY execute a committed block without its witnesses only in the cases in which the
+1. A node authorizes split-form transitions when it admits them to its mempool, builds a block
+   or decides on a block (`CheckTx`, `PrepareProposal` and `ProcessProposal` of the Tenderdash
+   specification), never when it executes a block it accepted (`FinalizeBlock`). That
+   execution, also when the node repeats it, treats every split-form transition of the block as
+   authorized.
+1. A node MAY accept a committed block without its witnesses only in the cases in which the
    Tenderdash specification omits them: for the block of a trust anchor its operator
    configured and that block's proven ancestors; when it replays, at start-up, a block it
    already applied and recorded a witness status for; and when it processes a block it saved
@@ -568,8 +573,9 @@ that carries a bundle.
   rule in [Execution and fees](#execution-and-fees) is what prevents this, and an
   implementation SHOULD test every block with witnesses, without them, and with other valid
   witnesses for the same transactions.
-* **Unauthorized transitions in a block.** A node that omits witnesses executes every
-  split-form transition of a committed block as authorized. A rule that let an unauthorized
+* **Unauthorized transitions in a block.** Every node executes the split-form transitions of a
+  block it accepted as authorized, and a node that omits witnesses accepts a committed block
+  without checking them. A rule that let an unauthorized
   transition into a block with an error result would make such a node apply it.
 * **Malleability.** A third party that can turn a valid witness into another valid one changes
   the space a transition takes in a block and defeats the mempool's memory of refused pairs.
