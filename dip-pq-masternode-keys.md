@@ -52,11 +52,14 @@ None of these is an option.
 
 | Role | Name | Algorithm | Algorithm id | Public key | Proof / signature |
 |---|---|---|---|---|---|
-| 1 | `owner` | ML-DSA-87 | 4 | 2,592 B | 4,627 B |
+| 1 | `owner` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
 | 2 | `voting` | ML-DSA-44 | 3 | 1,312 B | 2,420 B |
 | 3 | `operator` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
 | 4 | `operatorBls24` | BLS24-509, G2 | 5 | 256 B | 64 B (G1) |
 
+- The owner and operator keys are of one level, ML-DSA-65; a key identifier names no role, and
+  the context and message of every signature do. Algorithm id 4 is not used (ML-DSA-87 in
+  earlier drafts).
 - ML-DSA signs in the hedged mode, pure (no pre-hash), with the context `DashPQMN/owner/v1`,
   `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
   32-byte seed.
@@ -112,7 +115,7 @@ and operator, or operator alone for a shared masternode. Role 4 is not part of i
 ## Transactions
 
 **`CPqKeyEntry`:** `role (1) || pubKey (CompactSize + n) || pop (CompactSize + n)`, sizes as in
-the table: 7,226 / 3,739 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
+the table: 5,268 / 3,739 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
 most once, and at most four of them.
 
 **`CPqAuth`:** `pubKey || sig`, each `CompactSize + n`, where an empty one is two zero bytes.
@@ -132,8 +135,8 @@ The key's identifier must be the one the state names.
 | `pqAuth` | empty for 1 and 3; the lattice owner key over the `protx` message for 2 |
 
 Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
-does nothing and is `bad-protx-pq-empty`. The limit for its payload is 24,000 bytes; the largest
-valid one is 23,945. Who may do what,
+does nothing and is `bad-protx-pq-empty`. The limit for its payload is 20,100 bytes; the largest
+valid one is 20,029. Who may do what,
 judged against the masternode's state before the transaction (the tip's list in the mempool,
 the list as the block has built it so far in a block):
 
@@ -150,7 +153,7 @@ wallet's default is to set both roles in one transaction (`protx pq_register_ope
 clear both operator keys with the other operator fields.
 
 **`ProRegTx`.** After `vchSig` it may end in a section: `count || CPqKeyEntry... || pqMoveAuth`,
-with anchor type 2. A present but empty section is malformed. The section may add 23,784 bytes
+with anchor type 2. A present but empty section is malformed. The section may add 19,868 bytes
 to the 10,000-byte limit. The keys are part of `sigHash`. A shared registration may carry roles
 3 and 4 only (`bad-protx-pq-shared`). A registration may carry role 4 alone. From `S_q` a
 registration must carry its full set (`bad-protx-pq-keys-required`).
@@ -362,14 +365,13 @@ the same machine in brackets):
 | Check | Weight | |
 |---|---|---|
 | ML-DSA-44 signature or proof (role 2) | 1,180 | (45 µs) |
-| ML-DSA-65 signature or proof (role 3) | 1,941 | (71 µs) |
-| ML-DSA-87 signature or proof (role 1) | 3,281 | (116 µs) |
+| ML-DSA-65 signature or proof (roles 1 and 3) | 1,941 | (71 µs) |
 | BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
 
 The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
 or `ProUpPqTx` by its role (an entry of no known role at the role 4 weight), and each non-empty
 `CPqAuth` (`pqMoveAuth`, `pqAuth` of a `ProUpRegTx`, `ProUpServTx`, `ProUpRevTx` or `ProUpPqTx`)
-by the role whose public key has its key's size (another size at the role 1 weight). A block's
+by the level its key's size gives (another size at the ML-DSA-65 weight). A block's
 total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
 against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
 `bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
@@ -414,8 +416,8 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
 
   | Item | Bytes |
   |---|------|
-  | Largest `ProUpPqTx` payload | 23,945 |
-  | Largest `ProRegTx` section | 23,784 |
+  | Largest `ProUpPqTx` payload | 20,029 |
+  | Largest `ProRegTx` section | 19,868 |
   | State growth with keys | 111 |
 
 - **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
