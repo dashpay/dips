@@ -424,6 +424,11 @@ Every node MUST run software that implements Tenderdash consensus version 3 befo
 block `A` already commits to the new parameters. A validator MUST NOT signal
 `ACTIVATION_VERSION` before it does.
 
+This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` MUST NOT be raised, while the ABCI
+transport of Drive cannot accept the largest request the parameters allow: a block of the block
+size limit with a witness sidecar of `BLOCK_MAX_WITNESS_BYTES`, encoding overhead included. The
+Tenderdash specification requires this of both ends of the ABCI connection.
+
 ### Node obligations
 
 1. A node MUST validate the witness of a split-form transition before it admits the transition
