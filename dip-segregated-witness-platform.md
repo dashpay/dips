@@ -129,7 +129,6 @@ A stripped copy has the transition id of the complete pair and is not that state
 | --- | --- | --- |
 | `SPLIT_FORM_MARKER` | `0xff` | First byte of a transaction in the split form |
 | `SPLIT_FORM_VERSION` | `0x00` | Second byte of a transaction in the split form |
-| `WITNESS_VERSION` | `0x00` | First byte of a witness |
 | `WITNESS_HASH_TAG` | `DASH_PLATFORM_WITNESS` | Tag of the witness hash |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
@@ -239,7 +238,7 @@ witness hash = SHA256(SHA256(WITNESS_HASH_TAG) || SHA256(WITNESS_HASH_TAG) || wi
 * `declarations` is `varint(n)`, the number of authorization slots, followed by the declaration
   of each slot in [slot order](#authorization-slots).
 * `witness hash` is `hash32` of the BIP 340 tagged hash, under `WITNESS_HASH_TAG` in ASCII, of
-  the witness bytes, `WITNESS_VERSION` included.
+  the witness bytes.
 
 A parser MUST refuse a `SPLIT_FORM_VERSION` it does not know, a number of slots that differs
 from the number the content requires, a declaration of a slot kind the content does not require
@@ -299,8 +298,12 @@ kind 4.
 ### The witness
 
 ```text
-witness = WITNESS_VERSION || entry of slot 1 || ... || entry of slot n
+witness = entry of slot 1 || ... || entry of slot n
 ```
+
+A witness has no version byte of its own. `SPLIT_FORM_VERSION`, which every signature in the
+witness covers, fixes the format of the witness; a new witness format requires a new
+`SPLIT_FORM_VERSION`.
 
 A witness is read together with its transaction: the declarations give the number of entries
 and the shape of each. A witness has exactly one encoding:
@@ -731,7 +734,8 @@ To be added with the reference implementation:
   of the seven other first bytes, a longer `varint`, bytes after the last entry, a P2SH entry
   with a placeholder or with a signature that matches no key, an entry that does not match its
   declaration;
-* a transaction with a longer `varint` in its declarations;
+* a transaction with a longer `varint` in its declarations, and one with an unknown
+  `SPLIT_FORM_VERSION`;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
