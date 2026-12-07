@@ -2,12 +2,12 @@
   DIP: XXXX
   Title: Segregated Witness for Platform State Transitions
   Chain: Platform
-  Author(s): Lukasz Klimek
+  Author(s): Łukasz Klimek
   Comments-Summary: No comments yet.
   Status: Draft
   Type: Standard
   Created: 2026-12-07
-  Requires: 11, 30
+  Requires: 11, 17, 18, 30
   License: MIT License
 </pre>
 
@@ -19,6 +19,7 @@
 1. [Specification](#specification)
     * [Terminology](#terminology)
     * [Parameters](#parameters)
+    * [Encoding](#encoding)
     * [Forms of a state transition](#forms-of-a-state-transition)
     * [The transaction](#the-transaction)
     * [Authorization slots](#authorization-slots)
@@ -53,8 +54,8 @@ block ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673
 ## Motivation
 
 Platform is adding post-quantum signature schemes. Their signatures are 2,420 to 7,856 bytes,
-and some forms carry a public key of up to 2,001 bytes with the signature. An ECDSA
-signature is 65 bytes. A state transition that moves credits is a few hundred bytes without its
+and some forms carry a public key of up to 2,001 bytes with the signature. An ECDSA signature
+is 65 bytes. A state transition that moves credits is a few hundred bytes without its
 signature, so with a post-quantum signature more than nine tenths of it is authorization data.
 
 Today that data is part of the one byte string a state transition is. As a consequence it:
@@ -62,7 +63,7 @@ Today that data is part of the one byte string a state transition is. As a conse
 * counts against the block size, so a block holds an order of magnitude fewer transitions;
 * is stored for as long as the block is stored, and sent to every node that syncs the block;
 * is part of the hash that names the transition, so a transition signed again, or one whose
-  signature a relaying node altered, has another id.
+  signature a relaying node re-encoded, has another id.
 
 A signature matters while the network decides whether to accept a transition. Once the block is
 committed, the commit vouches for it.
@@ -73,6 +74,7 @@ committed, the commit vouches for it.
   (Consensus layer)
 * [ZIP 244](https://zips.z.cash/zip-0244): Transaction Identifier Non-Malleability
 * [DIP 11](dip-0011.md): Identities
+* [DIP 17](dip-0017.md) and [DIP 18](dip-0018.md): Dash Platform Payment Addresses
 * [DIP 30](dip-0030.md): Replay Attack Prevention and State Transition Nonces
 * Witnesses for Post-Quantum Spends, the draft DIP for Dash Core in
   [dashpay/dips#203](https://github.com/dashpay/dips/pull/203), referred to below as the Core
@@ -80,6 +82,11 @@ committed, the commit vouches for it.
 * Segregated witness in Tenderdash, the draft specification and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
   as the Tenderdash specification
+
+The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
+are not specified by a DIP yet. They are defined by Platform protocol version 16; the key type
+numbers are listed in the draft DIP for their derivation,
+[dashpay/dips#206](https://github.com/dashpay/dips/pull/206).
 
 ## Specification
 
@@ -96,8 +103,9 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Split form | A state transition as a pair of a transaction and a witness |
 | Transaction | The byte string of the split form that says what to do. It is what Tenderdash puts in a block. It corresponds to the base form of the Core witness DIP |
 | Witness | The byte string of the split form that authorizes the transaction. Tenderdash carries it in the witness sidecar of the block |
+| Kind | The type of a state transition: the first byte of its legacy form |
 | Authorization slot | One thing a transaction needs a proof for: the signature of an identity key, the spend of an address input, a proof of possession |
-| Declaration | What the transaction says about a slot: its kind and everything about it that the fee depends on |
+| Declaration | What the transaction says about a slot: its slot kind and everything about it that the fee depends on |
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
 | Complete | A pair whose witness is present and has a matching entry for every slot |
@@ -115,22 +123,86 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `WITNESS_VERSION` | `0x00` | First byte of a witness |
 | `MAX_TRANSACTION_BYTES` | 65,535 | Largest transaction. It is the limit of a state transition in the legacy form at activation |
 | `MAX_WITNESS_BYTES` | 65,535 | Largest witness of one transaction |
-| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `WITNESS_RETENTION` | to be set before activation | The number of recent blocks whose witnesses a node keeps. It follows the retention window of the Tenderdash specification, which is an open question there |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
-verification time at that size. It MUST be positive, and together with the block size limit it
-MUST stay within the bound the Tenderdash specification sets for the two.
+verification time at that size. It MUST be at least `MAX_WITNESS_BYTES` plus the 4 bytes one
+witness of that length takes more in the sidecar (a tag byte and a 3-byte length), so that
+every valid witness fits in a block. Together with the block size limit it MUST stay within the
+bound the Tenderdash specification sets for the two.
+
+### Encoding
+
+This DIP uses the encoding of Platform state transitions: bincode 2 with big-endian byte order
+and variable-length integers.
+
+| Notation | Encoding |
+| --- | --- |
+| `u8(n)` | One byte |
+| `bool(b)` | `0x00` for false, `0x01` for true |
+| `varint(n)` | `n < 251`: the byte `n`. `n < 2^16`: `0xfb`, then `n` in 2 bytes. `n < 2^32`: `0xfc`, then `n` in 4 bytes. Otherwise `0xfd`, then `n` in 8 bytes. Multi-byte values are big-endian. Only the shortest of these encodes `n` |
+| `bytes(b)` | `varint(length of b)`, then `b` |
+
+A decoder of this encoding accepts a longer `varint` for a small number. A parser of a
+transaction or a witness therefore MUST encode what it decoded again and MUST refuse the input
+unless the result is byte for byte the input. This is what "the one encoding" means below.
+
+Two facts about the legacy form are relied on, and hold for all 30 kinds:
+
+* the legacy form starts with `varint(kind)`, one byte from `0x00` to `0x1d`, and its decoder
+  refuses a first byte `0xff`;
+* every signature of a legacy-form state transition is made over the same byte string, the
+  *signed bytes*. They start with the same kind byte, and contain every field except the
+  signatures, the id of the signing key, the address witnesses, the proofs of possession, and
+  the id of a new identity, which is derived.
 
 ### Forms of a state transition
 
 A state transition is in the legacy form or in the split form. The first byte tells them apart:
-a transaction in the split form starts with `SPLIT_FORM_MARKER`, and no serialization in the
-legacy form does. Every other first byte is read as the legacy form.
+a transaction in the split form starts with `SPLIT_FORM_MARKER`. Every other first byte is read
+as the legacy form.
 
-A state transition kind whose authorization is a signature has both forms. A kind that is
-authorized only by a zero-knowledge proof has the legacy form only; a later version of this DIP
-may define a split form for it.
+A state transition that carries a shielded bundle (a zero-knowledge proof with its actions),
+in itself or in a token transition of a batch, has the legacy form only. Every other state
+transition has both forms. By kind:
+
+| Kind | State transition | Split form | Slots, in order |
+| --- | --- | --- | --- |
+| 0 | Data contract create | Yes | Identity key |
+| 1 | Data contract update | Yes | Identity key |
+| 2 | Batch | Yes, unless a token transition in it carries a shielded bundle | Identity key |
+| 3 | Identity create | Yes | Asset lock key, proofs of possession |
+| 4 | Identity top up | Yes | Asset lock key |
+| 5 | Identity credit withdrawal | Yes | Identity key |
+| 6 | Identity update | Yes | Identity key, proofs of possession |
+| 7 | Identity credit transfer | Yes | Identity key |
+| 8 | Masternode vote | Yes | Identity key |
+| 9 | Identity credit transfer to addresses | Yes | Identity key |
+| 10 | Identity create from addresses | Yes | Proofs of possession, address inputs |
+| 11 | Identity top up from addresses | Yes | Address inputs |
+| 12 | Address funds transfer | Yes | Address inputs |
+| 13 | Address funding from asset lock | Yes | Asset lock key, address inputs |
+| 14 | Address credit withdrawal | Yes | Address inputs |
+| 15 | Shield | No | |
+| 16 | Shielded transfer | No | |
+| 17 | Unshield | No | |
+| 18 | Shield from asset lock | No | |
+| 19 | Shielded withdrawal | No | |
+| 20 | Identity create from shielded pool | No | |
+| 21 | Shield from identity | No | |
+| 22 | Identity top up from shielded pool | No | |
+| 23 | Identity key limits update | Yes | Identity key |
+| 24 | Contract user moderation | Yes | Identity key |
+| 25 | Contract fee claim | Yes | Identity key |
+| 26 | Token shielded transfer with shielded fee | No | |
+| 27 | Token unshield with shielded fee | No | |
+| 28 | Token purchase from shielded pool | No | |
+| 29 | Private document create from shielded pool | No | |
+
+A transaction in the split form whose kind, or whose content, has the legacy form only is
+invalid. A later version of this DIP may define a split form for those.
 
 ### The transaction
 
@@ -138,16 +210,15 @@ may define a split form for it.
 transaction = SPLIT_FORM_MARKER || SPLIT_FORM_VERSION || content || declarations
 ```
 
-* `content` is the byte string that is signed in the legacy form of the same state transition:
-  its serialization without the signatures, the id of the signing key, the address witnesses
-  and the proofs of possession. It starts with the kind of the state transition.
-* `declarations` is the number of authorization slots, followed by the declaration of each slot
-  in [slot order](#authorization-slots). Integers and byte strings in it are encoded as
-  Platform serializes them elsewhere, in the shortest encoding.
+* `content` is the signed bytes of the same state transition in the legacy form. It starts with
+  the kind.
+* `declarations` is `varint(n)`, the number of authorization slots, followed by the declaration
+  of each slot in [slot order](#authorization-slots).
 
 A parser MUST refuse a `SPLIT_FORM_VERSION` it does not know, a number of slots that differs
-from the number the content requires, a declaration of a kind the content does not require at
-that position, and bytes after the last declaration.
+from the number the content requires, a declaration of a slot kind the content does not require
+at that position, bytes after the last declaration, and a transaction that is not the one
+encoding of what it decodes to.
 
 ### Authorization slots
 
@@ -159,22 +230,37 @@ The slots of a transaction are, in this order:
    possession, in the order the content lists the keys;
 1. one address slot for each address input, in the order the content lists the inputs.
 
-| Kind | Slot | Declaration | Witness entry |
+A declaration is `u8(slot kind)` followed by the fields of its slot kind. A key type is the
+number Platform gives the type, as `u8`.
+
+| Slot kind | Slot | Fields of the declaration | Witness entry |
 | --- | --- | --- | --- |
-| `0` | Identity key | The id of the signing key | The signature. For a key type whose signature in the legacy form is preceded by the public key, the public key, then the signature |
-| `1` | Asset lock key | Nothing | The signature |
-| `2` | Proof of possession | Nothing | The signature made with the key being added |
-| `3` | Address, P2PKH | Nothing | The signature |
-| `4` | Address, P2SH | The number of signature checks the redeem script performs | The signatures and the redeem script |
-| `5` | Address, P2PQKH, carried key | The key type | The public key and the signature |
-| `6` | Address, P2PQKH, stored key | The key type | The signature |
-| `7` | Address, P2PQKH, key to be stored | The key type and the public key | The signature |
-| `8` | Address, P2PQSH | The threshold, and for each key of the set, in the order the address commits to them, its key type and whether it signs | For each key of the set, the public key and the signature if it signs, the hash of the public key otherwise |
+| `0` | Identity key | `varint(id of the signing key)` | `bytes(signature)`. The byte string is the signature of the legacy form: for a key type whose signature is preceded there by the public key, it is the public key followed by the signature |
+| `1` | Asset lock key | None | `bytes(signature)` |
+| `2` | Proof of possession | None | `bytes(signature)`, made with the key being added |
+| `3` | Address, P2PKH | None | `bytes(signature)` |
+| `4` | Address, P2SH | `u8(checks)` | `bytes(redeem script)`, `varint(m)`, then `m` times `bytes(signature)` |
+| `5` | Address, P2PQKH, carried key | `u8(key type)` | `bytes(public key)`, `bytes(signature)` |
+| `6` | Address, P2PQKH, stored key | `u8(key type)` | `bytes(signature)` |
+| `7` | Address, P2PQKH, key to be stored | `u8(key type)`, `bytes(public key)` | `bytes(signature)` |
+| `8` | Address, P2PQSH | `u8(threshold)`, `varint(k)`, then for each of the `k` keys of the set, in the order the address commits to them, `u8(key type)` and `bool(signs)` | For each key of the set in the same order: `bytes(public key)` and `bytes(signature)` if it signs, the 32-byte hash of its public key otherwise |
 
-Every other kind is invalid until a later version of this DIP defines it.
+Every other slot kind is invalid until a later version of this DIP defines it.
 
-With kind `7` the public key is part of the transaction. Storing it for the address is an effect
-of the state transition, as it is when a witness asks for it in the legacy form.
+**Slot kind 4.** The redeem script is a multi-signature script of `m` signatures out of `n`
+keys, as the legacy form accepts it. The entry holds exactly `m` signatures, the signature at
+position `i` made by the key at position `p(i)` of the script, with
+`p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is `p(m)`,
+counting positions from 1: the number of keys a verifier walks to match the last signature.
+
+**Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
+effect of the state transition, also when the transition fails after it was authorized and
+pays a penalty, as it is when a witness asks for it in the legacy form.
+
+**Slot kind 8.** Exactly `threshold` keys have `signs` set.
+
+In slot kinds 4 and 8 the transaction says which keys sign. The signers of a multi-signature
+spend therefore agree on who signs before the first of them signs.
 
 ### The witness
 
@@ -182,21 +268,26 @@ of the state transition, as it is when a witness asks for it in the legacy form.
 witness = WITNESS_VERSION || entry of slot 1 || ... || entry of slot n
 ```
 
-Each byte string of an entry is preceded by its length. A witness has exactly one encoding:
+A witness is read together with its transaction: the declarations give the number of entries
+and the shape of each. A witness has exactly one encoding:
 
-* lengths are in the shortest encoding;
+* it is the one encoding of what it decodes to ([Encoding](#encoding));
 * a signature and a public key have the exact length of their scheme and key type;
-* an entry contains what the table above lists for its kind, in that order, and nothing else;
+* an entry contains what the table above lists for its slot kind, in that order, and nothing
+  else;
 * nothing follows the last entry.
 
-A verifier MUST refuse a witness that differs from the encoding of what it decodes to. It MUST
-verify each signature strictly, so that no second byte string is a valid signature of the same
-message under the same key by a party without the private key:
+A verifier MUST verify each signature strictly, so that no second byte string is a valid
+signature of the same message under the same key for a party without the private key:
 
-* an ECDSA signature is valid only in its low-S form;
-* an ML-DSA signature is verified as the Core witness DIP specifies for its ML-DSA key types:
-  the hint decoded strictly, `‖z‖∞ < γ1 − β`, exact lengths;
-* a composite signature is valid only if each half is valid under its own rule.
+| Scheme | Rule |
+| --- | --- |
+| ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. The first byte is `27 + r`, plus 4 if the key is compressed, where `r` is the recovery id under which the signature recovers the key the slot names, or the key whose hash the slot names. No other first byte is valid, also where the key is known and need not be recovered |
+| ECDSA on P-384 | Exactly 96 bytes, `r` then `s`, with `s` in the lower half of the group order |
+| BLS12-381 | Exactly 96 bytes, the compressed encoding of a point of the signature group, in the correct subgroup |
+| ML-DSA | As the Core witness DIP specifies for its ML-DSA key types: the hint decoded strictly, `‖z‖∞ < γ1 − β`, exact lengths |
+| SLH-DSA | The exact length of the parameter set, verified by FIPS 205 `slh_verify` |
+| Composite of ML-DSA and ECDSA P-384 | The two signatures at their exact lengths, each valid under its own rule |
 
 The witness of a transition in the legacy form is empty.
 
@@ -213,12 +304,12 @@ of the signing key is not.
 ### Transition id
 
 ```text
-transition id = SHA256(transaction)     for the split form
-transition id = SHA256(state transition) for the legacy form, as before this DIP
+transition id = SHA256(transaction)       for the split form
+transition id = SHA256(state transition)  for the legacy form, as before this DIP
 ```
 
-The transition id of the split form is the `TxID` of the Tenderdash specification. It does not
-depend on the witness.
+The transition id is a property of the bytes that were submitted. It is the `TxID` of the
+Tenderdash specification, and for the split form it does not depend on the witness.
 
 There is no second identifier at the Platform level. The `WTxID` of the Tenderdash
 specification names a pair inside a node's mempool and is not exposed to clients.
@@ -227,13 +318,15 @@ specification names a pair inside a node's mempool and is not exposed to clients
 
 A state transition in the split form is authorized when its pair is complete and:
 
-1. every entry matches its declaration: the kind, the key type, the number of signature checks,
-   the keys that sign;
-1. every signature verifies over the transaction, with the key the slot names: the identity key
-   with the declared id, the key of the asset lock, the key being added, the key or script the
-   address commits to;
-1. for kind `7`, the declared public key hashes to the address;
-1. for kind `6`, a public key is stored for the address and has the declared type.
+1. every entry matches its declaration: the slot kind, the key type, `checks`, the keys that
+   sign;
+1. every signature verifies strictly over the transaction, with the key the slot names: the
+   identity key with the declared id, the key of the asset lock, the key being added, the key
+   or script the address commits to;
+1. for slot kind 4, the redeem script hashes to the address;
+1. for slot kinds 5 and 7, the public key hashes to the address, and for slot kind 8 the
+   threshold and the keys, each by its public key or its hash, hash to the address;
+1. for slot kind 6, a public key is stored for the address and has the declared type.
 
 A node MUST treat a stripped or malformed pair, and a pair that is not authorized, as it treats
 a legacy-form transition with an invalid signature:
@@ -247,20 +340,27 @@ authorization failed.
 
 Every other rule of a state transition (structure, nonces, balances, state) applies to the
 content as it applies in the legacy form. Replay protection is that of [DIP 30](dip-0030.md)
-and is unchanged: nonces are part of the content.
+and is unchanged: nonces, and the outpoint of an asset lock, are part of the content.
 
 ### Execution and fees
 
 The result of executing a block is a function of its transactions and of the state before it.
-It MUST NOT depend on any witness, nor on whether witnesses were supplied. This covers the
-state root, the result, the fee and the events of each transition, and the validator set
-updates.
+It MUST NOT depend on any witness, nor on whether witnesses were supplied. This covers:
 
-The fee of a state transition in the split form is computed from the transaction:
+* the state root;
+* the result, the fee and the events of each transition;
+* the validator set updates and the consensus parameter updates;
+* the vote extensions, and whatever a node keeps from the execution of a block to answer later
+  requests about that block.
 
-* each slot is charged the verification fee of its declared kind: the fee the same check has in
+The fee of a state transition in the split form MUST be computed from the transaction:
+
+* each slot is charged the verification fee of its declaration: the fee the same check has in
   the legacy form for the same key type and the same form of address witness;
-* a key to be stored (kind `7`) is charged as it is in the legacy form;
+* slot kind 4 is charged `checks` ECDSA verifications;
+* where the legacy form charges for hashing the signed bytes, the split form charges for
+  hashing the transaction, by the length of the transaction;
+* a key to be stored (slot kind 7) is charged as it is in the legacy form;
 * there is no fee per byte of witness.
 
 A node that holds the witness checks it against the declarations
@@ -287,42 +387,50 @@ Let `A` be the first block of `ACTIVATION_VERSION`.
   3 and `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES`. Block `A` itself has no witness
   sidecar.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
-  lower height, and at `A`, it is refused without a fee as not active.
+  lower height, and at `A`, it MUST be refused without a fee as not active.
 * The legacy form stays valid after activation, for every kind and every key type. A later
   protocol version may retire it.
 
-Every validator MUST run software that implements Tenderdash consensus version 3 before it
-signals `ACTIVATION_VERSION`.
+Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
+block `A` already commits to the new parameters. A validator MUST NOT signal
+`ACTIVATION_VERSION` before it does.
 
 ### Node obligations
 
-* A node validates the witness of a transition before it admits the transition to its mempool,
-  and a validator validates the witnesses of a block before it votes for the block.
-* A node MAY execute a committed block without its witnesses only where the Tenderdash
-  specification allows omission: below a trust anchor its operator configured, and when it
-  replays blocks it already applied. It then skips authorization and applies every other rule.
-* A node MAY delete the witnesses of blocks it has applied and keep the blocks. It keeps the
-  witnesses of recent blocks for the retention window the Tenderdash specification sets.
-* A node MUST NOT answer for a transition id from a stripped copy as if it were the state
-  transition.
+1. A node MUST validate the witness of a split-form transition before it admits the transition
+   to its mempool.
+1. A validator MUST validate the witnesses of a block before it votes for the block.
+1. A node MUST verify the signatures of a legacy-form transition whenever it executes the
+   transition. They are part of the block and are never omitted.
+1. A node MAY execute a committed block without its witnesses only in the cases in which the
+   Tenderdash specification omits them: for the block of a trust anchor its operator
+   configured and that block's proven ancestors; when it replays, at start-up, a block it
+   already applied and recorded a witness status for; and when it processes a block it saved
+   with the status `omitted` and has not applied yet. It then skips the authorization of
+   split-form transitions and MUST apply every other rule.
+1. A node MAY delete the witnesses of blocks it has applied and keep the blocks. It MUST keep
+   the witnesses of the last `WITNESS_RETENTION` blocks.
+1. A node MUST NOT answer for a transition id from a stripped copy as if it were the state
+   transition.
 
 ### Client obligations
 
 A client is anything that builds, signs or submits a state transition.
 
-1. Before activation on the network it talks to, a client uses the legacy form. After
-   activation it SHOULD use the split form for every kind that has one.
-1. A client signs the whole transaction. A signing device is shown, and signs, the transaction
-   including the id of the signing key and the declarations.
-1. A client produces only signatures a strict verifier accepts, ECDSA signatures in the low-S
-   form included.
-1. A client takes the transition id from the transaction as specified above. It MUST NOT hash a
-   serialization that contains signatures to name a split-form transition.
-1. A client submits the transaction and the witness together. A gateway carries them as two
-   fields and does not split or join them.
+1. Before activation on the network it talks to, a client MUST use the legacy form. After
+   activation it SHOULD use the split form for every state transition that has one.
+1. A client MUST sign the whole transaction. A signing device MUST be given, and SHOULD show,
+   the transaction including the id of the signing key and the declarations.
+1. A client MUST produce only signatures a strict verifier accepts
+   ([The witness](#the-witness)).
+1. A client MUST take the transition id from the bytes it submits, in the form it submits them.
+   It MUST NOT hash a serialization that contains signatures to name a split-form transition.
+1. A client MUST submit the transaction and the witness together. A gateway MUST carry them as
+   two fields and MUST NOT split or join them.
 1. A client that signs the same transaction again MAY submit it again. It gets the same
-   transition id, and MUST treat an answer that the id is already known or already committed
-   as the first submission having been accepted.
+   transition id. An answer that the id is already known or already committed means the
+   transition was accepted for inclusion, not that it succeeded: the client MUST read the
+   result of the transition by its id.
 1. A client that changes anything in the transaction, the nonce and the fee increase included,
    has built another state transition with another id.
 1. A client MUST NOT rely on reading a witness back from the network. A node may have deleted
@@ -351,8 +459,13 @@ the legacy form.
 | Copies | Complete, stripped, malformed | The same terms |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
 | Fee | By virtual size | By check, none by byte |
-| Deleting witnesses | With the block only | Alone, after the block is applied |
+| Deleting witnesses | With the block only, in this first version | Alone, after the block is applied |
 | ML-DSA verification | Strict | The same rule |
+
+Deleting witnesses differs because the stores differ. The Core witness DIP stores a block in
+the extended form and defines no way to keep a block and drop its witnesses, though it leaves
+room for one. A Tenderdash block does not contain its witnesses and commits to them through
+one field, so the block is stored, served and proven without them from the start.
 
 ### Why the transaction is exactly what is signed
 
@@ -372,6 +485,13 @@ its witness, so the transaction says which, and a node that has the witness chec
 two agree. The schemes in use have fixed signature and key lengths, so a declaration also fixes
 the length of its entry.
 
+For a P2SH input the legacy form charges one ECDSA verification for each key the verifier
+tries, which depends on which keys signed: two of three keys cost two verifications when the
+first two sign and three when the last two do. `checks` declares that number, and the entry is
+pinned to exactly the signatures that give it. The cost of this, and of the `signs` flags of a
+P2PQSH input, is that the signers are fixed before anyone signs. Charging every spend for all
+`n` keys would avoid that and overcharge most spends.
+
 ### Why a key to be stored is in the transaction
 
 Storing the public key of an address writes state. State written from witness bytes could not
@@ -383,18 +503,27 @@ Block `A` cannot carry witnesses, and the mempool holds legacy-form transitions 
 proposed. Clients upgrade on their own schedule. Transitions of the two forms never share an
 id or a signature, because the marker is part of what is signed and hashed.
 
+### Why the first byte of a compact ECDSA signature is fixed
+
+A 65-byte compact signature starts with a byte that encodes a recovery id and whether the key
+is compressed. Where the key is known, a verifier does not need that byte, and one that ignores
+it accepts eight encodings of one signature. Fixing the byte leaves one.
+
 ### Why there is no fee per witness byte
 
 Platform charges no fee per byte of a state transition today: stored bytes are paid for when
 they are stored, and each signature is paid for per check. Witness bytes are not stored in
 state. The limit per block bounds what a block can carry. A price per byte can be added by a
-later protocol version on the declared lengths, without changing the forms.
+later protocol version on the lengths the declarations fix, without changing the forms. See
+[Security Considerations](#security-considerations).
 
-### Why proofs are left in the legacy form
+### Why state transitions with a shielded bundle are left in the legacy form
 
-The transitions of the shielded pools are authorized by a proof and signatures that sign a
-digest of their own. Whether that digest can stay as it is when the proof moves to a witness
-needs its own analysis, and those transitions are not what post-quantum signatures enlarge.
+A shielded bundle is authorized by a proof and by signatures over a digest of its own. Whether
+that digest can stay as it is when the proof moves to a witness needs its own analysis. Leaving
+the bundle in the transaction and moving only the other signatures of such a transition would
+be possible, and is left out to keep one rule: this version does not change a state transition
+that carries a bundle.
 
 ## Backwards Compatibility
 
@@ -405,10 +534,15 @@ needs its own analysis, and those transitions are not what post-quantum signatur
 * A tool that reads state transitions from blocks finds transactions without signatures after
   activation. To check a signature it needs the witness sidecar of the block, which a node may
   have deleted.
-* The same intent sent in both forms is two state transitions with two ids. The nonce lets one
-  of them execute.
-* Dash Core is not affected. Asset lock proofs and the Core transactions they refer to do not
-  change. The Core witness DIP and this DIP activate independently.
+* The same intent sent in both forms is two state transitions with two ids. What makes one of
+  them execute is what prevents a replay today: the nonce, or for a transition funded by an
+  asset lock the outpoint it consumes.
+* This DIP does not change asset lock proofs, and it activates independently of the Core
+  witness DIP. One interaction is outside its scope and has to be settled where asset lock
+  proofs are specified: once the Core witness DIP is active, an asset lock transaction that
+  spends a post-quantum output has a base and an extended form. Platform needs its outputs and
+  its txid, which is taken from the base form, so a proof has to carry the base form or
+  Platform has to read the extended one.
 
 ## Security Considerations
 
@@ -418,15 +552,25 @@ needs its own analysis, and those transitions are not what post-quantum signatur
   implementation SHOULD test every block with witnesses, without them, and with other valid
   witnesses for the same transactions.
 * **Unauthorized transitions in a block.** A node that omits witnesses executes every
-  transition of a committed block as authorized. A rule that let an unauthorized transition
-  into a block with an error result would make such a node apply it.
+  split-form transition of a committed block as authorized. A rule that let an unauthorized
+  transition into a block with an error result would make such a node apply it.
 * **Malleability.** A third party that can turn a valid witness into another valid one changes
   the space a transition takes in a block and defeats the mempool's memory of refused pairs.
-  The single encoding and the strict verification in [The witness](#the-witness) are what
-  prevent it.
+  The one encoding and the strict verification in [The witness](#the-witness) are what prevent
+  it.
 * **Refused pairs.** Anyone can submit a known transaction with a broken witness. A node MUST
   NOT let that block the complete pair: what it remembers about a refused pair is remembered
   for that pair, not for the transition id.
+* **Verification that nobody pays for.** A refused pair pays no fee, and each distinct broken
+  witness for a known transaction is a new pair that costs a node one verification. This is
+  true of broken signatures today; with a stable id an attacker no longer has to build
+  distinct transactions. What bounds it is what bounds it today: the limits a node applies to
+  the peers it accepts transactions from, and the memory of refused pairs.
+* **Filling the witness space.** There is no fee per witness byte, and the largest signature
+  is not the dearest to check, so the witness space of a block can be filled at a lower cost
+  per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
+  other transitions with large witnesses. Whether witness bytes need a price is open and is to
+  be decided with that parameter.
 * **History.** After witnesses are deleted, the evidence that an old transition was authorized
   exists only on nodes that kept them. The chain does not guarantee that such nodes exist.
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
@@ -434,11 +578,18 @@ needs its own analysis, and those transitions are not what post-quantum signatur
 
 ## Test Vectors
 
-To be added with the reference implementation: a transaction and its witness for each slot
-kind, with the transition id; a transaction signed twice with a randomized scheme, with one id
-and two witnesses; witnesses that a strict verifier refuses (a high-S signature, a longer
-length encoding, bytes after the last entry, an entry that does not match its declaration); a
-legacy-form and a split-form transition of the same intent, with their two ids.
+To be added with the reference implementation:
+
+* a transaction and its witness for each slot kind, with the transition id;
+* a transaction signed twice with a randomized scheme, with one id and two witnesses;
+* P2SH spends of two of three keys signed by the first two keys and by the last two, with their
+  `checks`;
+* witnesses that a strict verifier refuses: a high-S signature, a compact signature with each
+  of the seven other first bytes, a longer `varint`, bytes after the last entry, a P2SH entry
+  with a placeholder or with a signature that matches no key, an entry that does not match its
+  declaration;
+* a transaction with a longer `varint` in its declarations;
+* a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
 
