@@ -48,7 +48,7 @@ The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md
 
 ## Motivation
 
-Dash Platform accepts identity keys and address keys of several types besides ECDSA on secp256k1 and BLS12-381: ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ECDSA on P-384, and a composite of ML-DSA-65 and ECDSA P-384. Without an agreed derivation, a wallet has to create such a key at random and store it, and the key is lost when the wallet is restored from its mnemonic. Two wallets that each invent a derivation recover different keys from the same mnemonic.
+Dash Platform accepts identity keys and address keys of several types besides ECDSA on secp256k1 and BLS12-381: ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ECDSA on P-384, and a composite of ML-DSA-65 and ECDSA P-384. Without an agreed derivation, a wallet has to create such a key at random and store it, and the key is lost when the wallet is restored from its mnemonic. Two wallets that each invent a derivation recover different keys from the same mnemonic.
 
 BIP32 cannot fill the gap:
 
@@ -125,8 +125,6 @@ The key type level of a path is hardened and equals the key type number of Dash 
 | `12'` | `ML_DSA_44` | ML-DSA-44 (FIPS 204) | Hardened tree |
 
 This DIP assigns no derivation to the numbers `2'`, `3'` and `4'`.
-
-Dash Platform does not have the key type `ML_DSA_44` yet, so a key of type `12'` cannot be registered on an identity or used for a Platform address until it does. The level `12'` is the number it is to take. The level is part of the path, so another number would change every key derived with it.
 
 Types `5'` and `9'` use the same signature scheme. Each has its own key type level and its own label (see [Key Material](#key-material)), so the two keys at otherwise equal paths are different keys.
 
@@ -584,7 +582,7 @@ key material        = 3cee1df40ef5081cb78901e09751f843068c22fc095246d35b6d8c4051
 SHA-256(public key) = aa7143dc3ab23845d19f8089f480ab5ed5077cff5a5c50f6c4d419d55af14ebb
 ```
 
-The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. Their key material and public key hashes are the ones the tests of [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606) pin. Those tests do not pin `k` and `c`, which are computed from this specification.
+The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. Their key material and public key hashes are the ones the tests of Dash Platform pin (`packages/rs-dpp/src/identity/identity_public_key/hardened_derivation.rs` of [dashpay/platform](https://github.com/dashpay/platform) at commit `faf5be8ce156eff80a998130874571b770a059ea`, merged in [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606)). Those tests do not pin `k` and `c`, which are computed from this specification.
 
 #### Hardened vector 15: Identity authentication, ML-KEM-768, mainnet
 
