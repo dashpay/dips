@@ -108,7 +108,7 @@ Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active
 ## Compatibility
 
 - **Hard fork:** nodes without this DIP reject the first block mined under it (`cbTx` version 5) and every block above 2,000,000 bytes.
-- **P2P message limit:** `MAX_PROTOCOL_MESSAGE_LENGTH` stays `3 MiB` before handshake (`verack`), then rises to `max(3 MiB, ceiling + 1 MiB)`.
+- **P2P message limit:** `MAX_PROTOCOL_MESSAGE_LENGTH` rises from `3 MiB` to `9 MiB` (covers the 8 MB ceiling plus framing margin, matching `3 MiB` for 2 MB).
 - **Compact blocks (BIP 152):** Blocks with >65,535 transactions are announced by header and served as full blocks rather than compact blocks.
 - **Partial Merkle trees (`CPartialMerkleTree`):** Max transaction bound scales to `ceiling / 60`.
 - **Block files (`blk*.dat`):** The bound on a record read back from disk scales from 2 MB to `ceiling`.
@@ -124,7 +124,7 @@ Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active
 
 **InstantSend.** At the rate of payments that fills an 8 MB block (35,200 one-input payments per 2.5 minutes, about 235 a second), InstantSend falls behind today: on a 16-masternode devnet with mainnet's `SPORK_21_QUORUM_ALL_CONNECTED` setting, 80% to 93% of the payments were locked within 7.5 minutes, the same with and without this DIP, while every payment was locked at the rate of a 6 MB block. The limit cannot reach the ceiling before about 361 days of full blocks at the parameters above, and batched verification of recovered signatures and InstantSend locks has to close that gap before it does.
 
-**The witness discount.** If a witness section allows up to `2.5 × limit` total block bytes, a block at the 8 MB ceiling can reach 20 MB. That is above `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) and above the P2P message limit of this DIP (`ceiling + 1 MiB`, 9,048,576 bytes), so the witness deployment must either raise both to fit the largest total block size it allows (the message limit as `max(3 MiB, total + 1 MiB)`) or cap the total size below them. Sizes are then counted in virtual bytes ("With Witnesses" above), so witness bytes raise the limit at their discounted weight.
+**The witness discount.** If a witness section allows up to `2.5 × limit` total block bytes, a block at the 8 MB ceiling can reach 20 MB. That is above `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) and above the P2P message limit of this DIP (`9 MiB`, 9,437,184 bytes), so the witness deployment must either raise both to fit the largest total block size it allows or cap the total size below them. Sizes are then counted in virtual bytes ("With Witnesses" above), so witness bytes raise the limit at their discounted weight.
 
 ## Test Vectors
 
