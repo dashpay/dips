@@ -144,17 +144,19 @@ and variable-length integers.
 | `bool(b)` | `0x00` for false, `0x01` for true |
 | `varint(n)` | `n < 251`: the byte `n`. `n < 2^16`: `0xfb`, then `n` in 2 bytes. `n < 2^32`: `0xfc`, then `n` in 4 bytes. Otherwise `0xfd`, then `n` in 8 bytes. Multi-byte values are big-endian. Only the shortest of these encodes `n` |
 | `bytes(b)` | `varint(length of b)`, then `b` |
+| `hash32(h)` | The 32 bytes of `h`, with no length in front |
 
 A decoder of this encoding accepts a longer `varint` for a small number. A parser of a
 transaction or a witness therefore MUST encode what it decoded again and MUST refuse the input
 unless the result is byte for byte the input. This is what "the one encoding" means below.
 
-Two facts about the legacy form are relied on, and hold for all 30 kinds:
+Two facts about the legacy form are relied on:
 
-* the legacy form starts with `varint(kind)`, one byte from `0x00` to `0x1d`, and its decoder
-  refuses a first byte `0xff`;
-* every signature of a legacy-form state transition is made over the same byte string, the
-  *signed bytes*. They start with the same kind byte, and contain every field except the
+* the legacy form of each of the 30 kinds starts with the kind as a `varint`, in the shortest
+  encoding one byte from `0x00` to `0x1d`, and its decoder refuses a first byte `0xff`;
+* every signature of a legacy-form state transition outside a shielded bundle is made over
+  the same byte string, the *signed bytes*. The signatures inside a bundle sign a digest of
+  the bundle's own and are not concerned by this DIP. They start with the same kind byte, and contain every field except the
   signatures, the id of the signing key, the address witnesses, the proofs of possession, and
   the id of a new identity, which is derived.
 
@@ -202,7 +204,8 @@ transition has both forms. By kind:
 | 29 | Private document create from shielded pool | No | |
 
 A transaction in the split form whose kind, or whose content, has the legacy form only is
-invalid. A later version of this DIP may define a split form for those.
+refused without a fee, as in [Validity](#validity). A later version of this DIP may define a
+split form for those.
 
 ### The transaction
 
@@ -243,7 +246,7 @@ number Platform gives the type, as `u8`.
 | `5` | Address, P2PQKH, carried key | `u8(key type)` | `bytes(public key)`, `bytes(signature)` |
 | `6` | Address, P2PQKH, stored key | `u8(key type)` | `bytes(signature)` |
 | `7` | Address, P2PQKH, key to be stored | `u8(key type)`, `bytes(public key)` | `bytes(signature)` |
-| `8` | Address, P2PQSH | `u8(threshold)`, `varint(k)`, then for each of the `k` keys of the set, in the order the address commits to them, `u8(key type)` and `bool(signs)` | For each key of the set in the same order: `bytes(public key)` and `bytes(signature)` if it signs, the 32-byte hash of its public key otherwise |
+| `8` | Address, P2PQSH | `u8(threshold)`, `varint(k)`, then for each of the `k` keys of the set, in the order the address commits to them, `u8(key type)` and `bool(signs)` | For each key of the set in the same order: `bytes(public key)` and `bytes(signature)` if it signs, `hash32(key hash)` otherwise |
 
 Every other slot kind is invalid until a later version of this DIP defines it.
 
@@ -252,15 +255,23 @@ keys, as the legacy form accepts it. The entry holds exactly `m` signatures, the
 position `i` made by the key at position `p(i)` of the script, with
 `p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is `p(m)`,
 counting positions from 1: the number of keys a verifier walks to match the last signature.
+The positions are those of that walk: the verifier tries the keys in script order and matches
+each signature to the first key, after the previous match, under which it verifies. This
+settles `p` for a script that lists a key twice.
 
 **Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
 effect of the state transition, also when the transition fails after it was authorized and
 pays a penalty, as it is when a witness asks for it in the legacy form.
 
-**Slot kind 8.** Exactly `threshold` keys have `signs` set.
+**Slot kind 8.** Exactly `threshold` keys have `signs` set. The key hash of a key is the hash
+by which a P2PQSH address commits to that key, as Platform protocol version 16 defines it: the
+tagged hash, under the tag `DASH_PLATFORM_P2PQSH_KEY`, of the key type as one byte followed by
+the public key.
 
-In slot kinds 4 and 8 the transaction says which keys sign. The signers of a multi-signature
-spend therefore agree on who signs before the first of them signs.
+Slot kind 8 names the keys that sign. Slot kind 4 fixes the last of them; the others may be
+any `m - 1` of the keys before it. The signers of a multi-signature spend therefore agree
+before the first of them signs: on all signers for slot kind 8, on the last one for slot
+kind 4.
 
 ### The witness
 
@@ -489,7 +500,8 @@ For a P2SH input the legacy form charges one ECDSA verification for each key the
 tries, which depends on which keys signed: two of three keys cost two verifications when the
 first two sign and three when the last two do. `checks` declares that number, and the entry is
 pinned to exactly the signatures that give it. The cost of this, and of the `signs` flags of a
-P2PQSH input, is that the signers are fixed before anyone signs. Charging every spend for all
+P2PQSH input, is that the last signer of a P2SH input, and every signer of a P2PQSH input, is
+fixed before anyone signs. Charging every spend for all
 `n` keys would avoid that and overcharge most spends.
 
 ### Why a key to be stored is in the transaction
