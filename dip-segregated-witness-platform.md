@@ -474,9 +474,11 @@ A client is anything that builds, signs or submits a state transition.
 1. A client MUST submit the transaction and the witness together. A gateway MUST carry them as
    two fields and MUST NOT split or join them.
 1. A client that signs the same transaction again MAY submit it again. It gets the same
-   transition id. An answer that the id is already known or already committed means the
-   transition was accepted for inclusion, not that it succeeded: the client MUST read the
-   result of the transition by its id.
+   transition id. A node may answer that a transition with that id is held in its mempool, or
+   that it was committed at a height. Neither answer is evidence: a held transition may still
+   be dropped, and a node's answer proves nothing. The client MUST confirm the outcome only by a
+   proof of state, the spent nonce and the effect of the transition, reading the result of the
+   transition by its id.
 1. A client that changes anything in the transaction, the nonce and the fee increase included,
    has built another state transition with another id.
 1. A client MUST NOT rely on reading a witness back from the network. A node may have deleted
@@ -625,10 +627,24 @@ that carries a bundle.
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
   other transitions with large witnesses. Whether witness bytes need a price is open and is to
   be decided with that parameter.
-* **History.** After witnesses are deleted, the evidence that an old transition was authorized
-  exists only on nodes that kept them. The chain does not guarantee that such nodes exist.
+* **History.** Once witnesses are deleted, the authorization of an old transition can no
+  longer be shown independently. See [What is proven](#what-is-proven).
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
   consensus post-quantum.
+
+### What is proven
+
+| ID | Claim | Before this DIP | After this DIP |
+| --- | --- | --- | --- |
+| E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, without signatures. The legacy form is unchanged |
+| E2 | The key holder authorized the state transition | Implied by E1: the signatures are in the proven bytes | For the split form, needs the witness: the witness sidecar, checked against `Block.WitnessPartSetHeader` with the bytes of the block, whose part-set header the signed block id covers. There is no compact proof |
+| E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | Cannot be shown independently. What remains is that the validators checked the witnesses before they voted, or an archive that kept the sidecar |
+| E3 | The effect of a state transition | A state proof against the app hash | Unchanged |
+| E4 | An RPC answer: a transition held or committed, a witness returned beside a transaction | Never evidence | Never evidence |
+
+E2' is a loss of non-repudiation. After its witness is deleted, nobody can show from the chain
+that the key holder authorized an old transition, only that the validators accepted it. A
+compact proof of witnesses and the archival of sidecars are left for later.
 
 ## Test Vectors
 
