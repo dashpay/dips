@@ -313,9 +313,14 @@ signature of the same message under the same key for a party without the private
 | ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. The first byte is `27 + r`, plus 4 if the key is compressed, where `r` is the recovery id under which the signature recovers the key the slot names, or the key whose hash the slot names. No other first byte is valid, also where the key is known and need not be recovered |
 | ECDSA on P-384 | Exactly 96 bytes, `r` then `s`, with `s` in the lower half of the group order |
 | BLS12-381 | Exactly 96 bytes, the compressed encoding of a point of the signature group, in the correct subgroup |
-| ML-DSA | As the Core witness DIP specifies for its ML-DSA key types: the hint decoded strictly, `‖z‖∞ < γ1 − β`, exact lengths |
+| ML-DSA | FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65), `‖z‖∞ < γ1 − β`, and exact lengths |
 | SLH-DSA | The exact length of the parameter set, verified by FIPS 205 `slh_verify` |
 | Composite of ML-DSA and ECDSA P-384 | The two signatures at their exact lengths, each valid under its own rule |
+
+[FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) is normative for ML-DSA. The ML-DSA rule
+of the Core witness DIP and its test vectors are informative: only the decoding and the bounds are shared. The message and the context
+string follow [Signatures](#signatures), where the Core witness DIP verifies with an empty
+context.
 
 The witness of a transition in the legacy form is empty.
 
@@ -548,7 +553,7 @@ with the bytes it sent and signs deterministically where it can
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
 | Fee | By virtual size | By check, none by byte |
 | Deleting witnesses | With the block only, in this first version | Alone, once the block is older than the retention window |
-| ML-DSA verification | Strict | The same rule |
+| ML-DSA verification | Strict, with an empty context | The same decoding and bounds; message and context from [Signatures](#signatures) |
 
 The remaining difference is that witnesses can be deleted alone. The Core witness DIP stores a
 block in the extended form and defines no way to keep a block and drop its witnesses, though it
