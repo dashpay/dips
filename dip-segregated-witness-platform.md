@@ -460,66 +460,66 @@ Tenderdash specification requires this of both ends of the ABCI connection.
 
 ### Node obligations
 
-1. A node MUST validate the witness of a split-form transition before it admits the transition
-   to its mempool.
-1. When a node checks a transition in its mempool again after a block, it MUST apply the state
-   rules again (nonces, balances, keys). It does not verify the witness again, because the
-   witness was verified when the transition was admitted, unless the keys of the signing
-   identity changed since then, for example because the signing key was disabled or replaced.
-   It then MUST verify the witness again.
-1. A validator MUST validate the witnesses of a block before it votes for the block.
-1. A node MUST verify the signatures of a legacy-form transition whenever it executes the
-   transition. They are part of the block and are never omitted.
-1. A node authorizes split-form transitions when it admits them to its mempool, builds a block
-   or decides on a block (`CheckTx`, `PrepareProposal` and `ProcessProposal` of the Tenderdash
-   specification), never when it executes a block it accepted (`FinalizeBlock`). That
-   execution, also when the node repeats it, treats every split-form transition of the block as
-   authorized.
-1. A node MAY accept a committed block without its witnesses only in the cases in which the
-   Tenderdash specification omits them: for the block of a trust anchor its operator
-   configured and that block's proven ancestors; when it replays, at start-up, a block it
-   already applied and recorded a witness status for; and when it processes a block it saved
-   with the status `omitted` and has not applied yet. It then skips the authorization of
-   split-form transitions and MUST apply every other rule that does not read the witness.
-1. A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
-   retention window that the Tenderdash specification sets from `Block.WitnessRetention`. An
-   archive node deletes none.
-1. A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
-   transition. For a committed transition a node MAY answer by its id without the witness, but
-   MUST say that it does not hold the witness, as the Tenderdash specification distinguishes an
-   empty witness from a sidecar the node does not hold.
+* **N1.** A node MUST validate the witness of a split-form transition before it admits the transition
+  to its mempool.
+* **N2.** When a node checks a transition in its mempool again after a block, it MUST apply the state
+  rules again (nonces, balances, keys). It does not verify the witness again, because the
+  witness was verified when the transition was admitted, unless the keys of the signing
+  identity changed since then, for example because the signing key was disabled or replaced.
+  It then MUST verify the witness again.
+* **N3.** A validator MUST validate the witnesses of a block before it votes for the block.
+* **N4.** A node MUST verify the signatures of a legacy-form transition whenever it executes the
+  transition. They are part of the block and are never omitted.
+* **N5.** A node authorizes split-form transitions when it admits them to its mempool, builds a block
+  or decides on a block (`CheckTx`, `PrepareProposal` and `ProcessProposal` of the Tenderdash
+  specification), never when it executes a block it accepted (`FinalizeBlock`). That
+  execution, also when the node repeats it, treats every split-form transition of the block as
+  authorized.
+* **N6.** A node MAY accept a committed block without its witnesses only in the cases in which the
+  Tenderdash specification omits them: for the block of a trust anchor its operator
+  configured and that block's proven ancestors; when it replays, at start-up, a block it
+  already applied and recorded a witness status for; and when it processes a block it saved
+  with the status `omitted` and has not applied yet. It then skips the authorization of
+  split-form transitions and MUST apply every other rule that does not read the witness.
+* **N7.** A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
+  retention window that the Tenderdash specification sets from `Block.WitnessRetention`. An
+  archive node deletes none.
+* **N8.** A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
+  transition. For a committed transition a node MAY answer by its id without the witness, but
+  MUST say that it does not hold the witness, as the Tenderdash specification distinguishes an
+  empty witness from a sidecar the node does not hold.
 
 ### Client obligations
 
 A client is anything that builds, signs or submits a state transition.
 
-1. Before activation on the network it talks to, a client MUST use the legacy form. After
-   activation it SHOULD use the split form for every state transition that has one.
-1. A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
-   the signed part including the id of the signing key and the declarations.
-1. A client MUST produce only signatures a strict verifier accepts
-   ([The witness](#the-witness)).
-1. A client MUST take the transition id from the bytes it submits, in the form it submits them:
-   for the split form, the transaction with its witness hash, once the witness is complete.
-1. A client MUST submit the transaction and the witness together. A gateway MUST carry them as
-   two fields and MUST NOT split or join them.
-1. A client that retries MUST submit the same bytes again, the transaction and the witness,
-   which have the same transition id. A transaction signed again is another state transition
-   with another id unless the witness comes out byte for byte the same, and a client SHOULD
-   sign deterministically where the scheme allows it. Of two state transitions of the same intent,
-   the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that
-   a transition with that id is held in its mempool, or that it was committed at a height.
-   Neither answer is evidence: a held transition may still be dropped, and a node's answer
-   proves nothing. The client MUST confirm the outcome only by proofs: a proof of state for the
-   spent nonce or outpoint and the effect of the transition, and, to learn which of two versions
-   of the same intent was committed, a proof that the transaction with its id is included in an
-   authenticated block. A result a node returns for an id is likewise a hint unless it is
-   proven.
-1. A client that changes anything in the transaction, the nonce and the fee increase included,
-   has built another state transition with another id.
-1. A client MUST NOT rely on reading a witness back from the network: a node may have deleted
-   it. A witness a node returns is authentic only if its tagged hash is the witness hash of the
-   transaction, proven against the block.
+* **C1.** Before activation on the network it talks to, a client MUST use the legacy form. After
+  activation it SHOULD use the split form for every state transition that has one.
+* **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
+  the signed part including the id of the signing key and the declarations.
+* **C3.** A client MUST produce only signatures a strict verifier accepts
+  ([The witness](#the-witness)).
+* **C4.** A client MUST take the transition id from the bytes it submits, in the form it submits them:
+  for the split form, the transaction with its witness hash, once the witness is complete.
+* **C5.** A client MUST submit the transaction and the witness together. A gateway MUST carry them as
+  two fields and MUST NOT split or join them.
+* **C6.** A client that retries MUST submit the same bytes again, the transaction and the witness,
+  which have the same transition id. A transaction signed again is another state transition
+  with another id unless the witness comes out byte for byte the same, and a client SHOULD
+  sign deterministically where the scheme allows it. Of two state transitions of the same intent,
+  the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that
+  a transition with that id is held in its mempool, or that it was committed at a height.
+  Neither answer is evidence: a held transition may still be dropped, and a node's answer
+  proves nothing. The client MUST confirm the outcome only by proofs: a proof of state for the
+  spent nonce or outpoint and the effect of the transition, and, to learn which of two versions
+  of the same intent was committed, a proof that the transaction with its id is included in an
+  authenticated block. A result a node returns for an id is likewise a hint unless it is
+  proven.
+* **C7.** A client that changes anything in the transaction, the nonce and the fee increase included,
+  has built another state transition with another id.
+* **C8.** A client MUST NOT rely on reading a witness back from the network: a node may have deleted
+  it. A witness a node returns is authentic only if its tagged hash is the witness hash of the
+  transaction, proven against the block.
 
 ### Out of scope
 
