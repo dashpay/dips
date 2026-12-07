@@ -332,6 +332,8 @@ m / 9' / coin_type' / 15' / account' / 10' / user_id / friend_id / index
 
 The DashPay path cannot be used in contact requests yet. The `encryptedPublicKey` field of the DIP-15 `contactRequest` document is fixed at 96 bytes: a 16-byte initialization vector and 80 bytes of ciphertext, which hold a 4-byte parent fingerprint, a 32-byte chain code and a 33-byte secp256k1 public key. A P-384 public key is 49 bytes, so the chain code and public key alone are 81 bytes, and encrypted in the same way they need 112 bytes. P-384 contact requests need a change to the DashPay data contract and a serialized form of the extended public key. This DIP defines neither.
 
+This DIP also does not define which addresses are made from the keys of the DashPay path. The secp256k1 keys of DIP-15 receive funds on the Core chain. Dash Core verifies no P-384 signatures, so a P-384 key cannot receive Core chain funds unless Dash Core adds that support. A Platform address for a P-384 key needs an address encoding, which is not defined either, as noted above.
+
 ### Wallet Behavior
 
 * Both trees start from the BIP39 seed `S`. A wallet without the seed, such as one that holds only a BIP32 extended private key or only BIP32 extended public keys, cannot compute the master node of the hardened tree or the master key of the P-384 tree. It MUST report that it cannot derive these keys, and it MUST NOT substitute another derivation, such as one that starts from a BIP32 key.
