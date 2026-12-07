@@ -173,10 +173,11 @@ Two facts about the legacy form are relied on:
 * the legacy form of each of the 30 kinds starts with the kind as a `varint`, in the shortest
   encoding one byte from `0x00` to `0x1d`, and its decoder refuses a first byte `0xff`;
 * every signature of a legacy-form state transition outside a shielded bundle is made over
-  the same byte string, the *signed bytes*. The signatures inside a bundle sign a digest of
-  the bundle's own and are not concerned by this DIP. They start with the same kind byte, and contain every field except the
-  signatures, the id of the signing key, the address witnesses, the proofs of possession, and
-  the id of a new identity, which is derived.
+  the same byte string, the *signed bytes*. The signed bytes start with the same kind byte,
+  and contain every field except the signatures, the id of the signing key, the address
+  witnesses, the proofs of possession, and the id of a new identity, which is derived. The
+  signatures inside a shielded bundle sign a digest of the bundle's own and are not concerned
+  by this DIP.
 
 ### Forms of a state transition
 
