@@ -41,7 +41,7 @@ This DIP defines how a wallet derives the Dash Platform keys that BIP32 cannot d
 
 It adds two derivation trees next to the existing BIP32 tree. All three start from the same BIP39 seed:
 
-* The **hardened tree** derives ML-DSA-65, ML-KEM-768, ML-KEM-1024 and SLH-DSA-SHA2-128s keys, and the composite of ML-DSA-65 and ECDSA P-384. It has hardened children only and no extended public keys.
+* The **hardened tree** derives ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024 and SLH-DSA-SHA2-128s keys, and the composite of ML-DSA-65 and ECDSA P-384. It has hardened children only and no extended public keys.
 * The **P-384 tree** derives ECDSA keys on the NIST P-384 curve. It is BIP32 moved to P-384 with a wider hash output, so it has extended public keys and public derivation.
 
 The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md), [DIP-15](dip-0015.md) and [DIP-17](dip-0017.md). The key type level of a path is the key type number of Dash Platform. Existing secp256k1 and BLS derivation does not change.
@@ -102,7 +102,7 @@ A wallet that follows this DIP has three derivation trees. Each starts from the 
 | Tree | Master HMAC key | Key types | Children | Extended public keys |
 | ---- | --------------- | --------- | -------- | -------------------- |
 | BIP32 (existing, unchanged) | `"Bitcoin seed"` | ECDSA secp256k1 | hardened and non-hardened | yes |
-| Hardened tree | `"PQ seed"` | ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ML-DSA-65 with ECDSA P-384 | hardened only | no |
+| Hardened tree | `"PQ seed"` | ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ML-DSA-65 with ECDSA P-384 | hardened only | no |
 | P-384 tree | `"Dash P-384 seed"` | ECDSA P-384 | hardened and non-hardened | yes |
 
 A path names a node of one tree. The same sequence of numbers in two trees names two unrelated nodes. The key type level of a path decides which tree the path belongs to. The existing derivations of other key types, such as BLS12-381, are not shown in the table and do not change.
@@ -122,8 +122,11 @@ The key type level of a path is hardened and equals the key type number of Dash 
 | `9'` | `ML_DSA_65_HASH256` | ML-DSA-65 (FIPS 204), for which Platform stores a hash of the public key | Hardened tree |
 | `10'` | `ECDSA_P384` | ECDSA on NIST P-384 (FIPS 186-5) | P-384 tree |
 | `11'` | `ML_DSA_65_ECDSA_P384` | Composite of ML-DSA-65 and ECDSA P-384 (RFC 10073, `id-MLDSA65-ECDSA-P384-SHA512`) | Hardened tree |
+| `12'` | `ML_DSA_44` | ML-DSA-44 (FIPS 204) | Hardened tree |
 
 This DIP assigns no derivation to the numbers `2'`, `3'` and `4'`.
+
+Dash Platform does not have the key type `ML_DSA_44` yet. The level `12'` is the number it is to take. The level is part of the path, so another number would change every key derived with it.
 
 Types `5'` and `9'` use the same signature scheme. Each has its own key type level and its own label (see [Key Material](#key-material)), so the two keys at otherwise equal paths are different keys.
 
@@ -175,12 +178,15 @@ key_material = HKDF-SHA256(salt = "", IKM = k, info = label, L)
 | `8` | `"Dash hardened SLH_DSA_SHA2_128S"` | 32 | The seed of SLH-DSA-SHA2-128s |
 | `9` | `"Dash hardened ML_DSA_65_HASH256"` | 32 | The seed `ξ` of ML-DSA-65 |
 | `11` | `"Dash hardened ML_DSA_65_ECDSA_P384 ML_DSA_65"` and `"Dash hardened ML_DSA_65_ECDSA_P384 ECDSA_P384"` | 32 and 72 | The seed `ξ` of ML-DSA-65 followed by the P-384 private key, 80 bytes in total |
+| `12` | `"Dash hardened ML_DSA_44"` | 32 | The seed `ξ` of ML-DSA-44 |
 
 Every label is `"Dash hardened "` followed by the name of the Platform key type. The composite has one label for each half, which is that label followed by a space and the name of the Platform key type of the half.
 
 The key pair is generated from the key material as follows.
 
 **ML-DSA-65 (types 5 and 9).** The 32 bytes are the seed `ξ`. The key pair is `ML-DSA.KeyGen_internal(ξ)` of FIPS 204 with the ML-DSA-65 parameter set.
+
+**ML-DSA-44 (type 12).** The 32 bytes are the seed `ξ`. The key pair is `ML-DSA.KeyGen_internal(ξ)` of FIPS 204 with the ML-DSA-44 parameter set.
 
 **ML-KEM-768 and ML-KEM-1024 (types 6 and 7).** The first 32 bytes are `d` and the last 32 bytes are `z`. The key pair is `ML-KEM.KeyGen_internal(d, z)` of FIPS 203 with the parameter set of the key type.
 
@@ -208,7 +214,7 @@ The ML-DSA-65 half is `ML-DSA.KeyGen_internal(ml_dsa_seed)`. The ECDSA half has 
 
 ### Hardened Tree Paths
 
-Every level of these paths is hardened. `key_type'` is one of `5'`, `6'`, `7'`, `8'`, `9'` and `11'`. The key material at the end of a path is expanded for the key type in the path.
+Every level of these paths is hardened. `key_type'` is one of `5'`, `6'`, `7'`, `8'`, `9'`, `11'` and `12'`. The key material at the end of a path is expanded for the key type in the path.
 
 **Identity authentication keys** ([DIP-13](dip-0013.md), sub-feature `0'`):
 
@@ -369,7 +375,7 @@ This DIP also does not define which addresses are made from the keys of the Dash
 
 ## Reference Implementation
 
-The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore](https://github.com/dashpay/rust-dashcore), at commit `896166dba32e877342dab3de47288b8450fd1356`:
+The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore](https://github.com/dashpay/rust-dashcore), at commit `970247176a1df8f941e537842e0148ca2132dc32`:
 
 * `key-wallet/src/derivation_hardened.rs`: the hardened tree and the key material.
 * `key-wallet/src/derivation_p384.rs`: the P-384 tree.
@@ -377,7 +383,7 @@ The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore
 * `crypto/src/ecdsa_p384.rs`: the reduction of 72 bytes to a P-384 private key.
 * `crypto/src/slh_dsa.rs`: the expansion of the SLH-DSA-SHA2-128s seed.
 
-It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615) and [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618). The test vectors below are the vectors its tests pin.
+It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620). The test vectors below are the vectors its tests pin.
 
 ## Security Considerations
 
@@ -419,7 +425,8 @@ In the vectors below, `k` and `c` are the node secret and the chain code of the 
 * for types 5 and 9, the 1,952-byte encoded ML-DSA-65 public key;
 * for type 8, the 32-byte SLH-DSA-SHA2-128s public key;
 * for types 6 and 7, the 1,184-byte ML-KEM-768 or the 1,568-byte ML-KEM-1024 encapsulation key;
-* for type 11, the 1,952-byte ML-DSA-65 public key followed by `serP` of the P-384 public key.
+* for type 11, the 1,952-byte ML-DSA-65 public key followed by `serP` of the P-384 public key;
+* for type 12, the 1,312-byte encoded ML-DSA-44 public key.
 
 In the application paths, `0x11..11` is the identity identifier, `0x22..22` the request identifier and `0x33..33` the contract identifier.
 
@@ -555,6 +562,28 @@ key material        = e04eeeb3c2bca8ab8647c0233bae861cf8d32f2d3a910a45ce125976cf
 SHA-256(public key) = 2c95f8b2129d9bc8a3874c671edde5efa6e4d86cd7314db9cb436474e865f139
 ```
 
+#### Hardened vector 13: Identity authentication, ML-DSA-44, mainnet
+
+```text
+path                = m/9'/5'/5'/0'/12'/0'/0'
+key type            = 12 (ML_DSA_44)
+k                   = 3aaeaf20c8da499104b92be0509fadcf57f0d226f529bed89e782d793c383bc0
+c                   = e9efaee3d265525d5b7acb57b4b086ad1606fb4514d6893d78353adcae18e43c
+key material        = eeebfe568a0e12facfe364ef6da072a4b2d40db9ee546d67a1471eea05cbf155
+SHA-256(public key) = 745357017ce93e20c8910e97002b77ec0c252e324880e0afae30f203d070a5f7
+```
+
+#### Hardened vector 14: Platform payment address, ML-DSA-44, testnet, index 2
+
+```text
+path                = m/9'/1'/17'/0'/0'/12'/2'
+key type            = 12 (ML_DSA_44)
+k                   = 6f4c188cdb3bfa2e81b3b17ddae4143218cdd1cd65c3dc95cdc61b9125c6d391
+c                   = 60cd760425afc1f78cb0fd3c87fc998a99161fe8df008baaacac92fa3846e393
+key material        = 3cee1df40ef5081cb78901e09751f843068c22fc095246d35b6d8c4051b5d39a
+SHA-256(public key) = aa7143dc3ab23845d19f8089f480ab5ed5077cff5a5c50f6c4d419d55af14ebb
+```
+
 ### P-384 Tree Vectors
 
 Master key:
@@ -670,8 +699,8 @@ K    = 02c3e5dbb6e6b15fa8121d6250027af12a4b116ceacd8d17a284e2e134fd03b9c2d9d14e6
 
 This DIP comes with the following changes, which register the new levels and point here:
 
-* [DIP-9](dip-0009.md) states that a feature path can name a node of the hardened tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5'` to `11'` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
-* [DIP-13](dip-0013.md) lists the key types `5'` to `11'` for identity authentication keys.
+* [DIP-9](dip-0009.md) states that a feature path can name a node of the hardened tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5'` to `12'` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
+* [DIP-13](dip-0013.md) lists the key types `5'` to `12'` for identity authentication keys.
 * [DIP-15](dip-0015.md) notes the P-384 path under feature `15'` and that contact requests cannot carry its extended public key yet.
 * [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the hardened tree and of the P-384 tree.
 

@@ -30,8 +30,9 @@ Some features have a hardened key type level. Its value is the key type number o
 | `9'` | ML-DSA-65, public key stored as a hash | Hardened tree |
 | `10'` | ECDSA (NIST P-384) | P-384 tree |
 | `11'` | ML-DSA-65 with ECDSA (NIST P-384), composite | Hardened tree |
+| `12'` | ML-DSA-44 | Hardened tree |
 
-The key types `5'` to `11'` are located in the following sub-paths:
+The key types `5'` to `12'` are located in the following sub-paths:
 
 | Feature Index | Tree | Sub-path |
 | ------------- | ---- | -------- |
