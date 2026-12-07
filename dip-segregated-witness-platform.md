@@ -456,8 +456,10 @@ Tenderdash specification requires this of both ends of the ABCI connection.
    split-form transitions and MUST apply every other rule.
 1. A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
    retention window that the Tenderdash specification sets from `Block.WitnessRetention`.
-1. A node MUST NOT answer for a transition id from a stripped copy as if it were the state
-   transition.
+1. A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
+   transition. For a committed transition a node MAY answer by its id without the witness, but
+   MUST say that it does not hold the witness, as the Tenderdash specification distinguishes an
+   empty witness from a sidecar the node does not hold.
 
 ### Client obligations
 
