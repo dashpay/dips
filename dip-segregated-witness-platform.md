@@ -445,8 +445,7 @@ A chain may start with this DIP active: at `ACTIVATION_VERSION` or a later proto
 with Tenderdash consensus version 3 and the parameters above in force from its first block, as
 the Tenderdash specification allows. `A` is then the chain's initial height. Block `A` returns
 no parameter update for this DIP. Both forms are valid from the first block, which may carry a
-witness sidecar, and every other rule stated for the blocks after `A` applies from the second
-block.
+witness sidecar.
 
 Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
 block `A` already commits to the new parameters. A validator MUST NOT signal
