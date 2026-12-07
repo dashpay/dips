@@ -48,7 +48,7 @@ The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md
 
 ## Motivation
 
-Dash Platform accepts identity keys and address keys of several types besides ECDSA on secp256k1 and BLS12-381: ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ECDSA on P-384, and a composite of ML-DSA-65 and ECDSA P-384. Without an agreed derivation, a wallet has to create such a key at random and store it, and the key is lost when the wallet is restored from its mnemonic. Two wallets that each invent a derivation recover different keys from the same mnemonic.
+Dash Platform has key types besides ECDSA on secp256k1 and BLS12-381: ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ECDSA on P-384, and a composite of ML-DSA-65 and ECDSA P-384. Without an agreed derivation, a wallet has to create such a key at random and store it, and the key is lost when the wallet is restored from its mnemonic. Two wallets that each invent a derivation recover different keys from the same mnemonic.
 
 BIP32 cannot fill the gap:
 
@@ -221,6 +221,8 @@ m / 9' / coin_type' / 5' / 0' / key_type' / identity_index' / key_index'
 ```
 
 `identity_index'` and `key_index'` are 32-bit levels with the meaning DIP-13 gives them.
+
+DIP-13 names this sub-feature after authentication keys, but the path does not depend on the purpose a key is registered with. An ML-KEM key signs nothing, and Dash Platform registers one for the ENCRYPTION and DECRYPTION purposes only. A wallet that derives an ML-KEM key for an identity by index derives it at this path, with key type `6'` or `7'`.
 
 **Application session authentication keys** (DIP-13 sub-feature `6'`):
 
@@ -582,9 +584,9 @@ key material        = 3cee1df40ef5081cb78901e09751f843068c22fc095246d35b6d8c4051
 SHA-256(public key) = aa7143dc3ab23845d19f8089f480ab5ed5077cff5a5c50f6c4d419d55af14ebb
 ```
 
-The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. Their key material and public key hashes are the ones the tests of Dash Platform pin (`packages/rs-dpp/src/identity/identity_public_key/hardened_derivation.rs` of [dashpay/platform](https://github.com/dashpay/platform) at commit `faf5be8ce156eff80a998130874571b770a059ea`, merged in [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606)). Those tests do not pin `k` and `c`, which are computed from this specification.
+The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. At this path an ML-KEM key is an encryption or decryption key of the identity, not an authentication key. Their key material and public key hashes are the ones the tests of Dash Platform pin (`packages/rs-dpp/src/identity/identity_public_key/hardened_derivation.rs` of [dashpay/platform](https://github.com/dashpay/platform) at commit `faf5be8ce156eff80a998130874571b770a059ea`, merged in [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606)). Those tests do not pin `k` and `c`, which are computed from this specification.
 
-#### Hardened vector 15: Identity authentication, ML-KEM-768, mainnet
+#### Hardened vector 15: Identity authentication path, ML-KEM-768, mainnet
 
 ```text
 path                = m/9'/5'/5'/0'/6'/0'/0'
@@ -595,7 +597,7 @@ key material        = 03643915c53f9dad5c977566f76e4192be7a33cca4b17f3e13a84aa861
 SHA-256(public key) = e56c40c084b864832ee8c5847aec6e04a5692fd24bc96f258456d9430b69a573
 ```
 
-#### Hardened vector 16: Identity authentication, ML-KEM-1024, testnet, identity 1, key 2
+#### Hardened vector 16: Identity authentication path, ML-KEM-1024, testnet, identity 1, key 2
 
 ```text
 path                = m/9'/1'/5'/0'/7'/1'/2'
@@ -722,7 +724,7 @@ K    = 02c3e5dbb6e6b15fa8121d6250027af12a4b116ceacd8d17a284e2e134fd03b9c2d9d14e6
 This DIP comes with the following changes, which register the new levels and point here:
 
 * [DIP-9](dip-0009.md) states that a feature path can name a node of the hardened tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5'` to `12'` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
-* [DIP-13](dip-0013.md) lists the key types `5'` to `12'` for identity authentication keys.
+* [DIP-13](dip-0013.md) lists the key types `5'` to `12'` at the path of identity authentication keys.
 * [DIP-15](dip-0015.md) notes the P-384 path under feature `15'` and that contact requests cannot carry its extended public key yet.
 * [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the hardened tree and of the P-384 tree.
 * [DIP-18](dip-0018.md) limits its rule on the P2PKH encoding to secp256k1 keys.
