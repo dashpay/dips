@@ -45,7 +45,8 @@ to do, and a *witness*, which proves that the transaction is authorized. The tra
 exactly what is signed. The witness holds the signatures and the public keys carried with them.
 The id of a state transition is the hash of the transaction alone, so it does not change when
 the transition is signed again. Witnesses have a size limit of their own, do not count against
-the block size, and may be deleted by a node once their block is applied.
+the block size, and may be deleted by a node once their block is older than a retention
+window.
 
 This DIP specifies the two byte strings, the id, the limits, the fee rule, the activation and
 what a client has to do. It relies on the witness sidecar that Tenderdash carries beside a
@@ -124,7 +125,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_TRANSACTION_BYTES` | 65,535 | Largest transaction. It is the limit of a state transition in the legacy form at activation |
 | `MAX_WITNESS_BYTES` | 65,535 | Largest witness of one transaction |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_RETENTION` | to be set before activation | The number of recent blocks whose witnesses a node keeps. It follows the retention window of the Tenderdash specification, which is an open question there |
+| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars every node keeps |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
@@ -132,6 +133,10 @@ verification time at that size. It MUST be at least `MAX_WITNESS_BYTES` plus the
 witness of that length takes more in the sidecar (a tag byte and a 3-byte length), so that
 every valid witness fits in a block. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
+
+`WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
+peers. A node needs up to `WITNESS_RETENTION` times `BLOCK_MAX_WITNESS_BYTES` of storage for
+the witnesses it keeps.
 
 ### Encoding
 
@@ -395,8 +400,8 @@ mechanism of Platform. It needs no deployment on the Core chain.
 Let `A` be the first block of `ACTIVATION_VERSION`.
 
 * Block `A` returns a consensus parameter update that sets the Tenderdash consensus version to
-  3 and `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES`. Block `A` itself has no witness
-  sidecar.
+  3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
+  `WITNESS_RETENTION`. Block `A` itself has no witness sidecar.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
   lower height, and at `A`, it MUST be refused without a fee as not active.
 * The legacy form stays valid after activation, for every kind and every key type. A later
@@ -419,8 +424,8 @@ block `A` already commits to the new parameters. A validator MUST NOT signal
    already applied and recorded a witness status for; and when it processes a block it saved
    with the status `omitted` and has not applied yet. It then skips the authorization of
    split-form transitions and MUST apply every other rule.
-1. A node MAY delete the witnesses of blocks it has applied and keep the blocks. It MUST keep
-   the witnesses of the last `WITNESS_RETENTION` blocks.
+1. A node MAY delete the witnesses of blocks it has applied and keep the blocks, outside the
+   retention window that the Tenderdash specification sets from `Block.WitnessRetention`.
 1. A node MUST NOT answer for a transition id from a stripped copy as if it were the state
    transition.
 
