@@ -315,7 +315,7 @@ signature of the same message under the same key for a party without the private
 
 | Scheme | Rule |
 | --- | --- |
-| ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. Where the slot names the key, the first byte is `27 + r`, plus 4 if that key is compressed. Where the slot names a key hash, the key is the compressed key of that hash and the first byte is `31 + r`. `r` is the recovery id under which the signature recovers that key. No other first byte is valid, also where the key is known and need not be recovered |
+| ECDSA on secp256k1, 65-byte compact signature | `s` is in the lower half of the group order. Where the slot names the key, the first byte is `27 + recid`, plus 4 if that key is compressed. Where the slot names a key hash, the key is the compressed key of that hash and the first byte is `31 + recid`. `recid` is the recovery id under which the signature recovers that key. No other first byte is valid, also where the key is known and need not be recovered |
 | ECDSA on P-384 | Exactly 96 bytes, `r` then `s`, with `s` in the lower half of the group order |
 | BLS12-381 | Exactly 96 bytes, the compressed encoding of a point of the signature group, in the correct subgroup |
 | ML-DSA | FIPS 204 `ML-DSA.Verify`, strictly: the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65), `‖z‖∞ < γ1 − β`, and exact lengths: a public key of 1,312 bytes and a signature of 2,420 bytes for ML-DSA-44, 1,952 and 3,309 bytes for ML-DSA-65 |
