@@ -443,9 +443,13 @@ parameter commitment together, so a chain does not run consensus version 3 witho
 
 * Block `A` returns a consensus parameter update that sets the Tenderdash consensus version to
   3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
-  `WITNESS_RETENTION`. It supplies every parameter group, as the full consensus parameter
-  commitment requires of the update that activates version 3. Block `A` itself has no witness
-  sidecar. Every later update of the block group resends both witness parameters, since a block
+  `WITNESS_RETENTION`. As the update that raises the consensus version to 3, it MUST satisfy the
+  activation rule of the full consensus parameter commitment
+  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), "Activation and
+  ordinary updates"): it supplies all seven parameter groups and every duration field, and an
+  incomplete update is rejected. Block `A` itself has no witness sidecar. Later updates may be
+  partial: Tenderdash merges them into the last complete parameters and hashes the complete
+  result. Every later update of the block group resends both witness parameters, since a block
   group replaces all four of its fields.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
   lower height, and at `A`, it MUST be refused without a fee as not active.
