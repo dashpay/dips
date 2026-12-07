@@ -16,7 +16,7 @@ This DIP replaces Dash's fixed 2,000,000-byte block size limit with an adaptive 
 
 ## Motivation
 
-Post-quantum signatures are roughly 5× to 40× larger than ECDSA signatures, reducing a 2 MB block from ~10,000 payments to ~330–520 payments. Raising the limit to a large fixed constant immediately exposes non-pruning masternodes to full worst-case disk growth before demand exists; keeping 2 MB forces an emergency hard fork when demand arrives. An adaptive limit stays at 2 MB while blocks are small, rises slowly (at most 0.85%/day) only when blocks are persistently more than about a third full, and decays back down (at most 0.38%/day) when demand subsides.
+Post-quantum signatures are roughly 5× to 40× larger than ECDSA signatures, reducing a 2 MB block from ~10,000 payments to ~330–520 payments. Raising the limit to a large fixed constant immediately exposes non-pruning masternodes to full worst-case disk growth before demand exists; keeping 2 MB forces an emergency hard fork when demand arrives. An adaptive limit stays at 2 MB while blocks are small, rises slowly (about 0.85%/day with full blocks from the 2 MB floor and less than 2%/day from any state) only when blocks are persistently more than about a third full, and decays back down (at most 0.38%/day) when demand subsides.
 
 ## Activation
 
@@ -82,7 +82,7 @@ limit = (control + buffer) / 256
 
 Clipping `control + buffer <= ceiling` inside the state ensures the limit begins decaying immediately when demand drops from the ceiling.
 
-- **Max rise:** +0.85%/day (2 MB → 4 MB in 123 days; 2 MB → 8 MB in 361 days of full blocks).
+- **Max rise:** about +0.85%/day from the 2 MB floor and less than +2%/day from any state (~1.77%/day near the ceiling with an empty buffer; 2 MB → 4 MB in 123 days; 2 MB → 8 MB in 361 days of full blocks).
 - **Max fall:** −0.38%/day (returns to 2 MB in ~1–1.4 years of empty blocks).
 
 ## Consensus Rules
