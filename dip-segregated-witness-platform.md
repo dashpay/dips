@@ -44,9 +44,9 @@ A Platform state transition is submitted as two byte strings: a *transaction*, w
 to do, and a *witness*, which proves that the transaction is authorized. The transaction is
 exactly what is signed. The witness holds the signatures and the public keys carried with them.
 The id of a state transition is the hash of the transaction alone, so it does not change when
-the transition is signed again. Witnesses have a size limit of their own, do not count against
-the block size, and may be deleted by a node once their block is older than a retention
-window.
+the transition is signed again. A witness counts toward the size limit of its state transition.
+The witnesses of a block have a limit of their own, do not count against the block size, and
+may be deleted by a node once their block is older than a retention window.
 
 This DIP specifies the two byte strings, the id, the limits, the fee rule, the activation and
 what a client has to do. It relies on the witness sidecar that Tenderdash carries beside a
@@ -126,16 +126,16 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `SPLIT_FORM_MARKER` | `0xff` | First byte of a transaction in the split form |
 | `SPLIT_FORM_VERSION` | `0x00` | Second byte of a transaction in the split form |
 | `WITNESS_VERSION` | `0x00` | First byte of a witness |
-| `MAX_TRANSACTION_BYTES` | 65,535 | Largest transaction. It is the limit of a state transition in the legacy form at activation |
-| `MAX_WITNESS_BYTES` | 65,535 | Largest witness of one transaction |
+| `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
+| `MAX_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars every node keeps |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
-verification time at that size. It MUST be at least `MAX_WITNESS_BYTES` plus the 4 bytes one
-witness of that length takes more in the sidecar (a tag byte and a 3-byte length), so that
-every valid witness fits in a block. Together with the block size limit it MUST stay within the
+verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
+4 bytes one witness of that length takes more in the sidecar (a tag byte and a 3-byte length),
+so that every valid witness fits in a block. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
@@ -391,8 +391,9 @@ charges the same fee.
 
 ### Size limits
 
-* A transaction MUST NOT be longer than `MAX_TRANSACTION_BYTES`.
-* A witness MUST NOT be longer than `MAX_WITNESS_BYTES`.
+* A state transition MUST NOT be longer than `MAX_STATE_TRANSITION_BYTES`: in the legacy form
+  its bytes, in the split form the transaction and the witness together.
+* Where `MAX_WITNESS_BYTES` is set, a witness MUST NOT be longer than it.
 * The witnesses of a block, encoded as its sidecar, MUST NOT be longer than
   `BLOCK_MAX_WITNESS_BYTES`. Witness bytes do not count against the block size limit.
 
