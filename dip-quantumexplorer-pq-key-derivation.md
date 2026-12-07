@@ -383,7 +383,7 @@ The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore
 * `crypto/src/ecdsa_p384.rs`: the reduction of 72 bytes to a P-384 private key.
 * `crypto/src/slh_dsa.rs`: the expansion of the SLH-DSA-SHA2-128s seed.
 
-It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620). The test vectors below are the vectors its tests pin.
+It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620). The test vectors below are the vectors its tests pin, except hardened vectors 15 and 16, which say where they come from.
 
 ## Security Considerations
 
@@ -582,6 +582,30 @@ k                   = 6f4c188cdb3bfa2e81b3b17ddae4143218cdd1cd65c3dc95cdc61b9125
 c                   = 60cd760425afc1f78cb0fd3c87fc998a99161fe8df008baaacac92fa3846e393
 key material        = 3cee1df40ef5081cb78901e09751f843068c22fc095246d35b6d8c4051b5d39a
 SHA-256(public key) = aa7143dc3ab23845d19f8089f480ab5ed5077cff5a5c50f6c4d419d55af14ebb
+```
+
+The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. Their key material and public key hashes are the ones the tests of [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606) pin. Those tests do not pin `k` and `c`, which are computed from this specification.
+
+#### Hardened vector 15: Identity authentication, ML-KEM-768, mainnet
+
+```text
+path                = m/9'/5'/5'/0'/6'/0'/0'
+key type            = 6 (ML_KEM_768)
+k                   = 2a0ef59e1e77ea4f42719cac247abb4a400d590ae80f445bc24b00dd2bcacc09
+c                   = 85dbff390b45c3c41c418700dd71f5c37155a5237139db769fd3167039779a61
+key material        = 03643915c53f9dad5c977566f76e4192be7a33cca4b17f3e13a84aa861c0d0352d4b22f6a34c8d51a9b19f9f284266c024edb46a683e47a5bcc4337dc75d831e
+SHA-256(public key) = e56c40c084b864832ee8c5847aec6e04a5692fd24bc96f258456d9430b69a573
+```
+
+#### Hardened vector 16: Identity authentication, ML-KEM-1024, testnet, identity 1, key 2
+
+```text
+path                = m/9'/1'/5'/0'/7'/1'/2'
+key type            = 7 (ML_KEM_1024)
+k                   = ac846dd2ae1d45fc74685c26aa85436be45515d0e8b1014835add9e280798e4b
+c                   = 479ca6e905e6635cb2070f745d2ace40024aa3fdbefbb4d14c51496910db1eb5
+key material        = 11014b8c4f0b9782ef93e687d5935afe91bfd19bc9321124b7fb740b4682a59c34905614e7677bff917a576bddd2a51173e0f363cf62ff3190211627817261e3
+SHA-256(public key) = 6815727c287f5def757a4b5d0f183c292f0c2e035cb58c3a31a5899099be3dac
 ```
 
 ### P-384 Tree Vectors
