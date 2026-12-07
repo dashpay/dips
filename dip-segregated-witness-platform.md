@@ -622,8 +622,9 @@ that carries a bundle.
 * **Verification that nobody pays for.** A refused pair pays no fee, and each distinct broken
   witness for a known transaction is a new pair that costs a node one verification. This is
   true of broken signatures today; with a stable id an attacker no longer has to build
-  distinct transactions. What bounds it is what bounds it today: the limits a node applies to
-  the peers it accepts transactions from, and the memory of refused pairs.
+  distinct transactions. What bounds it is what bounds it today: whatever limits a node applies
+  to the peers it accepts transactions from, and the memory of refused pairs. Peer limits and
+  penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
   is not the dearest to check, so the witness space of a block can be filled at a lower cost
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
