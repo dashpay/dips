@@ -415,6 +415,11 @@ block `A` already commits to the new parameters. A validator MUST NOT signal
 
 1. A node MUST validate the witness of a split-form transition before it admits the transition
    to its mempool.
+1. When a node checks a transition in its mempool again after a block, it MUST apply the state
+   rules again (nonces, balances, keys). It does not verify the witness again, because the
+   witness was verified when the transition was admitted, unless the keys of the signing
+   identity changed since then, for example because the signing key was disabled or replaced.
+   It then MUST verify the witness again.
 1. A validator MUST validate the witnesses of a block before it votes for the block.
 1. A node MUST verify the signatures of a legacy-form transition whenever it executes the
    transition. They are part of the block and are never omitted.
