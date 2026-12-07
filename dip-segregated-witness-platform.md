@@ -41,10 +41,11 @@
 ## Abstract
 
 A Platform state transition is submitted as two byte strings: a *transaction*, which says what
-to do, and a *witness*, which proves that the transaction is authorized. The transaction is
-exactly what is signed. The witness holds the signatures and the public keys carried with them.
-The id of a state transition is the hash of the transaction alone, so it does not change when
-the transition is signed again. A witness counts toward the size limit of its state transition.
+to do, and a *witness*, which proves that the transaction is authorized. The witness holds the
+signatures and the public keys carried with them. The transaction holds what is signed and, in
+its last 32 bytes, a hash of the witness. The id of a state transition is the hash of the
+transaction, so, as a Dash Core transaction id does, it commits to every byte of the witness.
+A witness counts toward the size limit of its state transition.
 The witnesses of a block have a limit of their own, do not count against the block size, and
 may be deleted by a node once their block is older than a retention window.
 
@@ -62,12 +63,12 @@ signature, so with a post-quantum signature more than nine tenths of it is autho
 Today that data is part of the one byte string a state transition is. As a consequence it:
 
 * counts against the block size, so a block holds an order of magnitude fewer transitions;
-* is stored for as long as the block is stored, and sent to every node that syncs the block;
-* is part of the hash that names the transition, so a transition signed again, or one whose
-  signature a relaying node re-encoded, has another id.
+* is stored for as long as the block is stored, and sent to every node that syncs the block.
 
 A signature matters while the network decides whether to accept a transition. Once the block is
-committed, the commit vouches for it.
+committed, the commit vouches for it. The id keeps committing to the signatures, as it does
+today and as the Core witness DIP keeps it for Core transactions, so moving them out of the
+block loses no guarantee that names a transition by its id.
 
 ## Prior Work
 
@@ -106,7 +107,9 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | --- | --- |
 | Legacy form | A state transition as one byte string that contains its signatures: the serialization in use before this DIP |
 | Split form | A state transition as a pair of a transaction and a witness |
-| Transaction | The byte string of the split form that says what to do. It is what Tenderdash puts in a block. It corresponds to the base form of the Core witness DIP |
+| Transaction | The byte string of the split form that says what to do and commits to its witness. It is what Tenderdash puts in a block. It plays the role of the base form of the Core witness DIP, commitment included |
+| Witness hash | The last 32 bytes of a transaction: the tagged hash of its witness |
+| Signed part | A transaction without its witness hash: what every signature covers |
 | Witness | The byte string of the split form that authorizes the transaction. Tenderdash carries it in the witness sidecar of the block |
 | Kind | The type of a state transition: the first byte of its legacy form |
 | Authorization slot | One thing a transaction needs a proof for: the signature of an identity key, the spend of an address input, a proof of possession |
@@ -115,7 +118,7 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Transition id | The 32 bytes that name a state transition |
 | Complete | A pair whose witness is present and has a matching entry for every slot |
 | Stripped | A transaction in the split form without its witness |
-| Malformed | A pair whose witness does not match the transaction: an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition |
+| Malformed | A pair whose witness does not match the transaction: a witness whose hash is not the witness hash, an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition |
 
 A stripped copy has the transition id of the complete pair and is not that state transition.
 
@@ -126,6 +129,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `SPLIT_FORM_MARKER` | `0xff` | First byte of a transaction in the split form |
 | `SPLIT_FORM_VERSION` | `0x00` | Second byte of a transaction in the split form |
 | `WITNESS_VERSION` | `0x00` | First byte of a witness |
+| `WITNESS_HASH_TAG` | `DASH_PLATFORM_WITNESS` | Tag of the witness hash |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
@@ -219,18 +223,21 @@ split form for those.
 ### The transaction
 
 ```text
-transaction = SPLIT_FORM_MARKER || SPLIT_FORM_VERSION || content || declarations
+transaction  = SPLIT_FORM_MARKER || SPLIT_FORM_VERSION || content || declarations || witness hash
+witness hash = SHA256(SHA256(WITNESS_HASH_TAG) || SHA256(WITNESS_HASH_TAG) || witness)
 ```
 
 * `content` is the signed bytes of the same state transition in the legacy form. It starts with
   the kind.
 * `declarations` is `varint(n)`, the number of authorization slots, followed by the declaration
   of each slot in [slot order](#authorization-slots).
+* `witness hash` is `hash32` of the BIP 340 tagged hash, under `WITNESS_HASH_TAG` in ASCII, of
+  the witness bytes, `WITNESS_VERSION` included.
 
 A parser MUST refuse a `SPLIT_FORM_VERSION` it does not know, a number of slots that differs
 from the number the content requires, a declaration of a slot kind the content does not require
-at that position, bytes after the last declaration, and a transaction that is not the one
-encoding of what it decodes to.
+at that position, a transaction whose last declaration is not followed by exactly 32 bytes, and
+a transaction that is not the one encoding of what it decodes to.
 
 ### Authorization slots
 
@@ -313,8 +320,8 @@ The witness of a transition in the legacy form is empty.
 
 ### Signatures
 
-Every signature in a witness is made over the whole transaction, from `SPLIT_FORM_MARKER` to
-the last byte of `declarations`. Each scheme derives its message from those bytes as it derives
+Every signature in a witness is made over the signed part of the transaction, from
+`SPLIT_FORM_MARKER` to the last byte of `declarations`, without the witness hash. Each scheme derives its message from those bytes as it derives
 it from the signed bytes in the legacy form: the same hash where the legacy form hashes, the
 same context string where it uses one.
 
@@ -329,18 +336,23 @@ transition id = SHA256(state transition)  for the legacy form, as before this DI
 ```
 
 The transition id is a property of the bytes that were submitted. It is the `TxID` of the
-Tenderdash specification, and for the split form it does not depend on the witness.
+Tenderdash specification. For the split form it commits to the witness through the witness
+hash, as a Core transaction id commits to its witnesses, so it is known only once every
+signature is in the witness, and a transition signed again has another id unless every
+signature in it is deterministic.
 
 There is no second identifier at the Platform level. The `WTxID` of the Tenderdash
-specification names a pair inside a node's mempool and is not exposed to clients.
+specification names a pair as a node received it, for its memory of refused pairs, and is not
+exposed to clients.
 
 ### Validity
 
 A state transition in the split form is authorized when its pair is complete and:
 
+1. the witness hash of the transaction is the tagged hash of the witness;
 1. every entry matches its declaration: the slot kind, the key type, `checks`, the keys that
    sign;
-1. every signature verifies strictly over the transaction, with the key the slot names: the
+1. every signature verifies strictly over the signed part, with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
 1. for slot kind 4, the redeem script hashes to the address;
@@ -468,71 +480,84 @@ A client is anything that builds, signs or submits a state transition.
 
 1. Before activation on the network it talks to, a client MUST use the legacy form. After
    activation it SHOULD use the split form for every state transition that has one.
-1. A client MUST sign the whole transaction. A signing device MUST be given, and SHOULD show,
-   the transaction including the id of the signing key and the declarations.
+1. A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
+   the signed part including the id of the signing key and the declarations.
 1. A client MUST produce only signatures a strict verifier accepts
    ([The witness](#the-witness)).
-1. A client MUST take the transition id from the bytes it submits, in the form it submits them.
-   It MUST NOT hash a serialization that contains signatures to name a split-form transition.
+1. A client MUST take the transition id from the bytes it submits, in the form it submits them:
+   for the split form, the transaction with its witness hash, once the witness is complete.
 1. A client MUST submit the transaction and the witness together. A gateway MUST carry them as
    two fields and MUST NOT split or join them.
-1. A client that signs the same transaction again MAY submit it again. It gets the same
-   transition id. A node may answer that a transition with that id is held in its mempool, or
+1. A client that retries MUST submit the same bytes again, the transaction and the witness, which
+   have the same transition id. A transaction signed again is another state transition with
+   another id unless every signature is deterministic, and a client SHOULD sign
+   deterministically where the scheme allows it. Of two state transitions of the same intent,
+   the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that a transition with that id is held in its mempool, or
    that it was committed at a height. Neither answer is evidence: a held transition may still
    be dropped, and a node's answer proves nothing. The client MUST confirm the outcome only by a
    proof of state, the spent nonce and the effect of the transition, reading the result of the
    transition by its id.
 1. A client that changes anything in the transaction, the nonce and the fee increase included,
    has built another state transition with another id.
-1. A client MUST NOT rely on reading a witness back from the network. A node may have deleted
-   it, and a witness returned beside a transaction is not proven by any proof of the
-   transaction.
+1. A client MUST NOT rely on reading a witness back from the network: a node may have deleted
+   it. A witness a node returns is authentic only if its tagged hash is the witness hash of the
+   transaction, proven against the block.
 
 ## Rationale
 
-### Why the id does not cover the witness, when the Core txid does
+### Why the id commits to the witness, as the Core txid does
 
 The Core witness DIP keeps one transaction id that commits to every byte of the witness, by
-putting a hash of the witness into the `scriptSig`. InstantSend locks, ChainLocks and Merkle
-proofs name a Core transaction by its id, so on Core the id has to cover what was verified.
+putting a hash of the witness into the `scriptSig`. This DIP does the same with the witness hash
+at the end of the transaction:
 
-On Platform nothing names a state transition by its id to prove something about it. A proof is
-a proof of state under a root that the validators signed, and the block commits to its
-witnesses as a whole. The id is used to find the result of a transition, and for that it is
-better that it stays the same when the transition is signed again. A signer that uses fresh
-randomness for every signature, as hedged ML-DSA signing does, gives every retry another id in
-the legacy form.
+* a `DataHash` proof of a transaction, together with the witness bytes, proves which witness
+  authorized it, also after nodes deleted the sidecar ([What is proven](#what-is-proven));
+* a block hash names the witnesses of its valid sidecar, and nobody without the signing keys
+  can give a transition another id by replacing its witness;
+* the id of a Core transaction and of a Platform state transition mean the same to the tools
+  and wallets that handle both.
+
+The cost is 32 bytes per transaction in the block, and an id that is known only after signing
+and changes when a transition is signed again with fresh randomness. A client therefore retries
+with the bytes it sent and signs deterministically where it can
+([Client obligations](#client-obligations)).
 
 | | Core witness DIP | This DIP |
 | --- | --- | --- |
-| What the id covers | The base form, which holds a hash of each witness | The transaction; the block commits to the witnesses |
-| Second identifier | None | None for clients; the mempool of a node uses one |
+| What the id covers | The base form, which holds a hash of each witness | The transaction, which holds a hash of the witness |
+| Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, its last 32 bytes |
+| What is signed | The base form without the commitments | The transaction without the witness hash |
+| Second identifier | None | None for clients; a node remembers refused pairs by another hash |
 | Copies | Complete, stripped, malformed | The same terms |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
 | Fee | By virtual size | By check, none by byte |
-| Deleting witnesses | With the block only, in this first version | Alone, after the block is applied |
+| Deleting witnesses | With the block only, in this first version | Alone, once the block is older than the retention window |
 | ML-DSA verification | Strict | The same rule |
 
-Deleting witnesses differs because the stores differ. The Core witness DIP stores a block in
-the extended form and defines no way to keep a block and drop its witnesses, though it leaves
-room for one. A Tenderdash block does not contain its witnesses and commits to them through
-one field, so the block is stored, served and proven without them from the start.
+The remaining difference is that witnesses can be deleted alone. The Core witness DIP stores a
+block in the extended form and defines no way to keep a block and drop its witnesses, though it
+leaves room for one. A Tenderdash block does not contain its witnesses and commits to them
+through one field, so the block is stored, served and proven without them from the start.
 
-### Why the transaction is exactly what is signed
+### Why the witness hash is the only unsigned part
 
-A byte of the transaction that no signature covered could be changed by anyone who relays it,
-and the id would change with it. Signing everything also means a witness cannot authorize
-another transaction.
+A signature cannot cover a hash of itself, so the witness hash is left out of what is signed, as
+the Core witness DIP leaves the commitments out. It cannot be changed alone: a witness hash that
+does not match the witness makes the pair malformed. Every other byte is signed. A byte that no
+signature covered could be changed by anyone who relays the transaction, and the id would
+change with it. Signing everything else also means a witness cannot authorize another
+transaction.
 
 The legacy form does not sign the id of the signing key. In the split form the fee depends on
-the type of that key, so the id has to be in the transaction, and what is in the transaction is
+the type of that key, so the id has to be in the transaction, and what is in the signed part is
 signed.
 
 ### Why execution does not depend on the witness part-set header
 
-The header is committed in the block, so every node sees the same value, and depending on it
-would not make nodes diverge. It is excluded so that the state is a function of the
-transactions, not of which valid witnesses the proposer chose.
+The header is committed in the block, and the transactions commit to their witnesses, so every
+node sees the same value and depending on it would not make nodes diverge. It is excluded so
+that the state is a function of the transactions alone.
 
 ### Why the transaction declares its witnesses
 
@@ -613,17 +638,19 @@ that carries a bundle.
   block it accepted as authorized, and a node that omits witnesses accepts a committed block
   without checking them. A rule that let an unauthorized
   transition into a block with an error result would make such a node apply it.
-* **Malleability.** A third party that can turn a valid witness into another valid one changes
-  the space a transition takes in a block and defeats the mempool's memory of refused pairs.
-  The one encoding and the strict verification in [The witness](#the-witness) are what prevent
-  it.
+* **Malleability.** The signatures do not cover the witness hash. A third party that could
+  turn a valid witness into another valid one could therefore set the matching witness hash and
+  give the same authorization another id and size. The one encoding and the strict verification
+  in [The witness](#the-witness) are what prevent it. The signers can make another valid
+  witness, and so can anyone who has seen two witnesses for the same signed part, by combining
+  their entries; the nonce lets at most one of those state transitions execute.
 * **Refused pairs.** Anyone can submit a known transaction with a broken witness. A node MUST
   NOT let that block the complete pair: what it remembers about a refused pair is remembered
   for that pair, not for the transition id.
-* **Verification that nobody pays for.** A refused pair pays no fee, and each distinct broken
-  witness for a known transaction is a new pair that costs a node one verification. This is
-  true of broken signatures today; with a stable id an attacker no longer has to build
-  distinct transactions. What bounds it is what bounds it today: whatever limits a node applies
+* **Verification that nobody pays for.** A refused pair pays no fee. A witness that does not
+  match the witness hash of a known transaction is refused after one hash, before any signature
+  is verified. A broken witness whose hash matches needs a transaction of its own, which costs
+  a node one verification, as a transition with a broken signature does today. What bounds it is what bounds it today: whatever limits a node applies
   to the peers it accepts transactions from, and the memory of refused pairs. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
@@ -640,22 +667,27 @@ that carries a bundle.
 
 | ID | Claim | Before this DIP | After this DIP |
 | --- | --- | --- | --- |
-| E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, without signatures. The legacy form is unchanged |
-| E2 | The key holder authorized the state transition | Implied by E1: the signatures are in the proven bytes | For the split form, needs the witness: the witness sidecar, checked against `Block.WitnessPartSetHeader` with the bytes of the block, whose part-set header the signed block id covers. There is no compact proof |
-| E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | Cannot be shown independently. What remains is that the validators checked the witnesses before they voted, or an archive that kept the sidecar |
+| E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, which holds the witness hash but no signatures. The legacy form is unchanged |
+| E2 | The key holder authorized the state transition | Implied by E1: the signatures are in the proven bytes | For the split form, E1 together with the witness bytes, whose tagged hash is the proven witness hash. A compact proof |
+| E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | The witness hash stays in the transaction. Whoever kept the witness, the client or an archive, can still prove E2. Without the witness bytes only the validators' acceptance remains |
 | E3 | The effect of a state transition | A state proof against the app hash | Unchanged |
 | E4 | An RPC answer: a transition held or committed, a witness returned beside a transaction | Never evidence | Never evidence |
 
-E2' is a loss of non-repudiation. After its witness is deleted, nobody can show from the chain
-that the key holder authorized an old transition, only that the validators accepted it. A
-compact proof of witnesses and the archival of sidecars are left for later.
+E2' limits non-repudiation to the witnesses someone kept. Once no copy of a witness is left,
+nobody can show from the chain that the key holder authorized the transition, only that the
+validators accepted it. A party that may need that proof keeps the witness. The archival of
+sidecars is left for later.
 
 ## Test Vectors
 
 To be added with the reference implementation:
 
-* a transaction and its witness for each slot kind, with the transition id;
-* a transaction signed twice with a randomized scheme, with one id and two witnesses;
+* a transaction and its witness for each slot kind, with the witness hash and the transition
+  id;
+* a signed part signed twice with a randomized scheme, with two witnesses, two witness hashes
+  and two ids, and signed twice deterministically, with one id;
+* a pair whose witness hash does not match its witness, and a transaction without the 32 bytes
+  of its witness hash;
 * P2SH spends of two of three keys signed by the first two keys and by the last two, with their
   `checks`;
 * witnesses that a strict verifier refuses: a high-S signature, a compact signature with each
