@@ -32,6 +32,7 @@
     * [Activation](#activation)
     * [Node obligations](#node-obligations)
     * [Client obligations](#client-obligations)
+    * [Out of scope](#out-of-scope)
 1. [Rationale](#rationale)
 1. [Backwards Compatibility](#backwards-compatibility)
 1. [Security Considerations](#security-considerations)
@@ -488,12 +489,12 @@ A client is anything that builds, signs or submits a state transition.
    for the split form, the transaction with its witness hash, once the witness is complete.
 1. A client MUST submit the transaction and the witness together. A gateway MUST carry them as
    two fields and MUST NOT split or join them.
-1. A client that retries MUST submit the same bytes again, the transaction and the witness, which
-   have the same transition id. A transaction signed again is another state transition with
-   another id unless every signature is deterministic, and a client SHOULD sign
+1. A client that retries MUST submit the same bytes again, the transaction and the witness,
+   which have the same transition id. A transaction signed again is another state transition
+   with another id unless every signature is deterministic, and a client SHOULD sign
    deterministically where the scheme allows it. Of two state transitions of the same intent,
-   the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that a transition with that id is held in its mempool, or
-   that it was committed at a height. Neither answer is evidence: a held transition may still
+   the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that
+   a transition with that id is held in its mempool, or that it was committed at a height. Neither answer is evidence: a held transition may still
    be dropped, and a node's answer proves nothing. The client MUST confirm the outcome only by a
    proof of state, the spent nonce and the effect of the transition, reading the result of the
    transition by its id.
@@ -502,6 +503,20 @@ A client is anything that builds, signs or submits a state transition.
 1. A client MUST NOT rely on reading a witness back from the network: a node may have deleted
    it. A witness a node returns is authentic only if its tagged hash is the witness hash of the
    transaction, proven against the block.
+
+### Out of scope
+
+* **Pricing witness bytes and a verification budget per block.** This DIP charges per check
+  only, and bounds the witnesses of a block by `BLOCK_MAX_WITNESS_BYTES`. A price per witness
+  byte and a budget of signature verifications per block are a follow-up. The Core witness DIP
+  is the reference: there a quarter of the witness bytes counts towards the block's weight, and
+  witness signature operations count against the block's limit.
+* **Asset lock proofs of post-quantum spends.** This DIP does not change asset lock proofs, and
+  it activates independently of the Core witness DIP. Once the Core witness DIP is active, an
+  asset lock transaction that spends a post-quantum output has a base and an extended form.
+  Platform needs its outputs and its txid, which is taken from the base form, so a proof has to
+  carry the base form or Platform has to read the extended one. The specification of asset
+  lock proofs has to settle which.
 
 ## Rationale
 
@@ -598,7 +613,7 @@ Platform charges no fee per byte of a state transition today: stored bytes are p
 they are stored, and each signature is paid for per check. Witness bytes are not stored in
 state. The limit per block bounds what a block can carry. A price per byte can be added by a
 later protocol version on the lengths the declarations fix, without changing the forms. See
-[Security Considerations](#security-considerations).
+[Out of scope](#out-of-scope) and [Security Considerations](#security-considerations).
 
 ### Why state transitions with a shielded bundle are left in the legacy form
 
@@ -620,12 +635,8 @@ that carries a bundle.
 * The same intent sent in both forms is two state transitions with two ids. What makes one of
   them execute is what prevents a replay today: the nonce, or for a transition funded by an
   asset lock the outpoint it consumes.
-* This DIP does not change asset lock proofs, and it activates independently of the Core
-  witness DIP. One interaction is outside its scope and has to be settled where asset lock
-  proofs are specified: once the Core witness DIP is active, an asset lock transaction that
-  spends a post-quantum output has a base and an extended form. Platform needs its outputs and
-  its txid, which is taken from the base form, so a proof has to carry the base form or
-  Platform has to read the extended one.
+* This DIP does not change asset lock proofs. Their interaction with the Core witness DIP is
+  [out of scope](#out-of-scope).
 
 ## Security Considerations
 
@@ -656,8 +667,8 @@ that carries a bundle.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
   is not the dearest to check, so the witness space of a block can be filled at a lower cost
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
-  other transitions with large witnesses. Whether witness bytes need a price is open and is to
-  be decided with that parameter.
+  other transitions with large witnesses. Pricing witness bytes is a follow-up
+  ([Out of scope](#out-of-scope)).
 * **History.** Once witnesses are deleted, the authorization of an old transition can no
   longer be shown independently. See [What is proven](#what-is-proven).
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
