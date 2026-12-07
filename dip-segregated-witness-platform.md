@@ -83,6 +83,10 @@ committed, the commit vouches for it.
 * Segregated witness in Tenderdash, the draft specification and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
   as the Tenderdash specification
+* Tenderdash consensus version 3, the hard fork that activates the Tenderdash specification
+  together with the full consensus parameter commitment
+  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)) and same-block
+  randomness ([dashpay/tenderdash#1583](https://github.com/dashpay/tenderdash/pull/1583))
 
 The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
 are not specified by a DIP yet. They are defined by Platform protocol version 16; the key type
@@ -401,7 +405,9 @@ Let `A` be the first block of `ACTIVATION_VERSION`.
 
 * Block `A` returns a consensus parameter update that sets the Tenderdash consensus version to
   3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
-  `WITNESS_RETENTION`. Block `A` itself has no witness sidecar.
+  `WITNESS_RETENTION`. It supplies every parameter group, as the full consensus parameter
+  commitment requires of the update that activates version 3. Block `A` itself has no witness
+  sidecar.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
   lower height, and at `A`, it MUST be refused without a fee as not active.
 * The legacy form stays valid after activation, for every kind and every key type. A later
