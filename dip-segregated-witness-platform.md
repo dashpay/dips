@@ -519,8 +519,8 @@ A client is anything that builds, signs or submits a state transition.
   two fields and MUST NOT split or join them.
 * **C6.** A client that retries MUST submit the same bytes again, the transaction and the witness,
   which have the same transition id. A transaction signed again is another state transition
-  with another id unless the witness comes out byte for byte the same, and a client SHOULD
-  sign deterministically where the scheme allows it. Of two state transitions of the same intent,
+  with another id unless the witness comes out byte for byte the same. A client MAY sign
+  deterministically, but MUST NOT rely on signing again to reproduce an id. Of two state transitions of the same intent,
   the nonce, or the outpoint of an asset lock, lets at most one execute. A node may answer that
   a transition with that id is held in its mempool, or that it was committed at a height.
   Neither answer is evidence: a held transition may still be dropped, and a node's answer
@@ -567,8 +567,9 @@ at the end of the transaction:
 
 The cost is 32 bytes per transaction in the block, and an id that is known only after signing
 and changes when a transition is signed again with fresh randomness. A client therefore retries
-with the bytes it sent and signs deterministically where it can
-([Client obligations](#client-obligations)).
+with the bytes it sent and does not rely on signing again to reproduce an id
+([Client obligations](#client-obligations)). Deterministic signing is allowed, not required,
+so a signer keeps the hedged signing that FIPS 204 names the default.
 
 | | Core witness DIP | This DIP |
 | --- | --- | --- |
@@ -733,7 +734,7 @@ To be added with the reference implementation:
 * a transaction and its witness for each slot kind, with the witness hash and the transition
   id;
 * a signed part signed twice with a randomized scheme, with two witnesses, two witness hashes
-  and two ids, and signed twice deterministically, with one id;
+  and two ids, and, as an informative example, signed twice deterministically, with one id;
 * a pair whose witness hash does not match its witness, and a transaction without the 32 bytes
   of its witness hash;
 * P2SH spends of two of three keys signed by the first two keys and by the last two, with their
