@@ -90,6 +90,9 @@ None of these is an option.
   `VerifyPossession(pk, proof, m_pop)`. A key that is the point at infinity is refused.
 - The operator lattice key and the BLS24-509 key are each one masternode's at a time
   (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
+- A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the owner and the
+  operator lattice key is refused (`bad-protx-pq-key-reuse`): the owner key is kept cold, and
+  the operator key lives on the server.
 
 ## Masternode state
 
