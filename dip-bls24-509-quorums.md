@@ -183,6 +183,15 @@ signature can take. In a governance vote or trigger of an
 operator that also has a lattice key, the BLS signature (64 or 96 bytes) comes first and the lattice signature
 after it.
 
+A masternode whose key of this curve was set or replaced in the last `G` blocks (the masternode-keys DIP's `mnauth`
+grace, the blocks in which a new lattice operator key may be left out) may, before `S`, authenticate with its
+BLS12-381 signature alone: its node may not hold the new key yet, and its quorums of BLS12-381 still need its
+connections. A
+connection that has the masternode's identity by its BLS12-381 key keeps it when the masternode is given its first
+key of this curve, and loses it once the key is `G` blocks old. From `S` there is no such grace: a BLS12-381
+signature authenticates nobody, and a masternode that registers its key of this curve after `S`, without an operator
+signature until then, has none until its node holds the key.
+
 ## InstantSend across the switch
 
 - Masternodes sign InstantSend locks with the BLS12-381 type while the next block is below `S - 4`, sign none while
