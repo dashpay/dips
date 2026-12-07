@@ -140,7 +140,8 @@ A stripped copy has the transition id of the complete pair and is not that state
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
 4 bytes one witness of that length takes more in the sidecar (a tag byte and a 3-byte length),
-so that every valid witness fits in a block. Together with the block size limit it MUST stay within the
+so that every valid witness fits in a block by itself. Every other transaction of the block
+takes at least 2 more bytes of the sidecar, for its entry, also an empty one. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
@@ -454,9 +455,11 @@ block `A` already commits to the new parameters. A validator MUST NOT signal
 
 This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` and the block size limit MUST NOT be
 raised, while the ABCI
-transport of Drive cannot accept the largest request the parameters allow: a block of the block
-size limit with a witness sidecar of `BLOCK_MAX_WITNESS_BYTES`, encoding overhead included. The
-Tenderdash specification requires this of both ends of the ABCI connection.
+transport of Drive cannot carry the largest messages the parameters allow in both directions:
+`RequestPrepareProposal` and `RequestProcessProposal` for a block of the block size limit with a
+witness sidecar of `BLOCK_MAX_WITNESS_BYTES`, and a proposer's `ResponsePrepareProposal`, which
+carries every transaction and witness of the block, encoding overhead included. The Tenderdash
+specification requires this of both ends of the ABCI connection.
 
 ### Node obligations
 
