@@ -135,7 +135,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: number of the latest blocks whose witness sidecars a node keeps, of those it holds |
+| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
@@ -155,7 +155,8 @@ target is dedicated archive nodes, with every other node deleting witnesses outs
 retention window. A network that activates this DIP MUST run archive nodes; how many is an
 operational requirement that no protocol rule enforces. While both stay constant, the
 retention window costs a node that deletes up to `WITNESS_RETENTION` times
-`BLOCK_MAX_WITNESS_BYTES` of storage. A node that keeps every witness grows with the chain.
+`BLOCK_MAX_WITNESS_BYTES` of storage; an operator who keeps more than the minimum pays for that
+many blocks. A node that keeps every witness grows with the chain.
 
 The update that block `A` returns is complete: it states every parameter group, with every
 duration. Drive takes none of its values from node configuration: Tenderdash passes the
@@ -596,7 +597,8 @@ specification requires this of both ends of the ABCI connection.
   split-form transitions and MUST apply every other rule that does not read the witness.
 * **N7.** A node whose operator turned on sidecar pruning MAY delete the witnesses of blocks it
   has applied and keep the blocks, outside the retention window that the Tenderdash
-  specification sets from `Block.WitnessRetention`. By default a node deletes none; in the
+  specification sets from `Block.WitnessRetention`, a minimum that its node-local setting may
+  extend. By default a node deletes none; in the
   target state only archive nodes keep every witness.
 * **N8.** A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
   transition. For a committed transition a node MAY answer by its id without the witness, but
