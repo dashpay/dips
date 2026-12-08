@@ -151,6 +151,39 @@ run archive nodes; how many is an operational requirement that no protocol rule 
 both stay constant, the retention window costs a node up to `WITNESS_RETENTION` times
 `BLOCK_MAX_WITNESS_BYTES` of storage. An archive node's storage grows with the chain.
 
+The update that block `A` returns (see [Activation](#activation)) carries the complete
+parameter set below on mainnet and on testnet. Each value other than the consensus version and
+the two witness parameters is the one in force on that network before activation: its genesis
+parameters, with the evidence limits that Platform protocol version 15 installs. On any other
+network the update carries the values that the constants of the activating protocol version
+define. A node MUST NOT take any of these values from its configuration, so that every node
+returns the same update: Tenderdash passes the parameters in force to the application only in
+`InitChain`, which a node that joins by state sync never receives. The timeout and synchrony
+values are revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen
+then replaces the one in this table.
+
+| Group | Field | Mainnet | Testnet |
+| --- | --- | --- | --- |
+| Version | `consensus_version` | 3 | 3 |
+| Block | `max_bytes` | 2,097,152 | 2,097,152 |
+| Block | `max_gas` | 57,631,392,000 | 57,631,392,000 |
+| Block | `max_witness_bytes` | `BLOCK_MAX_WITNESS_BYTES` | `BLOCK_MAX_WITNESS_BYTES` |
+| Block | `witness_retention` | `WITNESS_RETENTION` | `WITNESS_RETENTION` |
+| Evidence | `max_age_num_blocks` | 100,000 | 100,000 |
+| Evidence | `max_age_duration` | 48 h | 48 h |
+| Evidence | `max_bytes` | 0 | 0 |
+| Validator | `pub_key_types` | `bls12381` | `bls12381` |
+| Validator | `voting_power_threshold` | absent: the threshold of the quorum type | absent: the threshold of the quorum type |
+| Synchrony | `message_delay` | 70 s | 32 s |
+| Synchrony | `precision` | 1 s | 0.5 s |
+| Timeout | `propose` | 50 s | 30 s |
+| Timeout | `propose_delta` | 5 s | 1 s |
+| Timeout | `vote` | 10 s | 2 s |
+| Timeout | `vote_delta` | 1 s | 0.5 s |
+| Timeout | `proposer_heartbeat` | 1 s | 1 s |
+| Timeout | `proposer_silence` | 5 s | 5 s |
+| ABCI | `recheck_tx` | true | true |
+
 ### Encoding
 
 This DIP uses the encoding of Platform state transitions: bincode 2 with big-endian byte order
@@ -441,9 +474,10 @@ A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version 
 `ACTIVATION_VERSION`. Consensus version 3 activates segregated witness and the full consensus
 parameter commitment together, so a chain does not run consensus version 3 without this DIP.
 
-* Block `A` returns a consensus parameter update that sets the Tenderdash consensus version to
-  3, `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
-  `WITNESS_RETENTION`. As the update that raises the consensus version to 3, it MUST satisfy the
+* Block `A` returns a consensus parameter update with the activation set of
+  [Parameters](#parameters): it sets the Tenderdash consensus version to 3,
+  `Block.MaxWitnessBytes` to `BLOCK_MAX_WITNESS_BYTES` and `Block.WitnessRetention` to
+  `WITNESS_RETENTION`, and states every other parameter of the set. As the update that raises the consensus version to 3, it MUST satisfy the
   activation rule of the full consensus parameter commitment
   ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), "Activation and
   ordinary updates"): it supplies all seven parameter groups and every duration field, and an
