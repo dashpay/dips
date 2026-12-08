@@ -119,8 +119,8 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
 | Complete | A pair whose witness is present, matches the witness hash and has exactly one matching entry for every slot and nothing else |
-| Stripped | A split-form transaction that is otherwise well formed, without its witness. A split-form transaction beside an empty witness is stripped. Tenderdash drops it before Drive receives it |
-| Malformed | A pair that fails the envelope check of the Tenderdash specification: a witness whose hash is not the witness hash, and a witness beside a legacy-form transition. Tenderdash drops it before Drive receives it, as it drops a stripped copy |
+| Stripped | A split-form transaction that is otherwise well formed, without its witness. A split-form transaction beside an empty witness is stripped. A stripped pair is the malformed pair with an empty witness |
+| Malformed | A pair that fails the envelope check of the Tenderdash specification: a witness beside a transaction without the envelope marker (a legacy-form transition), an envelope beside an empty witness, an envelope beside a witness of another hash, an envelope shorter than 34 bytes, and an envelope of an unknown `ENVELOPE_VERSION`. Tenderdash drops it before Drive receives it |
 | Invalid witness | A witness that passes the envelope check and does not match the transaction: an entry that does not match its declaration, a wrong number of entries, or bytes that are not the one encoding of the entries |
 
 A stripped copy has the transition id of the complete pair and is not that state transition.
@@ -147,42 +147,52 @@ bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
 peers. A node that syncs blocks older than that, without a trust anchor or after a state sync
-snapshot older than the window, obtains their witnesses from archive nodes, which the Tenderdash
-specification defines as nodes that keep every sidecar. By default every Tenderdash node keeps
-every witness: archive mode is on by default, and deleting witnesses outside the retention
-window is an operator's opt-in. A network that activates this DIP MUST run archive nodes; how
-many is an operational requirement that no protocol rule enforces. While both stay constant,
-the retention window costs a node that opted in to deleting up to `WITNESS_RETENTION` times
-`BLOCK_MAX_WITNESS_BYTES` of storage. A node in archive mode grows with the chain.
+snapshot older than the window, obtains their witnesses from archive nodes: nodes that delete
+no witness and no block and synced from the initial height, as the Tenderdash specification
+describes them. Tenderdash keeps every witness by default, and the node tooling of the first
+release configures every node to keep every witness and block. That is transitional: the
+target is dedicated archive nodes, with every other node deleting witnesses outside the
+retention window. A network that activates this DIP MUST run archive nodes; how many is an
+operational requirement that no protocol rule enforces. While both stay constant, the
+retention window costs a node that deletes up to `WITNESS_RETENTION` times
+`BLOCK_MAX_WITNESS_BYTES` of storage. A node that keeps every witness grows with the chain.
 
-The update that block `A` returns, or that Drive returns in `InitChain` on a chain that starts
-with this DIP active (see [Activation](#activation)), is complete: it states every parameter
-group. Where its values come from depends on the network. Drive takes none of them from node
-configuration, so that every node returns the same update: Tenderdash passes the parameters in
-force to the application only in `InitChain`, which a node that joins by state sync never
-receives.
+The update that block `A` returns is complete: it states every parameter group, with every
+duration. Drive takes none of its values from node configuration: Tenderdash passes the
+parameters in force to the application only in `InitChain`, which a node that joins by state
+sync never receives.
 
-* **Mainnet and testnet.** The update carries the complete parameter set below. Each value
-  other than the consensus version and the two witness parameters is the one in force on that
-  network before activation: its genesis parameters, with the evidence limits that Platform
-  protocol version 15 installs. Every value of the set, and the initial protocol version of the
-  network, is part of the definition of the Platform protocol version, which holds them per
-  network. Drive reads them from the protocol version and from nothing else. A node MUST NOT
-  take any of these values from its configuration. The timeout and synchrony values are
-  revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen then
-  replaces the one in this table.
-* **Every other network**, such as a devnet or a local network. The initial protocol version
-  comes from Drive's configuration, which the node's tooling sets (by default the latest
-  version); it replaces the application version of the genesis document, which the full
-  consensus parameter commitment removes. Every other parameter comes from the genesis
-  document, as before this DIP. On a chain that starts with this DIP active, Drive's
-  `InitChain` update sets only the consensus version, 3, and the two witness parameters, each
-  from the genesis document when it sets it and otherwise from defaults that the protocol
-  version defines; the block group it returns repeats the genesis `max_bytes` and `max_gas`,
-  and every other group stays as the genesis sets it. On a chain that activates later, Drive
-  keeps in its state the parameters in force: those of `RequestInitChain` merged with every
-  update it returned since. Block `A` restates them with the consensus version and the two
-  witness parameters, which gives the complete update without node configuration.
+* **Mainnet and testnet.** Block `A` returns the complete parameter set below, which replaces
+  the parameters in force. Each value other than the consensus version and the two witness
+  parameters is the one in force on that network before activation: its genesis parameters,
+  with the evidence limits that Platform protocol version 15 installs. The set is part of the
+  definition of the Platform protocol version, which holds it per network, and Drive reads it
+  from there and from nothing else. A node MUST NOT take any of these values from its
+  configuration. Both networks start at the initial protocol version `INITIAL_PROTOCOL_VERSION`,
+  1, the first Platform protocol version. The timeout and synchrony values are revisited
+  together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen then replaces the
+  one in this table.
+* **Every other network** started from the release that implements this DIP, such as a devnet
+  or a local network. Its initial protocol version comes from the application state of its
+  genesis document, a versioned structure that a later release can extend, for example:
+
+  ```json
+  {"version": 1, "initial_protocol_version": 17}
+  ```
+
+  Drive MUST refuse to start on a structure version it does not know. An absent or empty
+  application state selects the desired protocol version of the software. The node tooling
+  always writes the number. Every consensus parameter comes from the genesis document.
+  Tenderdash sends all of them in `RequestInitChain`, every duration filled with the value in
+  effect, and Drive's `InitChain` returns that complete set and keeps it as a record: on a
+  chain that starts with this DIP active, with consensus version 3 and the two witness
+  parameters, each the genesis value when it is positive and otherwise a default that the
+  protocol version defines. Every later update Drive returns sends whole groups and updates
+  the record. Block `A` restates the record with the consensus version and the two witness
+  parameters. The record is kept outside the app hash, so these networks do not support state
+  sync. A network started before that release has no record: its Drive stops at block `A` with
+  an error that says so. Of the networks that exist before that release, only mainnet and
+  testnet activate.
 
 | Group | Field | Mainnet | Testnet |
 | --- | --- | --- | --- |
@@ -535,7 +545,9 @@ update. Drive's `InitChain`:
 * if the initial protocol version is `ACTIVATION_VERSION` or higher, returns an update whose
   merged result has Tenderdash consensus version 3 and the two witness parameters: on mainnet
   and testnet the activation set of [Parameters](#parameters), with whole groups; on every
-  other network the three values that [Parameters](#parameters) describes. The merged result
+  other network the complete set it received, with consensus version 3 and the two witness
+  parameters, as [Parameters](#parameters) describes. Tenderdash fills every duration of
+  `RequestInitChain` with the value in effect, so custom genesis values survive. The merged result
   MUST be the complete, validated snapshot that the full consensus parameter commitment
   requires of a chain that starts at consensus version 3.
 
@@ -582,9 +594,10 @@ specification requires this of both ends of the ABCI connection.
   already applied and recorded a witness status for; and when it processes a block it saved
   with the status `omitted` and has not applied yet. It then skips the authorization of
   split-form transitions and MUST apply every other rule that does not read the witness.
-* **N7.** A node whose operator opted in MAY delete the witnesses of blocks it has applied and keep
-  the blocks, outside the retention window that the Tenderdash specification sets from
-  `Block.WitnessRetention`. By default a node deletes none: archive mode is on by default.
+* **N7.** A node whose operator turned on sidecar pruning MAY delete the witnesses of blocks it
+  has applied and keep the blocks, outside the retention window that the Tenderdash
+  specification sets from `Block.WitnessRetention`. By default a node deletes none; in the
+  target state only archive nodes keep every witness.
 * **N8.** A node MUST NOT admit to its mempool or relay a stripped copy as a complete state
   transition. For a committed transition a node MAY answer by its id without the witness, but
   MUST say that it does not hold the witness, as the Tenderdash specification distinguishes an
@@ -747,7 +760,10 @@ it accepts eight encodings of one signature. Fixing the byte leaves one.
 
 Platform charges no fee per byte of a state transition today: stored bytes are paid for when
 they are stored, and each signature is paid for per check. Witness bytes are not stored in
-state. The limit per block bounds what a block can carry. A later protocol version can add a
+state, and in the target state only archive nodes keep them beyond the retention window. The
+limit per block bounds what a block can carry. While every node keeps every witness, the
+transitional default of the first release, a full witness space is disk on every node; that
+growth is an input of the choice of `BLOCK_MAX_WITNESS_BYTES`. A later protocol version can add a
 price per byte. With the types of the keys they name, the declarations fix the length of every
 entry but a P2SH one, so a node without the witness can price those; pricing P2SH entries needs
 their length in the transaction, a change of the format. See [Out of scope](#out-of-scope) and
@@ -810,7 +826,8 @@ that carries a bundle.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
   is not the dearest to check, so the witness space of a block can be filled at a lower cost
   per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
-  other transitions with large witnesses. Pricing witness bytes is a follow-up
+  other transitions with large witnesses and, while every node keeps every witness, to that
+  much disk per block on every node. Pricing witness bytes is a follow-up
   ([Out of scope](#out-of-scope)).
 * **History.** The network relies on archive nodes to keep every witness. If every copy of a
   witness is lost anyway, the authorization of its transition can no longer be shown
@@ -852,6 +869,8 @@ To be added with the reference implementation:
   declaration;
 * a transaction with a longer `varint` in its declarations, one with an unknown
   `SPLIT_FORM_VERSION`, and one whose declarations give zero slots;
+* a genesis application state with the initial protocol version, one with an unknown structure
+  version, which Drive refuses, and an empty one;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
