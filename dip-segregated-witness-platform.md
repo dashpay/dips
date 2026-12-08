@@ -169,8 +169,8 @@ commits to other parameters, and its proposals and votes are refused. Dash Platf
 support state sync: Tenderdash calls `InitChain` on a node that state syncs too, but only with
 the genesis parameters, and no request carries the parameters in force at a snapshot's height.
 
-* **A chain that starts with this DIP active.** Its genesis document states consensus version 3
-  and both witness parameters, positive. Tenderdash completes the genesis parameters in memory
+* **A chain that starts with this DIP active.** Its genesis document states consensus version 3,
+  both witness parameters, positive, and both proposer liveness durations. Tenderdash completes the genesis parameters in memory
   and sends every one of them in `RequestInitChain`, every duration filled with the value in
   effect. Drive takes that complete set as its record and returns no parameter update.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
@@ -195,10 +195,11 @@ take the defaults unless the file states them. The timeout and synchrony values 
 together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen then goes into the file.
 Neither the Platform protocol version nor Drive holds a table of these values per network; the
 protocol version holds only the default witness parameters.
-Whether the proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) must be
-explicit in the file and in the genesis document of a chain that starts with this DIP active,
-and with which values, is open: mainnet runs Tenderdash consensus version 1, so its parameters
-hold neither today.
+The proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) are explicit
+everywhere. The node tooling writes them into the activation parameter file from the node's
+`/consensus_params`, which reports the values in effect (1 s and 5 s on mainnet today). The
+genesis document of a chain that starts with this DIP active states them, since the full
+consensus parameter commitment requires them from consensus version 3 on.
 
 The initial protocol version of mainnet and testnet is `INITIAL_PROTOCOL_VERSION`, 1, the first
 Platform protocol version. Every other network takes its initial protocol version from the
