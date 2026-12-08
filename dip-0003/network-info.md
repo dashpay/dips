@@ -15,13 +15,9 @@ The fields below are represented as `networkInfo` and are applicable to all mast
 #### <a name="mninfo_rules">Validation Rules</a>
 
 * `ipAddress` MUST be a valid IPv4 address that is routable on the global internet
-* `ipAddress` MUST NOT be already used in the registered masternodes set
+* The combination of `ipAddress` and `port` MUST NOT already be used in the registered masternodes set
 * `port` MUST be within the valid port range [1, 65535]
-* On mainnet, `port` MUST be set to the following value
-
-  | Field  | Value  |
-  | -------| ------ |
-  | port   | 9999   |
+* `port` MUST be `9999` on mainnet and MUST NOT be `9999` on any other network
 
 ### Platform Information
 
@@ -37,6 +33,7 @@ The fields below are represented as `platformNetInfo` and are only applicable fo
 
 * `platformP2PPort` and `platformHTTPPort` MUST be within the valid port range [1, 65535]
 * `platformP2PPort`, `platformHTTPPort`, and [`port`](#masternode-information) from `networkInfo` MUST be distinct
+* `platformP2PPort` and `platformHTTPPort` MUST NOT be `9999` on any network
 * On mainnet, `platformP2PPort` and `platformHTTPPort` MUST be set to the following values
 
   | Field              | Value  |
