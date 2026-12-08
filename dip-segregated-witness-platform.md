@@ -43,8 +43,8 @@
 
 A Platform state transition is submitted as two byte strings: a *transaction*, which says what
 to do, and a *witness*, which proves that the transaction is authorized. The witness holds the
-signatures and the public keys carried with them. The transaction holds what is signed and, in
-its last 32 bytes, a hash of the witness. The id of a state transition is the hash of the
+signatures and the public keys carried with them. The transaction holds what is signed and,
+after a two-byte marker that Tenderdash defines, a hash of the witness, which Tenderdash checks. The id of a state transition is the hash of the
 transaction, so, as a Dash Core transaction id does, it commits to every byte of the witness.
 A witness counts toward the size limit of its state transition.
 The witnesses of a block have a limit of their own, do not count against the block size, and
@@ -109,7 +109,8 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Legacy form | A state transition as one byte string that contains its signatures: the serialization in use before this DIP |
 | Split form | A state transition as a pair of a transaction and a witness |
 | Transaction | The byte string of the split form that says what to do and commits to its witness. It is what Tenderdash puts in a block. It plays the role of the base form of the Core witness DIP, commitment included |
-| Witness hash | The last 32 bytes of a transaction: the tagged hash of its witness |
+| Witness hash | Bytes 3 to 34 of a transaction: the SHA-256 hash of its witness, in the witness envelope of the Tenderdash specification |
+| Body | What follows the witness hash in a transaction |
 | Signed part | A transaction without its witness hash: what every signature covers |
 | Witness | The byte string of the split form that authorizes the transaction. Tenderdash carries it in the witness sidecar of the block |
 | Kind | The type of a state transition: the first byte of its legacy form |
@@ -118,8 +119,8 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
 | Complete | A pair whose witness is present, matches the witness hash and has exactly one matching entry for every slot and nothing else |
-| Stripped | A split-form transaction that is otherwise well formed, without its witness |
-| Malformed | A pair whose witness does not match the transaction: a witness whose hash is not the witness hash, an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition |
+| Stripped | A split-form transaction that is otherwise well formed, without its witness. Tenderdash drops it before Drive receives it |
+| Malformed | A pair whose witness does not match the transaction: a witness whose hash is not the witness hash, an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition. Tenderdash drops a pair whose witness is empty or does not hash to the witness hash, and a witness beside a transaction without the envelope marker, before Drive receives it |
 
 A stripped copy has the transition id of the complete pair and is not that state transition.
 
@@ -127,9 +128,9 @@ A stripped copy has the transition id of the complete pair and is not that state
 
 | Name | Value | Meaning |
 | --- | --- | --- |
-| `SPLIT_FORM_MARKER` | `0xff` | First byte of a transaction in the split form |
-| `SPLIT_FORM_VERSION` | `0x00` | Second byte of a transaction in the split form |
-| `WITNESS_HASH_TAG` | `DASH_PLATFORM_WITNESS` | Tag of the witness hash |
+| `ENVELOPE_MARKER` | `0xff` | First byte of a transaction in the split form: the envelope marker of the Tenderdash specification |
+| `ENVELOPE_VERSION` | `0x01` | Second byte of a transaction in the split form: the envelope version of the Tenderdash specification |
+| `SPLIT_FORM_VERSION` | `0x00` | First byte of the body: the version of the split form of Platform |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
@@ -215,7 +216,7 @@ Two facts about the legacy form are relied on:
 ### Forms of a state transition
 
 A state transition is in the legacy form or in the split form. The first byte tells them apart:
-a transaction in the split form starts with `SPLIT_FORM_MARKER`. Every other first byte is read
+a transaction in the split form starts with `ENVELOPE_MARKER`. Every other first byte is read
 as the legacy form.
 
 A state transition that carries a shielded bundle (a zero-knowledge proof with its actions),
@@ -262,21 +263,25 @@ split form for those.
 ### The transaction
 
 ```text
-transaction  = SPLIT_FORM_MARKER || SPLIT_FORM_VERSION || content || declarations || witness hash
-witness hash = SHA256(SHA256(WITNESS_HASH_TAG) || SHA256(WITNESS_HASH_TAG) || witness)
+transaction  = ENVELOPE_MARKER || ENVELOPE_VERSION || witness hash || body
+body         = SPLIT_FORM_VERSION || content || declarations
+witness hash = SHA256(witness)
 ```
+
+* The first 34 bytes are the witness envelope of the Tenderdash specification. Tenderdash
+  checks the witness hash against the witness before Drive receives the pair, and drops a pair
+  that fails the check.
 
 * `content` is the signed bytes of the same state transition in the legacy form. It starts with
   the kind.
 * `declarations` is `varint(n)`, the number of authorization slots, followed by the declaration
   of each slot in [slot order](#authorization-slots).
-* `witness hash` is `hash32` of the BIP 340 tagged hash, under `WITNESS_HASH_TAG` in ASCII, of
-  the witness bytes.
+* `witness hash` is `hash32` of the SHA-256 hash of the witness bytes.
 
-A parser MUST refuse a `SPLIT_FORM_VERSION` it does not know, a number of slots that differs
-from the number the content requires, a declaration of a slot kind the content does not require
-at that position, a transaction whose last declaration is not followed by exactly 32 bytes, and
-a transaction that is not the one encoding of what it decodes to.
+A parser MUST refuse an `ENVELOPE_VERSION` or a `SPLIT_FORM_VERSION` it does not know, a number
+of slots that differs from the number the content requires, a declaration of a slot kind the
+content does not require at that position, bytes after the last declaration, and a transaction
+that is not the one encoding of what it decodes to.
 
 ### Authorization slots
 
@@ -364,12 +369,13 @@ of the Core witness DIP and its test vectors are informative: only the decoding 
 string follow [Signatures](#signatures), where the Core witness DIP verifies with an empty
 context.
 
-The witness of a transition in the legacy form is empty.
+The witness of a transition in the legacy form is empty. The witness of a split-form
+transaction is never empty: Tenderdash drops an envelope beside an empty witness.
 
 ### Signatures
 
-Every signature in a witness is made over the signed part of the transaction, from
-`SPLIT_FORM_MARKER` to the last byte of `declarations`, without the witness hash. Each scheme derives its message from those bytes as it derives
+Every signature in a witness is made over the signed part of the transaction:
+`ENVELOPE_MARKER`, `ENVELOPE_VERSION` and the body, without the witness hash between them. Each scheme derives its message from those bytes as it derives
 it from the signed bytes in the legacy form: the same hash where the legacy form hashes, the
 same context string where it uses one.
 
@@ -396,7 +402,8 @@ identifies a pair by its `TxID` alone.
 
 A state transition in the split form is authorized when its pair is complete and:
 
-1. the witness hash of the transaction is the tagged hash of the witness;
+1. the witness hash of the transaction is the SHA-256 hash of the witness, which Tenderdash
+   checks before Drive receives the pair;
 1. every entry matches its declaration: the slot kind, the key type, `checks`, the keys that
    sign;
 1. every signature verifies strictly over the signed part, with the key the slot names: the
@@ -574,7 +581,7 @@ A client is anything that builds, signs or submits a state transition.
 * **C7.** A client that changes anything in the transaction, the nonce and the fee increase included,
   has built another state transition with another id.
 * **C8.** A client MUST NOT rely on reading a witness back from the network: a node may have deleted
-  it. A witness a node returns is authentic only if its tagged hash is the witness hash of the
+  it. A witness a node returns is authentic only if its SHA-256 hash is the witness hash of the
   transaction, proven against the block.
 
 ### Out of scope
@@ -598,7 +605,7 @@ A client is anything that builds, signs or submits a state transition.
 
 The Core witness DIP keeps one transaction id that commits to every byte of the witness, by
 putting a hash of the witness into the `scriptSig`. This DIP does the same with the witness hash
-at the end of the transaction:
+in the envelope of the transaction:
 
 * a `DataHash` proof of a transaction, together with the witness bytes, proves which witness
   was committed with it, also after nodes deleted the sidecar ([What is proven](#what-is-proven));
@@ -616,7 +623,7 @@ so a signer keeps the hedged signing that FIPS 204 names the default.
 | | Core witness DIP | This DIP |
 | --- | --- | --- |
 | What the id covers | The base form, which holds a hash of each witness | The transaction, which holds a hash of the witness |
-| Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, its last 32 bytes |
+| Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, bytes 3 to 34, checked by Tenderdash |
 | What is signed | Defined by its signature hashing rules | The transaction without the witness hash |
 | Second identifier | None | None |
 | Copies | Complete, stripped, malformed | The same terms |
@@ -633,8 +640,8 @@ through one field, so the block is stored, served and proven without them from t
 ### Why the witness hash is the only unsigned part
 
 A signature cannot cover a hash of itself, so the witness hash is left out of what is signed. It
-cannot be changed alone: a witness hash that
-does not match the witness makes the pair malformed. Every other byte is signed. A byte that no
+cannot be changed alone: Tenderdash drops a pair whose witness hash does not match the
+witness. Every other byte is signed. A byte that no
 signature covered could be changed by anyone who relays the transaction, and the id would
 change with it. Signing everything else also means a witness cannot authorize another
 transaction.
@@ -642,6 +649,18 @@ transaction.
 The legacy form does not sign the id of the signing key. In the split form the fee depends on
 the type of that key, so the id has to be in the transaction, and what is in the signed part is
 signed.
+
+### Why Tenderdash checks the witness hash
+
+If only Drive knew where the witness hash is, Tenderdash could not tell a copy with a wrong or
+missing witness from the complete pair before calling Drive. Its mempool could then remember
+nothing by id: a stripped or altered copy would block the complete pair. It would have to drop
+the cache that keeps a second copy out while the first is checked, and the cache of refused
+transitions that Platform nodes enable, so every copy of an expensive invalid pair would be
+verified again. With the envelope, Tenderdash drops such copies after one hash, every pair
+Drive receives is the only pair of its id, and the mempool works as it does today. The cost is
+one reserved first byte, `0xff`, which no legacy-form transition uses, and one more byte in
+each transaction for the envelope version.
 
 ### Why execution does not depend on the witness part-set header
 
@@ -733,14 +752,17 @@ that carries a bundle.
   in [The witness](#the-witness) are what prevent it. The signers can make another valid
   witness, and so can anyone who has seen two witnesses for the same signed part, by combining
   their entries; the nonce lets at most one of those state transitions execute.
-* **Refused pairs.** Anyone can submit a known transaction with a broken witness. A node MUST
-  NOT let that block the complete pair: the Tenderdash specification remembers no refusal, and
-  a refused or in-flight pair never blocks another pair with the same id.
+* **Refused pairs.** Anyone can submit a known transaction with a broken witness. Tenderdash
+  drops a pair whose witness does not match the witness hash before Drive receives it and keeps
+  no trace of it, so it cannot block the complete pair. Every pair that passes is the only pair
+  of its id, so a node may remember a refusal by the id, as it does for a transition today.
 * **Verification that nobody pays for.** A refused pair pays no fee. A witness that does not
-  match the witness hash of a known transaction is refused after one hash, before any signature
-  is verified. A broken witness whose hash matches needs a transaction of its own, which costs
-  a node the checks up to the one that fails, as a transition with a broken signature does
-  today, each time it is sent. What bounds it is what bounds it today: whatever limits a node
+  match the witness hash of a known transaction costs a node one hash in Tenderdash, before any
+  signature is verified. A broken witness whose hash matches needs a transaction of its own,
+  which costs a node the checks up to the one that fails, as a transition with a broken
+  signature does today: once while the mempool keeps its id in its cache, Tenderdash's
+  `keep-invalid-txs-in-cache`, which Platform nodes enable, and again each time it is sent
+  after that. What bounds it is what bounds it today: whatever limits a node
   applies to the peers it accepts transactions from. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** There is no fee per witness byte, and the largest signature
@@ -759,7 +781,7 @@ that carries a bundle.
 | ID | Claim | Before this DIP | After this DIP |
 | --- | --- | --- | --- |
 | E1 | A state transition was included in a block | A `DataHash` proof of the state transition, signatures included | For the split form, a `DataHash` proof of the transaction, which holds the witness hash but no signatures. The legacy form is unchanged |
-| E2 | The key holder authorized the state transition | E1, with the proven signatures checked against the keys as they were at that height | For the split form, E1 together with the witness bytes, whose tagged hash is the proven witness hash, proves which witness was committed. A compact proof. Checking its signatures also needs the keys its slots name, as they were at that height: an identity key or a stored address key comes from state |
+| E2 | The key holder authorized the state transition | E1, with the proven signatures checked against the keys as they were at that height | For the split form, E1 together with the witness bytes, whose SHA-256 hash is the proven witness hash, proves which witness was committed. A compact proof. Checking its signatures also needs the keys its slots name, as they were at that height: an identity key or a stored address key comes from state |
 | E2' | E2 for a block whose witnesses were deleted | Not applicable: signatures are kept as long as the block | The witness hash stays in the transaction. The network relies on archive nodes to keep every witness, so they, or the client, can still prove E2. Without the witness bytes only the validators' acceptance remains |
 | E3 | The effect of a state transition | A state proof against the app hash | Unchanged |
 | E4 | An RPC answer: a transition held or committed, a witness returned beside a transaction | Never evidence | Never evidence |
@@ -777,8 +799,9 @@ To be added with the reference implementation:
   id;
 * a signed part signed twice with a randomized scheme, with two witnesses, two witness hashes
   and two ids, and, as an informative example, signed twice deterministically, with one id;
-* a pair whose witness hash does not match its witness, and a transaction without the 32 bytes
-  of its witness hash;
+* a pair whose witness hash does not match its witness, an envelope beside an empty witness,
+  a transaction shorter than its envelope and one with an unknown `ENVELOPE_VERSION`, each of
+  which Tenderdash drops;
 * P2SH spends of two of three keys signed by the first two keys and by the last two, with their
   `checks`;
 * witnesses that a strict verifier refuses: a high-S signature, a compact signature with each
