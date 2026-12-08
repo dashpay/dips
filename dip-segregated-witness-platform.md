@@ -119,7 +119,7 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
 | Complete | A pair whose witness is present, matches the witness hash and has exactly one matching entry for every slot and nothing else |
-| Stripped | A split-form transaction that is otherwise well formed, without its witness. Tenderdash drops it before Drive receives it |
+| Stripped | A split-form transaction that is otherwise well formed, without its witness. A split-form transaction beside an empty witness is stripped. Tenderdash drops it before Drive receives it |
 | Malformed | A pair whose witness does not match the transaction: a witness whose hash is not the witness hash, an entry that does not match its declaration, a wrong number of entries, bytes that are not the one encoding of the entries, or a witness beside a legacy-form transition. Tenderdash drops a pair whose witness is empty or does not hash to the witness hash, and a witness beside a transaction without the envelope marker, before Drive receives it |
 
 A stripped copy has the transition id of the complete pair and is not that state transition.
@@ -156,10 +156,12 @@ The update that block `A` returns, or that Drive returns in `InitChain` on a cha
 with this DIP active (see [Activation](#activation)), carries the complete parameter set below
 on mainnet and on testnet. Each value other than the consensus version and
 the two witness parameters is the one in force on that network before activation: its genesis
-parameters, with the evidence limits that Platform protocol version 15 installs. On any other
-network the update carries the values that the constants of the activating protocol version
-define. A node MUST NOT take any of these values from its configuration, so that every node
-returns the same update: Tenderdash passes the parameters in force to the application only in
+parameters, with the evidence limits that Platform protocol version 15 installs. Every value
+of the set is part of the definition of the Platform protocol version, which holds one table
+per network: mainnet and testnet with the values below, and every other network with values
+the protocol version defines explicitly. Drive reads the update from the protocol version and
+from nothing else. A node MUST NOT take any of these values from its configuration, so that
+every node returns the same update: Tenderdash passes the parameters in force to the application only in
 `InitChain`, which a node that joins by state sync never receives. The timeout and synchrony
 values are revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen
 then replaces the one in this table.
@@ -278,6 +280,9 @@ witness hash = SHA256(witness)
 * `declarations` is `varint(n)`, the number of authorization slots, followed by the declaration
   of each slot in [slot order](#authorization-slots).
 * `witness hash` is `hash32` of the SHA-256 hash of the witness bytes.
+
+A split-form transaction has at least one slot. A transaction whose declarations give zero
+slots is refused without a fee, before any other rule.
 
 A parser MUST refuse an `ENVELOPE_VERSION` or a `SPLIT_FORM_VERSION` it does not know, a number
 of slots that differs from the number the content requires, a declaration of a slot kind the
@@ -568,7 +573,11 @@ specification requires this of both ends of the ABCI connection.
 A client is anything that builds, signs or submits a state transition.
 
 * **C1.** Before activation on the network it talks to, a client MUST use the legacy form. After
-  activation it SHOULD use the split form for every state transition that has one.
+  activation it SHOULD use the split form for every state transition that has one. A client
+  observes activation through the Platform protocol version of a verified response's metadata:
+  the definition of that protocol version for the network enables this DIP and sets a positive
+  `BLOCK_MAX_WITNESS_BYTES`. A response from block `A` already reports that version, and the
+  split form is valid from the next block.
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
   the signed part including the id of the signing key and the declarations.
 * **C3.** A client MUST produce only signatures a strict verifier accepts
@@ -819,8 +828,8 @@ To be added with the reference implementation:
   of the seven other first bytes, a longer `varint`, bytes after the last entry, a P2SH entry
   with a placeholder or with a signature that matches no key, an entry that does not match its
   declaration;
-* a transaction with a longer `varint` in its declarations, and one with an unknown
-  `SPLIT_FORM_VERSION`;
+* a transaction with a longer `varint` in its declarations, one with an unknown
+  `SPLIT_FORM_VERSION`, and one whose declarations give zero slots;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
