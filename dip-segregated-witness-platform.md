@@ -152,8 +152,9 @@ run archive nodes; how many is an operational requirement that no protocol rule 
 both stay constant, the retention window costs a node up to `WITNESS_RETENTION` times
 `BLOCK_MAX_WITNESS_BYTES` of storage. An archive node's storage grows with the chain.
 
-The update that block `A` returns (see [Activation](#activation)) carries the complete
-parameter set below on mainnet and on testnet. Each value other than the consensus version and
+The update that block `A` returns, or that Drive returns in `InitChain` on a chain that starts
+with this DIP active (see [Activation](#activation)), carries the complete parameter set below
+on mainnet and on testnet. Each value other than the consensus version and
 the two witness parameters is the one in force on that network before activation: its genesis
 parameters, with the evidence limits that Platform protocol version 15 installs. On any other
 network the update carries the values that the constants of the activating protocol version
@@ -473,8 +474,8 @@ the witness are checked where witnesses are checked ([Node obligations](#node-ob
 This DIP activates with Platform protocol version `ACTIVATION_VERSION`, by the protocol upgrade
 mechanism of Platform. It needs no deployment on the Core chain.
 
-Let `A` be the first block whose protocol version is `ACTIVATION_VERSION` or higher while the
-protocol version of the block before it is lower. This covers an upgrade that skips
+On a running chain, let `A` be the first block whose protocol version is `ACTIVATION_VERSION`
+or higher while the protocol version of the block before it is lower. This covers an upgrade that skips
 `ACTIVATION_VERSION`.
 
 A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version lower than
@@ -497,13 +498,23 @@ parameter commitment together, so a chain does not run consensus version 3 witho
 * The legacy form stays valid after activation, for every kind and every key type. A later
   protocol version may retire it.
 
-A chain may start with this DIP active: at `ACTIVATION_VERSION` or a later protocol version,
-with Tenderdash consensus version 3 and the parameters above in force from its first block, as
-the Tenderdash specification allows. Its genesis parameters MUST then be the complete, validated
-snapshot that the full consensus parameter commitment requires of a chain that starts at
-consensus version 3. `A` is then the chain's initial height. Block `A` returns
-no parameter update for this DIP. Both forms are valid from the first block, which may carry a
-witness sidecar.
+A chain may start with this DIP active. Its consensus parameters at the initial height are
+layered as the Tenderdash specification describes: Tenderdash's defaults, then the genesis
+parameters, then the update Drive returns in `InitChain`, merged as Tenderdash merges any
+update. After that merge, which Drive computes from `RequestInitChain` and its own response,
+Drive's `InitChain` MUST ensure:
+
+* if the initial protocol version is `ACTIVATION_VERSION` or higher, the result has Tenderdash
+  consensus version 3, `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`. Drive returns them
+  with the rest of the activation set of [Parameters](#parameters) for its network, with whole
+  groups, and the result MUST be the complete, validated snapshot that the full consensus
+  parameter commitment requires of a chain that starts at consensus version 3;
+* if the initial protocol version is lower, the result has a consensus version below 3. Drive
+  MUST refuse to start on a result at consensus version 3 or higher.
+
+On such a chain the split form is valid from the initial height, both forms are valid from the
+first block, and the first block may carry a witness sidecar. No block is an activation block:
+the rules above stated in terms of `A` apply to a running chain only.
 
 Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
 block `A` already commits to the new parameters. A validator MUST NOT signal
