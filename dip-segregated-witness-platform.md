@@ -176,20 +176,25 @@ the genesis parameters, and no request carries the parameters in force at a snap
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
   file**, which is mandatory: the consensus parameters in the format of Tenderdash's genesis
   document, provided by the node tooling, which can produce it from the node's current
-  `/consensus_params`. The file states the complete set with consensus version 3 and both
-  witness parameters positive. Block `A` returns that set, and Drive keeps it as its record.
-  Drive uses the file only at activation. It checks the file when it starts on a chain below
-  consensus version 3, and refuses to start if the file is missing, incomplete, or states
-  another consensus version or a witness parameter that is not positive, so that an operator
-  learns of it before block `A`.
+  `/consensus_params`. The file states the complete set with consensus version 3. A witness
+  parameter that the file leaves absent or zero takes its default, which the Platform protocol
+  version defines once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`.
+  Every other value of the file is taken as given. Block `A` returns that set, and Drive keeps
+  it as its record. Drive uses the file only at activation. A Drive release that contains
+  `ACTIVATION_VERSION` checks the file when it starts on a chain below consensus version 3, and
+  again at block `A`, and refuses to start if the file is missing, cannot be read, lacks a
+  group or a duration, or states another consensus version, so that an operator learns of it
+  when upgrading rather than at block `A`. The node tooling ships the generation of the file
+  with that release.
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
   record.
 
 The activation parameter file of mainnet and of testnet carries the parameters in force on that
-network, as `/consensus_params` reports them, with consensus version 3,
-`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`. The timeout and synchrony values are revisited
+network, as `/consensus_params` reports them, with consensus version 3; the witness parameters
+take the defaults unless the file states them. The timeout and synchrony values are revisited
 together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen then goes into the file.
-Neither the Platform protocol version nor Drive holds a table of these values per network.
+Neither the Platform protocol version nor Drive holds a table of these values per network; the
+protocol version holds only the default witness parameters.
 Whether the proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) must be
 explicit in the file and in the genesis document of a chain that starts with this DIP active,
 and with which values, is open: mainnet runs Tenderdash consensus version 1, so its parameters
@@ -512,8 +517,8 @@ parameter commitment together, so a chain does not run consensus version 3 witho
 
 * Block `A` returns a consensus parameter update with the complete set of the activation
   parameter file ([Parameters](#parameters)): it sets the Tenderdash consensus version to 3
-  and both witness parameters, on mainnet and testnet `BLOCK_MAX_WITNESS_BYTES` and
-  `WITNESS_RETENTION`, and states every other parameter. As the update that raises the consensus version to 3, it MUST satisfy the
+  and both witness parameters, from the file or, where the file leaves them out, the defaults
+  `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`, and states every other parameter. As the update that raises the consensus version to 3, it MUST satisfy the
   activation rule of the full consensus parameter commitment
   ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), "Activation and
   ordinary updates"): it supplies all seven parameter groups and every duration field, and an
@@ -536,9 +541,10 @@ any update. Drive's `InitChain`:
   witness parameter, Drive MUST refuse to start, before it builds a response. The rule of the
   full consensus parameter commitment that a consensus version never decreases is a backstop,
   not this check;
-* if the initial protocol version is `ACTIVATION_VERSION` or higher, MUST refuse to start
-  unless `RequestInitChain.consensus_params` has consensus version 3 and both witness parameters
-  positive; it then takes them as its record and returns no parameter update. They MUST be the
+* if the initial protocol version is `ACTIVATION_VERSION` or higher, MUST refuse to start, with
+  an error that says why, unless `RequestInitChain.consensus_params` has consensus version 3 and
+  both witness parameters positive: the genesis of such a chain states them, and no default
+  fills them. It then takes the parameters as its record and returns no parameter update. They MUST be the
   complete, validated snapshot that the full consensus parameter commitment requires of a chain
   that starts at consensus version 3.
 
@@ -866,8 +872,9 @@ To be added with the reference implementation:
 * a genesis application state with the initial protocol version, as its JSON bytes and as the
   base64 text of the genesis document, one with an unknown structure version and one that is
   not JSON, which Drive refuses, and an empty one;
-* an activation parameter file of a running chain, and files that Drive refuses: one without a
-  group, one at another consensus version, and one with a witness parameter of zero;
+* an activation parameter file of a running chain, one without the witness parameters, which
+  take the defaults, and files that Drive refuses: one without a group and one at another
+  consensus version;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
