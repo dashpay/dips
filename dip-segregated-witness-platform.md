@@ -151,9 +151,9 @@ takes at least 2 more bytes of the sidecar, for its entry, also an empty one. To
 bound the Tenderdash specification sets for the two.
 
 `WITNESS_RETENTION` covers the time a validator may be offline and still catch up from its
-peers. A node that syncs blocks older than that, without a trust anchor or after a state sync
-snapshot older than the window, obtains their witnesses from archive nodes: nodes that delete
-no witness and no block and synced from the initial height, as the Tenderdash specification
+peers. A node that syncs blocks older than that without a trust anchor obtains their witnesses
+from archive nodes: nodes that delete no witness and no block and synced from the initial height
+without a trust anchor, as the Tenderdash specification
 describes them. Tenderdash keeps every witness by default, and the node tooling of the first
 release configures every node to keep every witness and block. That is transitional: the
 target is dedicated archive nodes, with every other node deleting witnesses outside the
@@ -182,7 +182,8 @@ the genesis parameters, and no request carries the parameters in force at a snap
   today with no version group, the protocol version forces the upgrade in `InitChain`: Drive
   reads the activation parameter file (below), the same mandatory file as on a running chain,
   and returns its complete set as its `InitChain` response, at consensus version 3, with every
-  duration and the witness parameters filled from the defaults where the file leaves them out.
+  duration and the witness parameters filled from the defaults where the file leaves them out
+  or sets them to zero.
   Tenderdash treats that response as an activation update, which names every duration, and
   validates the genesis merged with it. Drive keeps the set it returned as its record.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
@@ -200,8 +201,9 @@ the genesis parameters, and no request carries the parameters in force at a snap
   file. A Drive release that contains
   `ACTIVATION_VERSION` checks the file when it starts with a current protocol version below
   `ACTIVATION_VERSION` (on an empty state, in `InitChain` when the start needs the file), and
-  again at block `A`, and refuses to start if the file is missing, cannot be read, lacks a
-  group or a duration, or states another consensus version, so that an operator learns of it
+  again at block `A`; if the file is missing, cannot be read, lacks a group or a duration, or
+  states another consensus version, Drive refuses to start, or stops at block `A`, so that an
+  operator learns of it
   when upgrading rather than at block `A`. Drive does not check unknown keys, value bounds or
   the rules Tenderdash applies to the update at run time: tests during development check that
   Tenderdash accepts each file the node tooling ships or generates. At start-up Drive also computes the hash of the
@@ -553,7 +555,8 @@ parameter commitment together, so a chain does not run consensus version 3 witho
 
 * Block `A` returns a consensus parameter update with the complete set of the activation
   parameter file ([Parameters](#parameters)): it sets the Tenderdash consensus version to 3
-  and both witness parameters, from the file or, where the file leaves them out, the defaults
+  and both witness parameters, from the file or, where the file leaves them out or sets them to
+  zero, the defaults
   `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`, and states every other parameter. As the update that raises the consensus version to 3, it MUST satisfy the
   activation rule of the full consensus parameter commitment
   ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), "Activation and
@@ -586,7 +589,8 @@ any update. Drive's `InitChain`:
   of the request is below 3, reads the activation parameter file, refuses to start if it is
   missing or invalid as at block `A`, and returns its complete set as an update that raises the
   version to 3 and states every group and every duration, the witness parameters from the
-  defaults where the file leaves them out. Drive keeps that set as its record.
+  defaults where the file leaves them out or sets them to zero. Drive keeps that set as its
+  record.
 
 In both cases the result MUST be the complete, validated snapshot that the full consensus
 parameter commitment requires of a chain that starts at consensus version 3.
@@ -651,7 +655,7 @@ A client is anything that builds, signs or submits a state transition.
 * **C1.** Before activation on the network it talks to, a client MUST use the legacy form. After
   activation it SHOULD use the split form for every state transition that has one. A client
   observes activation through the Platform protocol version of a verified response's metadata:
-  the definition of that protocol version for the network enables this DIP and sets a positive
+  the definition of that protocol version enables this DIP and sets a positive default
   `BLOCK_MAX_WITNESS_BYTES`. A response from block `A` already reports that version, and the
   split form is valid from the next block.
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
