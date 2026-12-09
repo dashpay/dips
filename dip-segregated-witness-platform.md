@@ -172,8 +172,7 @@ seven groups: block with both witness parameters, evidence, validator, version, 
 timeout with the proposer liveness pair, and ABCI). The header does not authenticate Drive's
 record itself: a record that differs shows only when Drive returns an update built from it, and
 that update is then refused, as is a proposal or vote of a node that applies other parameters. Dash Platform does not
-support state sync: Tenderdash calls `InitChain` on a node that state syncs too, but only with
-the genesis parameters, and no request carries the parameters in force at a snapshot's height.
+support state sync.
 
 * **A chain that starts with this DIP active.** Tenderdash completes the genesis parameters in
   memory and sends them in `RequestInitChain`. If the genesis states consensus version 3, it
