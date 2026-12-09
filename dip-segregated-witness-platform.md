@@ -170,10 +170,10 @@ support state sync: Tenderdash calls `InitChain` on a node that state syncs too,
 the genesis parameters, and no request carries the parameters in force at a snapshot's height.
 
 * **A chain that starts with this DIP active.** Tenderdash completes the genesis parameters in
-  memory and sends every one of them in `RequestInitChain`, every duration filled with the value
-  in effect. If the genesis states consensus version 3, both witness parameters, positive, and
-  both proposer liveness durations, Drive takes that complete set as its record and returns no
-  parameter update. If the genesis is below consensus version 3, as the node tooling writes it
+  memory and sends them in `RequestInitChain`. If the genesis states consensus version 3, it
+  states both proposer liveness durations, as the full consensus parameter commitment requires
+  of such a genesis; if it also states both witness parameters, positive, Drive takes that
+  complete set as its record and returns no parameter update. If the genesis is below consensus version 3, as the node tooling writes it
   today with no version group, the protocol version forces the upgrade in `InitChain`: Drive
   reads the activation parameter file (below), the same mandatory file as on a running chain,
   and returns its complete set as its `InitChain` response, at consensus version 3, with every
@@ -552,7 +552,8 @@ any update. Drive's `InitChain`:
   not this check;
 * if the initial protocol version is `ACTIVATION_VERSION` or higher and
   `RequestInitChain.consensus_params` has consensus version 3, MUST refuse to start, with an
-  error that says why, unless both witness parameters are positive; it then takes the
+  error that says why, unless both witness parameters are positive and both proposer liveness
+  durations are present; it then takes the
   parameters as its record and returns no parameter update;
 * if the initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version
   of the request is below 3, reads the activation parameter file, refuses to start if it is
