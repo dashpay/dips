@@ -53,13 +53,13 @@ None of these is an option.
 | Role | Name | Algorithm | Algorithm id | Public key | Proof / signature |
 |---|---|---|---|---|---|
 | 1 | `owner` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
-| 2 | `voting` | ML-DSA-44 | 3 | 1,312 B | 2,420 B |
+| 2 | `voting` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
 | 3 | `operator` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
 | 4 | `operatorBls24` | BLS24-509, G2 | 5 | 256 B | 64 B (G1) |
 
-- The owner and operator keys are of one level, ML-DSA-65; a key identifier names no role, and
-  the context and message of every signature do. Algorithm id 4 is not used (ML-DSA-87 in
-  earlier drafts).
+- The owner, voting and operator keys are of one level, ML-DSA-65; a key identifier names no
+  role, and the context and message of every signature do. Algorithm ids 3 and 4 are not used
+  (ML-DSA-44 and ML-DSA-87 in earlier drafts).
 - ML-DSA signs in the hedged mode, pure (no pre-hash), with the context `DashPQMN/owner/v1`,
   `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
   32-byte seed.
@@ -90,9 +90,9 @@ None of these is an option.
   `VerifyPossession(pk, proof, m_pop)`. A key that is the point at infinity is refused.
 - The operator lattice key and the BLS24-509 key are each one masternode's at a time
   (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
-- A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the owner and the
-  operator lattice key is refused (`bad-protx-pq-key-reuse`): the owner key is kept cold, and
-  the operator key lives on the server. Keys distinct across masternodes are recommended too,
+- A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the operator lattice
+  key and the owner or the voting key is refused (`bad-protx-pq-key-reuse`): the owner and voting
+  keys are kept off the server, and the operator key lives on it. Keys distinct across masternodes are recommended too,
   though no rule checks that: a key's proof of possession leaves the choice to its holder.
 
 ## Masternode state
@@ -119,7 +119,7 @@ and operator, or operator alone for a shared masternode. Role 4 is not part of i
 ## Transactions
 
 **`CPqKeyEntry`:** `role (1) || pubKey (CompactSize + n) || pop (CompactSize + n)`, sizes as in
-the table: 5,268 / 3,739 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
+the table: 5,268 / 5,268 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
 most once, and at most four of them.
 
 **`CPqAuth`:** `pubKey || sig`, each `CompactSize + n`, where an empty one is two zero bytes.
@@ -139,8 +139,8 @@ The key's identifier must be the one the state names.
 | `pqAuth` | empty for 1 and 3; the lattice owner key over the `protx` message for 2 |
 
 Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
-does nothing and is `bad-protx-pq-empty`. The limit for its payload is 20,100 bytes; the largest
-valid one is 20,029. Who may do what,
+does nothing and is `bad-protx-pq-empty`. The limit for its payload is 21,600 bytes; the largest
+valid one is 21,567. Who may do what,
 judged against the masternode's state before the transaction (the tip's list in the mempool,
 the list as the block has built it so far in a block):
 
@@ -157,7 +157,7 @@ wallet's default is to set both roles in one transaction (`protx pq_register_ope
 clear both operator keys with the other operator fields.
 
 **`ProRegTx`.** After `vchSig` it may end in a section: `count || CPqKeyEntry... || pqMoveAuth`,
-with anchor type 2. A present but empty section is malformed. The section may add 19,868 bytes
+with anchor type 2. A present but empty section is malformed. The section may add 21,397 bytes
 to the 10,000-byte limit. The keys are part of `sigHash`. A shared registration may carry roles
 3 and 4 only (`bad-protx-pq-shared`). A registration may carry role 4 alone. From `S_q` a
 registration must carry its full set (`bad-protx-pq-keys-required`).
@@ -179,9 +179,8 @@ masternode does not have is `bad-protx-pq-auth`.
 
       <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
 
-  `<address>` is the address as a wallet shows it: for a post-quantum output, its post-quantum
-  address, the Base58Check of the two-byte prefix and the root (the post-quantum outputs DIP,
-  "The output type", **Address**), rebuilt from the script's bytes.
+  `<address>` is the address as a wallet shows it: for a post-quantum output, its Bech32m
+  address (`dash1x…`, `tdash1x…`; dashpay/dips#204), rebuilt from the script's bytes.
 
   It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
   then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
@@ -330,7 +329,7 @@ short enough that an address set before a break is in force soon after.
 ## Use sites
 
 - **Governance.**
-  - A masternode with a `votingKeyId` signs funding votes with that key (2,420 B). Its
+  - A masternode with a `votingKeyId` signs funding votes with that key (3,309 B). Its
     ECDSA vote is invalid.
   - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
     followed by the ML-DSA-65 signature (3,405 B), and both must verify.
@@ -368,8 +367,7 @@ the same machine in brackets):
 
 | Check | Weight | |
 |---|---|---|
-| ML-DSA-44 signature or proof (role 2) | 1,180 | (45 µs) |
-| ML-DSA-65 signature or proof (roles 1 and 3) | 1,941 | (71 µs) |
+| ML-DSA-65 signature or proof (roles 1, 2 and 3) | 1,941 | (71 µs) |
 | BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
 
 The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
@@ -401,6 +399,17 @@ before a proof is checked for it.
     old votes can churn it, which delays votes but loses none.
   - A Dash Ledger app that shows the message text.
 
+## Planned extension: authorisation by a collateral leaf
+
+Not part of this specification's rules, and not required for its activation. Once post-quantum
+outputs are specified (dashpay/dips#202), a masternode whose collateral is such an output may be
+authorised by a leaf of the collateral's own tree, beside `CPqAuth`: the leaf script, its control
+block and the leaf's initial stack, checked against the collateral's root under the leaf rules of
+that DIP, over the message of the use it authorises.
+Provider transactions and governance votes would accept it in place of the owner and voting
+lattice keys, the collateral's root would take the place of `ownerKeyId` and `votingKeyId`, and the
+deadline would not require those two keys of such a masternode.
+
 ## Test vectors
 
 Hashes and identifiers below are printed in their serialized byte order, as they enter the
@@ -420,8 +429,8 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
 
   | Item | Bytes |
   |---|------|
-  | Largest `ProUpPqTx` payload | 20,029 |
-  | Largest `ProRegTx` section | 19,868 |
+  | Largest `ProUpPqTx` payload | 21,567 |
+  | Largest `ProRegTx` section | 21,397 |
   | State growth with keys | 111 |
 
 - **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
