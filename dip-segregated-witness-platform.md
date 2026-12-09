@@ -182,29 +182,40 @@ the genesis parameters, and no request carries the parameters in force at a snap
   validates the genesis merged with it. Drive keeps the set it returned as its record.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
   file**, which is mandatory: the consensus parameters in the format of Tenderdash's genesis
-  document, provided by the node tooling, which can produce it from the node's current
-  `/consensus_params`. The file states the complete set with consensus version 3. A witness
+  document. The file states the complete set with consensus version 3. A witness
   parameter that the file leaves absent or zero takes its default, which the Platform protocol
   version defines once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`.
   Every other value of the file is taken as given. Block `A` returns that set, and Drive keeps
-  it as its record. Drive uses the file only at activation. A Drive release that contains
+  it as its record. Drive reads the file only to build that update, but every node that ever
+  executes block `A`, at activation or when it syncs or replays the chain later, needs the same
+  file. A Drive release that contains
   `ACTIVATION_VERSION` checks the file when it starts on a chain below consensus version 3, and
   again at block `A`, and refuses to start if the file is missing, cannot be read, lacks a
   group or a duration, or states another consensus version, so that an operator learns of it
-  when upgrading rather than at block `A`. The node tooling ships the generation of the file
-  with that release.
+  when upgrading rather than at block `A`. At start-up Drive also computes the hash of the
+  resulting set (the file with its defaults), as the full consensus parameter commitment hashes
+  it, logs it and reports it in its status, so that a node with another set is found before
+  block `A`. A node whose update is refused at block `A` stops with an error that names the
+  activation parameter file.
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
   record.
 
-The activation parameter file of mainnet and of testnet carries the parameters in force on that
-network, as `/consensus_params` reports them, with consensus version 3; the witness parameters
-take the defaults unless the file states them. The timeout and synchrony values are revisited
-together with `BLOCK_MAX_WITNESS_BYTES` before activation; a value chosen then goes into the file.
+The activation parameter file is one value per chain, not per node. Below consensus version 3
+most parameters are not hashed and can differ between nodes, so a file built by each node from
+its own parameters could split the network at block `A`. For mainnet and for testnet the file is
+one reviewed artefact for that chain, shipped with the node tooling and kept in every later
+release, so that a node that joins after activation can execute block `A`; the release notes give
+the hash of its set. It carries the parameters in force on that network, with consensus version
+3; the witness parameters take the defaults unless the file states them. The timeout and
+synchrony values are revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a
+value chosen then goes into the file. Every other network uses one file too: generated once,
+from a synced node before the upgrade or when the network is created, and given to all its
+nodes.
 Neither the Platform protocol version nor Drive holds a table of these values per network; the
 protocol version holds only the default witness parameters, one set for every network.
 The proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) are explicit
-everywhere. The node tooling writes them into the activation parameter file from the node's
-`/consensus_params`, which reports the values in effect (1 s and 5 s on mainnet today). A
+everywhere. The activation parameter file states them, with the values in effect (1 s and 5 s
+on mainnet today, as `/consensus_params` reports them). A
 genesis document at consensus version 3 states them, since the full consensus parameter
 commitment requires them from consensus version 3 on; for a chain that starts active with a
 genesis below it, they come from the activation parameter file.
