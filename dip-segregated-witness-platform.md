@@ -164,13 +164,14 @@ retention window costs a node that deletes up to `WITNESS_RETENTION` times
 many blocks. A node that keeps every witness grows with the chain.
 
 Drive keeps a **parameter record**: the complete consensus parameters in force, every group
-with every duration. The record is kept outside the app hash. Nodes of a network hold the same
-record because under Tenderdash consensus version 3 every block header commits to the complete
-parameters (`ConsensusHash`, the `HashedParamsV2` snapshot of the full consensus parameter
-commitment, [dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), which
-covers all seven groups: block with both witness parameters, evidence, validator, version,
-synchrony, timeout with the proposer liveness pair, and ABCI). A node whose record differs
-commits to other parameters, and its proposals and votes are refused. Dash Platform does not
+with every duration. The record is kept outside the app hash. Under Tenderdash consensus
+version 3 every block header commits to the complete parameters that Tenderdash holds
+(`ConsensusHash`, the `HashedParamsV2` snapshot of the full consensus parameter commitment,
+[dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), which covers all
+seven groups: block with both witness parameters, evidence, validator, version, synchrony,
+timeout with the proposer liveness pair, and ABCI). The header does not authenticate Drive's
+record itself: a record that differs shows only when Drive returns an update built from it, and
+that update is then refused, as is a proposal or vote of a node that applies other parameters. Dash Platform does not
 support state sync: Tenderdash calls `InitChain` on a node that state syncs too, but only with
 the genesis parameters, and no request carries the parameters in force at a snapshot's height.
 
