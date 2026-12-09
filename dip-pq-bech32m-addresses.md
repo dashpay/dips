@@ -252,14 +252,14 @@ Root 00…00            mainnet  dash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
                       test     tdash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq07ccep
 Root ff…ff            mainnet  dash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7y4cvuf
                       test     tdash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7m5v0mz
-One-leaf tree of A    mainnet  dash1xprfqpvxqcumwr38ph8ekanfzqmmyh4mesvxf3afd9q86qvvweqk59ch2h6
-(root 4690…416a)      test     tdash1xprfqpvxqcumwr38ph8ekanfzqmmyh4mesvxf3afd9q86qvvweqk56erfs3
-Tree of A and B       mainnet  dash1xz6lr4yylwa48t77m6ggqfpj65dlrkf3xxxe3h2x7au3lc669kwnx7pxwt2
-(root b5f1…9d33)      test     tdash1xz6lr4yylwa48t77m6ggqfpj65dlrkf3xxxe3h2x7au3lc669kwnxpqjdvp
+One-leaf tree of A    mainnet  dash1xpa05yyvaw5fvs4mkq8elr33v3gfv6lgez5yxpajq306zq42zl62uzzrs6t
+(root 7afa…f4ae)      test     tdash1xpa05yyvaw5fvs4mkq8elr33v3gfv6lgez5yxpajq306zq42zl62uarhnaq
+Tree of A and B       mainnet  dash1xq64xcm06zwlaqmsnwmqll05ep8hrccc2vt0e6js7gjl8rnky72f6jahy8c
+(root 3553…949d)      test     tdash1xq64xcm06zwlaqmsnwmqll05ep8hrccc2vt0e6js7gjl8rnky72f6dur8qn
 ```
 
-"test" is testnet, devnets and regtest. The trees of keys A and B are those of the post-quantum
-outputs DIP's vectors. Upper case of each valid string decodes to the same script.
+"test" is testnet, devnets and regtest. The trees of leaves A and B are those of the post-quantum
+outputs DIP's vectors (TapLeaf and TapBranch tags, leaf version `0xd0`). Upper case of each valid string decodes to the same script.
 
 Invalid on mainnet (root `000102…1f` unless said):
 
