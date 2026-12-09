@@ -580,8 +580,9 @@ parameter commitment together, so a chain does not run consensus version 3 witho
   group replaces all four of its fields.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
   lower height, and at `A`, it MUST be refused without a fee as not active.
-* The legacy form stays valid after activation, for every kind and every key type. A later
-  protocol version may retire it.
+* The legacy form stays fully valid after activation, for every kind and every key type,
+  post-quantum signatures included. Retiring it, or refusing some signatures in it, is left to
+  a later protocol version and is not part of this DIP.
 
 A chain may start with this DIP active. Its consensus parameters at the initial height are
 layered as the Tenderdash specification describes: Tenderdash's defaults, then the genesis
