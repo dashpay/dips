@@ -21,7 +21,7 @@ have a cap of their own per block, and are counted against the block's signature
 
 ## Motivation
 
-A post-quantum signature is 0.5 to 8 kB where an ECDSA input is 148 bytes. In the `scriptSig`
+A post-quantum signature is 3.3 to 16.2 kB where an ECDSA input is 148 bytes. In the `scriptSig`
 it is paid for at the full rate, counts in full against the block size, and is kept for as
 long as the block. A witness that the txid commits to keeps every guarantee that names a
 transaction by its id (InstantSend locks, ChainLocks, Merkle proofs, the mempool, relay)
@@ -94,7 +94,12 @@ where `ser(w)` is the witness as serialized above.
   stack of the post-quantum spend is read from the witness: the last item is the control
   block, the item before it the leaf script, the items before that the initial stack. A
   witness input that spends any other output fails (`OP_RETURN`).
-- **Limits:** at most 1,000 items, each at most 8,000 bytes, at most 100,000 bytes serialized.
+- **Limits:** at most 1,000 items, each at most 16,225 bytes, at most 100,000 bytes serialized.
+  The post-quantum outputs DIP limits the leaf script and the initial stack further (8,000 bytes,
+  or 16,225 for the initial stack of a leaf that contains `0xbe` or `0xbf`), after its upgrade
+  hooks.
+- **Validation budget:** the budget of the post-quantum outputs DIP is, for a witness input,
+  `50 + size of ser(w)`.
 
 A copy of a transaction is **complete** (every committed witness present and matching),
 **stripped** (a committed witness missing, nothing else wrong) or **malformed** (a witness
@@ -131,7 +136,7 @@ For each input that spends an `OP_2 <32 bytes>` output, in a block for which thi
 active, add:
 
 ```
-sigops(w) = number of OP_CHECKSIG (0xac) and OP_CHECKSIGVERIFY (0xad) opcodes in the leaf
+sigops(w) = number of signature-check opcodes in the leaf (0xac, 0xad and 0xbc to 0xbf)
           + floor(size of ser(w) / 400)
 ```
 
@@ -146,8 +151,8 @@ sigops(w) = number of OP_CHECKSIG (0xac) and OP_CHECKSIGVERIFY (0xad) opcodes in
 
 This bounds the verification work of witnesses in a block by today's limit: a leaf has no
 loops and no multi-signature opcodes, and every non-ECDSA signature is longer than the 520
-bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-128s, the dearest
-per byte, needs one ECDSA verification's work per 443 bytes).
+bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-192s, the dearest
+per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
 
 ## Policy
 
@@ -211,34 +216,34 @@ for witnesses is sent the base form, serialized from the stored block.
   deployment's rule name; `data` is then the extended form and `hash` the txid. Its
   `sizelimit` bounds the virtual size of the block (`weightlimit / 4`).
 
-## Key types 0x20 and 0x21: ML-DSA
+## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
 
-*Draft section; whether ML-DSA is in the first activation remains under review.*
+The post-quantum outputs DIP gives each scheme of a leaf its own opcodes on raw public keys:
+`OP_CHECKSIG(VERIFY)` for secp256k1 ECDSA, `OP_CHECKMLDSA65SIG(VERIFY)` (`0xbc`, `0xbd`) for
+ML-DSA-65 and `OP_CHECKSLHDSA192SSIG(VERIFY)` (`0xbe`, `0xbf`) for SLH-DSA-SHA2-192s. A witness
+carries their keys and signatures:
 
-Where post-quantum outputs are active, two parameter sets of FIPS 204 are key types of a leaf:
+| Scheme | Key in the leaf | Signature item | Cost of a check |
+|---|---|---|---|
+| ML-DSA-65 | 1,952 bytes | 3,309 bytes plus 1 hash-type byte | 400 |
+| SLH-DSA-SHA2-192s | 48 bytes | 16,224 bytes plus 1 hash-type byte | 1,500 |
 
-| Key type | Scheme | Key | Signature element | Cost of a check |
-|---|---|---|---|---|
-| `0x20` | ML-DSA-44 | 1 + 1,312 bytes | 2,420 bytes plus 1 hash-type byte | 250 |
-| `0x21` | ML-DSA-65 | 1 + 1,952 bytes | 3,309 bytes plus 1 hash-type byte | 400 |
+An ML-DSA-65 signature is verified with an empty context by FIPS 204 `ML-DSA.Verify`, strictly:
+the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index
+bytes zero, running counts non-decreasing and at most ω = 55), `‖z‖∞ < γ1 − β` (524,092), and
+exact lengths. Signers use 32 fresh random bytes (hedged signing). The cost against the validation
+budget follows the work of a verification: 1.94 million instructions for ML-DSA-65 and 12.09
+million for SLH-DSA-SHA2-192s, against 0.44 million for an ECDSA check at 50.
 
-A signature is verified with an empty context by FIPS 204 `ML-DSA.Verify`, strictly: the hint
-decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index bytes
-zero, running counts non-decreasing and at most ω, 80 for ML-DSA-44 and 55 for ML-DSA-65),
-`‖z‖∞ < γ1 − β`, and exact lengths. A push of up to 8,000 bytes is allowed in a leaf. Signers
-use 32 fresh random bytes (hedged signing). The cost against the validation budget follows the
-work of a verification: 1.18 million instructions for ML-DSA-44 and 1.94 million for ML-DSA-65,
-against 0.44 million for an ECDSA check at 50.
+A signature item of SLH-DSA-SHA2-192s has 16,225 bytes. It is allowed only in a leaf that contains
+an SLH-DSA opcode (see the limits of a witness input); a spend through such a leaf has a witness of
+about 16.3 kB, within the relay limit of 25,000 bytes, and a budget of about 16,350 against a
+check's 1,500.
 
-With the post-quantum outputs DIP, the key types a leaf accepts are therefore `0x01` (SHRINCS),
-`0x02` and `0x03` (compressed secp256k1 ECDSA), `0x10` (SLH-DSA-SHA2-128s), `0x20` (ML-DSA-44)
-and `0x21` (ML-DSA-65). `0x00`, `0x04`, `0x06` and `0x07` fail the script; every other type is
-unknown until a later deployment defines it.
-
-Both parameter sets stay valid; which one a wallet uses is the wallet's choice. Dash Core's wallet
-makes ML-DSA-65 keys: an address of one ML-DSA-65 leaf, or of an ML-DSA-65 leaf and an
-SLH-DSA-SHA2-128s leaf, the second spent only when the owner chooses not to rely on ML-DSA. Its
-ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platform's `ML_DSA_65`.
+Dash Core's wallet makes ML-DSA-65 keys: an address of one ML-DSA-65 leaf, or of an ML-DSA-65 leaf
+and an SLH-DSA-SHA2-192s leaf, the second spent only when the owner chooses not to rely on
+ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platform's
+`ML_DSA_65`.
 
 ## Compatibility
 
@@ -259,7 +264,7 @@ ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platfor
    `6a2037680a43361395354956cf91385cdf9a5e441a5a9e953e19919cf32219b7d2ca`. Hex:
    `witness_tests/the_extended_serialization_is_bip_144_with_the_payload_behind_it` and
    `legacy_and_pq_input` in Dash Core `witness_tests`.
-2. One witness input with a first-use SHRINCS-sized signature: txid
+2. One witness input: txid
    `40ec348dbfc7c9b44dc9d95301dfe6eb9ebe1897b01d4fa933c0f6d32ac267d7`, base size 119, total
    size 5,957, weight 6,314, vsize 1,579 (`one_pq_input` in `witness_tests`).
 3. Signature operations of a witness (items in hex, first to last):
@@ -275,29 +280,33 @@ ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platfor
 | `02acadac`, `d1` | 8 | 1 | 1 |
 | `63ac67ad68`, `d1` | 9 | 2 | 2 |
 | `aeafbabb`, `d1` | 8 | 0 | 0 |
+| `bcbdbebf`, `d1` | 8 | 4 | 4 |
+| `c0ac`, `d1` | 6 | 1 | 1 |
 | 391 zero bytes, `51`, `d1` | 399 | 0 | 0 |
 | 392 zero bytes, `51`, `d1` | 400 | 0 | 1 |
 | 791 zero bytes, `ac`, `d1` | 799 | 1 | 2 |
 | 792 zero bytes, `ac`, `d1` | 800 | 1 | 3 |
 
-4. ML-DSA-44 strict verification. Key `ML-DSA.KeyGen_internal(00 01 … 1f)` (SHA-256 of the
-   public key `9f107644c1084526af3bc8098680b05499a2325a644e388fb4f970e058d19d46`), message
+4. ML-DSA-65 strict verification. Key `ML-DSA.KeyGen_internal(00 01 … 1f)` (SHA-256 of the
+   public key `d666806e11cee19a7c989f7445f90dd419cf4d2d51db8c0fdb4c0f0a542238c9`), message
    `00` followed by 31 bytes `5a`, empty context, `rnd` 32 zero bytes; valid signature
-   SHA-256 `a0e2b64c775000360d1e66bf441150d62edc77d8f0fdbda11db263861e9470f8`. Each of these
+   SHA-256 `37e7bcb9f334dcf6805f460c3bfaf8b36f5869c29da49daeb515a3354393ee79`. Each of these
    must be refused:
 
 | Signature | SHA-256 | Taken by |
 |---|---|---|
-| bytes 2,336 and 2,337 swapped | `502792406974c63e15fb595395667c30b5ed274cd0bc5a734c78eaf39e41dc6c` | a loose hint decoder |
-| first unused hint byte set to 1 | `c71d8d31e44a1a4058ecc140c3d5e2f29166cd70bd7b7adf85d492e38402bf00` | a loose hint decoder |
-| last count (byte 2,419) set to 81 | `ecf9407d78e565b24270e919be2bbc63350cbcded70b978042145ba5f99d49a3` | none |
-| second count set to the first less one | `b21976a4d1b58fa5d5965926a0944915150bb3236962a2865c22a08063e335d2` | none |
-| signed with `‖z‖∞ = γ1 − β` (130,994) | `ce54925dedff8cae02a5da16c65b2c0472d77aed3d836e7fd0afb3a2e3bc9990` | a verifier that checks `≤` |
-| signed with `‖z‖∞ = 131,026` | `745468cab11aaf1c4628c3227b8a100fc81211e5715e352c54b284307d990b79` | a verifier that does not check `z` |
+| bytes 3,248 and 3,249 swapped | `1d8b2dbf985597cf3c6e7f379ec4643885abd76d3582fb1c1b4441075f4addd6` | a loose hint decoder |
+| first unused hint byte (byte 3,286) set to 1 | `4e7b7c42f1bfbbd74db59eb2ea4d2c0c3db9a1564308b8a344ce7a7cfaea546f` | a loose hint decoder |
+| last count (byte 3,308) set to 56 | `d34674078ac998d31735a286717ac97ce0231d6b3d3e7f1c040931ad79748082` | none |
+| second count set to the first less one | `897aa455148e49c1fee0487f07346d1f5501be9bee639c4653d550cc2d20fed3` | none |
+| signed with `‖z‖∞ = γ1 − β` (524,092) | `22a709db7628a189b17664f5d3c1f86c6272a9a1373a12adf4b5399fe3ea3953` | a verifier that checks `≤` |
+| signed with `‖z‖∞ = 524,163` | `cb6c6ea0940c95b04e8e793a90c6da82cbc5e48b1172962d892e590b511f3a3f` | a verifier that does not check `z` |
 
-   The last two are in [`dip-pq-witness/mldsa-z-vectors.json`](dip-pq-witness/mldsa-z-vectors.json); all are in
-   `pqsig_mldsa_tests/signatures_that_only_a_loose_decoder_takes`. NIST ACVP known answers:
-   `src/test/data/pqsig_mldsa44_acvp.json` and `src/test/data/pqsig_mldsa65_acvp.json`.
+   The last two are in [`dip-pq-witness/mldsa-z-vectors.json`](dip-pq-witness/mldsa-z-vectors.json).
+   [`dip-pq-witness/gen_mldsa_vectors.py`](dip-pq-witness/gen_mldsa_vectors.py) makes all of them with
+   the pure-Python FIPS 204 of `dilithium-py` 1.5.1. OpenSSL 3.5's ML-DSA-65 derives the same key and,
+   signing deterministically, the same valid signature; it accepts that signature and refuses the
+   six. NIST ACVP known answers: `src/test/data/pqsig_mldsa65_acvp.json`.
 
 ## Copyright
 
