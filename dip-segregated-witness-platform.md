@@ -294,6 +294,11 @@ A state transition is in the legacy form or in the split form. The first byte te
 a transaction in the split form starts with `ENVELOPE_MARKER`. Every other first byte is read
 as the legacy form.
 
+In the split form a state transition is two byte strings: the transaction and the witness. The
+witness is not part of the transaction; only its SHA-256 hash is. The declarations of the
+authorization slots are in the transaction, as signed bytes, not replaced by a hash, because fees
+and execution need them without the witness.
+
 A state transition that carries a shielded bundle (a zero-knowledge proof with its actions),
 in itself or in a token transition of a batch, has the legacy form only. Every other state
 transition has both forms. By kind:
