@@ -199,19 +199,23 @@ the genesis parameters, and no request carries the parameters in force at a snap
   Every other value of the file is taken as given. Block `A` returns that set, and Drive keeps
   it as its record. Drive reads the file only to build that update, but every node that ever
   executes block `A`, at activation or when it syncs or replays the chain later, needs the same
-  file. A Drive release that contains
-  `ACTIVATION_VERSION` checks the file when it starts with a current protocol version below
-  `ACTIVATION_VERSION` (on an empty state, in `InitChain` when the start needs the file), and
-  again at block `A`; if the file is missing, cannot be read, lacks a group or a duration, or
-  states another consensus version, Drive refuses to start, or stops at block `A`, so that an
-  operator learns of it
-  when upgrading rather than at block `A`. Drive does not check unknown keys, value bounds or
-  the rules Tenderdash applies to the update at run time: tests during development check that
-  Tenderdash accepts each file the node tooling ships or generates. At start-up Drive also computes the hash of the
-  resulting set (the file with its defaults), as the full consensus parameter commitment hashes
-  it, logs it and reports it in its status, so that a node with another set is found before
-  block `A`. A node whose update is refused at block `A` stops with an error that names the
-  activation parameter file.
+  file.
+
+  A Drive release that contains `ACTIVATION_VERSION` reads the file when it starts with a
+  current protocol version below `ACTIVATION_VERSION` (on an empty state, in `InitChain` when the
+  start needs the file), and again at block `A`. It parses the file by deserializing the genesis
+  JSON into the consensus parameters, with Tenderdash's JSON names and durations as decimal
+  strings of nanoseconds; a missing file or a parse error makes Drive refuse to start, or stop
+  at block `A`. Drive then computes the hash of the resulting set (the file with its defaults)
+  as the full consensus parameter commitment hashes it (`HashedParamsV2`), logs it and reports
+  it in its status. The protocol version `ACTIVATION_VERSION` carries, for mainnet and for
+  testnet, the expected hash of the set, keyed by chain id; on those chains Drive refuses to
+  start, or stops at block `A`, when the hash differs, so that an operator learns of it when
+  upgrading rather than at block `A`. A network without an entry, such as a devnet or a local
+  network, only parses the file and logs the hash. Drive does not check the file in any other
+  way at run time; tests during development check that Tenderdash accepts each file the node
+  tooling ships or generates. A node whose update is refused at block `A` stops with an error
+  that names the activation parameter file.
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
   record.
 
@@ -223,15 +227,17 @@ The activation parameter file is one value per chain, not per node. Below consen
 most parameters are not hashed and can differ between nodes, so a file built by each node from
 its own parameters could split the network at block `A`. For mainnet and for testnet the file is
 one reviewed artefact for that chain, shipped with the node tooling and kept in every later
-release, so that a node that joins after activation can execute block `A`; the release notes give
-the hash of its set. It carries the parameters in force on that network, with consensus version
+release, so that a node that joins after activation can execute block `A`. The hash of its set
+is part of the protocol version `ACTIVATION_VERSION`, so both files are final, with the values
+chosen before activation, when that protocol version is frozen. It carries the parameters in force on that network, with consensus version
 3; the witness parameters take the defaults unless the file states them. The timeout and
 synchrony values are revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a
 value chosen then goes into the file. Every other network uses one file too: generated once,
 from a synced node before the upgrade or when the network is created, and given to all its
 nodes.
-Neither the Platform protocol version nor Drive holds a table of these values per network; the
-protocol version holds only the default witness parameters, one set for every network.
+Neither the Platform protocol version nor Drive holds a table of these values per network. The
+protocol version holds the default witness parameters, one set for every network, and the
+expected hashes of the mainnet and testnet sets.
 The proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) are explicit
 everywhere. The activation parameter file states them, with the values in effect (1 s and 5 s
 on mainnet today, as `/consensus_params` reports them). A
@@ -588,7 +594,8 @@ any update. Drive's `InitChain`:
   parameters as its record and returns no parameter update;
 * if the initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version
   of the request is below 3, reads the activation parameter file, refuses to start if it is
-  missing or invalid as at block `A`, and returns its complete set as an update that raises the
+  missing, does not parse or, on a chain with an expected hash, yields another hash, as at block
+  `A`, and returns its complete set as an update that raises the
   version to 3 and states every group and every duration, the witness parameters from the
   defaults where the file leaves them out or sets them to zero. Drive keeps that set as its
   record.
@@ -922,9 +929,9 @@ To be added with the reference implementation:
   not JSON, which Drive refuses, and an empty one;
 * a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
   parameter file, and the complete `InitChain` response that raises it to consensus version 3;
-* an activation parameter file of a running chain, one without the witness parameters, which
-  take the defaults, and files that Drive refuses: one without a group and one at another
-  consensus version;
+* an activation parameter file of a running chain with the hash of its set, one without the
+  witness parameters, which take the defaults, and files that Drive refuses: one that does not
+  parse and, for a chain with an expected hash, one whose set has another hash;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright
