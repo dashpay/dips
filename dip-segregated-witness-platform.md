@@ -134,9 +134,14 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `SPLIT_FORM_VERSION` | `0x00` | First byte of the body: the version of the split form of Platform |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
-| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_RETENTION` | to be set before activation | `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
+| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
+
+The two are defaults of the protocol version. Where a rule of this DIP applies a limit to a block or
+a node, it means the value in force, `Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a
+genesis or an activation parameter file may set otherwise; the minimum below applies to any such
+value.
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
@@ -181,18 +186,25 @@ the genesis parameters, and no request carries the parameters in force at a snap
   Tenderdash treats that response as an activation update, which names every duration, and
   validates the genesis merged with it. Drive keeps the set it returned as its record.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
-  file**, which is mandatory: the consensus parameters in the format of Tenderdash's genesis
-  document. The file states the complete set with consensus version 3. A witness
+  file**, which is mandatory: a Tenderdash genesis document, the same document as the chain's
+  genesis file, with every default value filled in. It carries the chain id; the node tooling
+  ensures that it matches the chain, and Drive does not check it. Its JSON names are those of
+  Tenderdash, the witness parameters `consensus_params.block.max_witness_bytes` and
+  `consensus_params.block.witness_retention`. Its `consensus_params` state the complete set with
+  consensus version 3. A witness
   parameter that the file leaves absent or zero takes its default, which the Platform protocol
   version defines once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`.
   Every other value of the file is taken as given. Block `A` returns that set, and Drive keeps
   it as its record. Drive reads the file only to build that update, but every node that ever
   executes block `A`, at activation or when it syncs or replays the chain later, needs the same
   file. A Drive release that contains
-  `ACTIVATION_VERSION` checks the file when it starts on a chain below consensus version 3, and
+  `ACTIVATION_VERSION` checks the file when it starts with a current protocol version below
+  `ACTIVATION_VERSION` (on an empty state, in `InitChain` when the start needs the file), and
   again at block `A`, and refuses to start if the file is missing, cannot be read, lacks a
   group or a duration, or states another consensus version, so that an operator learns of it
-  when upgrading rather than at block `A`. At start-up Drive also computes the hash of the
+  when upgrading rather than at block `A`. Drive does not check unknown keys, value bounds or
+  the rules Tenderdash applies to the update at run time: tests during development check that
+  Tenderdash accepts each file the node tooling ships or generates. At start-up Drive also computes the hash of the
   resulting set (the file with its defaults), as the full consensus parameter commitment hashes
   it, logs it and reports it in its status, so that a node with another set is found before
   block `A`. A node whose update is refused at block `A` stops with an error that names the
