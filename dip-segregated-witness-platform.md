@@ -212,6 +212,10 @@ the genesis parameters, and no request carries the parameters in force at a snap
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
   record.
 
+Drive writes the record in the transaction of the committed block, in `FinalizeBlock` (or with
+the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
+`ProcessProposal`, since a proposal may not be committed.
+
 The activation parameter file is one value per chain, not per node. Below consensus version 3
 most parameters are not hashed and can differ between nodes, so a file built by each node from
 its own parameters could split the network at block `A`. For mainnet and for testnet the file is
