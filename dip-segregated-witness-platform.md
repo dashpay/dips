@@ -155,7 +155,9 @@ peers. A node that syncs blocks older than that without a trust anchor obtains t
 from archive nodes: nodes that delete no witness and no block and synced from the initial height
 without a trust anchor, as the Tenderdash specification
 describes them. Tenderdash keeps every witness by default, and the node tooling of the first
-release configures every node to keep every witness and block. That is transitional: the
+release configures every node to keep every witness and block, and ships no trust anchor: the
+anchor is an operator setting only, which the first activation does not need. Keeping every
+witness is transitional: the
 target is dedicated archive nodes, with every other node deleting witnesses outside the
 retention window. A network that activates this DIP MUST run archive nodes; how many is an
 operational requirement that no protocol rule enforces. While both stay constant, the
