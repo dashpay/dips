@@ -136,7 +136,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
-| `ACTIVATION_VERSION` | to be assigned | The Platform protocol version that activates this DIP |
+| `ACTIVATION_VERSION` | to be assigned; working value 17 (Platform 5.3), not final | The Platform protocol version that activates this DIP |
 
 The two are defaults of the protocol version. Where a rule of this DIP applies a limit to a block or
 a node, it means the value in force, `Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a
