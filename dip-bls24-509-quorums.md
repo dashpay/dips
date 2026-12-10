@@ -47,9 +47,34 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 
 **Curve.** Seed `x = -2^51 - 2^28 + 2^11 - 1`; `r = x^8 - x^4 + 1` (409 bits); `p = (x - 1)^2 * r / 3 + x`
 (509 bits, `p = 3 mod 4`); `E: y^2 = x^3 + 1` over `F_p`; `F_p2 = F_p[u]/(u^2 + 1)`,
-`F_p4 = F_p2[v]/(v^2 - (1 + u))`; D-type twist `E': y^2 = x^3 + (b1 + b2*u)*v` over `F_p4`; embedding degree 24.
-G1 and G2 are the subgroups of order `r` of `E(F_p)` and `E'(F_p4)`. The generators are RELIC 0.8.0's for
-`B24_P509`, fixed by value in the test vectors; an implementation refuses to run with others.
+`F_p4 = F_p2[v]/(v^2 - (1 + u))`; D-type twist `E': y^2 = x^3 + (b1 + b2*u)*v` over `F_p4` with
+`b1 = (p + 1) / 2` and `b2 = (p - 1) / 2`, which is `x^3 + 1/v`; embedding degree 24.
+G1 and G2 are the subgroups of order `r` of `E(F_p)` and `E'(F_p4)`, with the cofactors `h = (x - 1)^2 / 3` and
+`h2 = #E'(F_p4) / r` (1,626 bits).
+
+**Generators.** No standard fixes generators for this curve; they are fixed here by value. Each is the cofactor of
+its group times the point with the least positive integer abscissa that the cofactor does not take to the point at
+infinity, and with the larger ordinate of the two (the one whose encoding has the sign bit, see Encodings):
+`g1 = [h](3, y)` on `E` and `g2 = [h2](2, y)` on `E'`, the integer 2 being the element `(2, 0, 0, 0)` of `F_p4`.
+Encoded:
+
+```text
+g1 = 918f08cec4c82dcaa9c240b50ec60aaff53da181abb24f4f1bb96c09c696da1f
+     fb1794746cf9a0582e5ed2ecb5689c3d57a6140ee29d099619c455279c82e2d3
+
+g2 = 886c71f1c9a51ae6aeec302981522c554f80479568fbd94cc88f13507a9dfb99
+     6eedbb728f17104aa0b8bdc129ef769a644f991180ed0ea144b6b335ea6c48a5
+     03de8a4c14160d408a6bea37ba5d3444acd95078eca5a76ca38efaf845f41385
+     40b701bb015b5a69ce63d0c815b94d4a566e0860e776b2910be8fc05926fd0f6
+     0f97c7e528532cf37f3b8a21fdc07f53f2260d16bb6fa7aecfbce14537716760
+     0553784fe96252efecbb3720d2f07bc6f33dfd5aa25dbffd4510405463ffc9f3
+     123cc561d1499dae80798048d9f46fdbfcbcd51c4508d60a0c46179bcbff78f8
+     0d597747c6b5b97953e9d62586992e2c2a1fc5462c47ae295c72638e85273f8f
+```
+
+`g2` is the public key of the secret key 1. The test vectors give the affine coordinates of both. An implementation
+holds the generators by value and refuses to run with others; RELIC 0.8.0 has this `g1` and another generator of G2,
+`[h2](2 + v, y)`.
 
 **Layout.** Signatures in G1 (64 bytes), public keys in G2 (256 bytes). Secret keys are integers in `[1, r - 1]`,
 52 bytes big-endian. `pk = sk * g2`.
@@ -68,9 +93,18 @@ Nothing other than a proof of possession is ever hashed under the second tag.
 **Sign and verify.** `sig = sk * H(m)`; valid iff `e(sig, g2) == e(H(m), pk)`, with `sig` and `pk` in their groups
 and neither the point at infinity. `m` is a 32-byte hash in serialised order (the reverse of the RPC hex string).
 
-**Key derivation.** The IETF BLS draft's `KeyGen` with SHA-384 in place of SHA-256: salt `"BLS-SIG-KEYGEN-SALT-"`
-hashed before each use, `IKM` of at least 32 bytes followed by one zero byte, `L = 77`, `key_info` empty,
-`SK = OS2IP(OKM) mod r`, repeated while `SK == 0`.
+**Key derivation.** The IETF BLS draft's `KeyGen` with SHA-512 in place of SHA-256, for the salt and for both steps
+of HKDF: salt `"BLS-SIG-KEYGEN-SALT-"` hashed before each use, `IKM` of at least 32 bytes followed by one zero byte,
+`L = 77`, `key_info` empty, `SK = OS2IP(OKM) mod r`, repeated while `SK == 0`. The draft requires of this hash at
+least `ceil(log2(r))` bits, which are 409 here; SHA-384, the hash of the message mapping, has fewer.
+
+```text
+IKM = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+SK  = 00a5cf807bde80bb1cb9be7477e9693f9a9a729d541451f72abf15e18efc251cacb317b7e417ce4a4c0980293749e2f70252fff3
+
+IKM = ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+SK  = 00224187a348d517dbdcdb40be93d4af6a75377e625a718567800f3f55760071234880a08da6ed0a0f10d036c3042fb7b993769b
+```
 
 **Proof of possession.** As defined for role 4 in the masternode-keys DIP: `proof = sk * H_pop(m_pop)` over the
 32-byte `m_pop` that names the chain, the anchor (the proTxHash, or the registration's own hash) and the key's
@@ -264,12 +298,19 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 
 ## Test vectors
 
-`src/test/data/bls24_vectors.json` (written by `contrib/bls24/reference.py`, an independent implementation, and
-checked by the unit tests against the library): the curve constants and generators, keys from known secrets,
-hash-to-curve outputs, signatures and refusals, proofs of possession, threshold shares and recoveries (with the
-refused id zero and repeated id), the members' sum, share encryption, and serialised examples of every message and
-payload in this DIP, the coinbase payload version 6 among them. The frozen vector directory and its manifest hash are
-those of the BLS24-509 library (`contrib/bls24/kat`).
+The vectors are those of the [BLS24-509 library](https://github.com/dashpay/bls24) (`vectors/`). They are written by
+its `reference/reference.py`, an implementation in plain integers that shares no code with the library, and the
+library reproduces them byte for byte. The suite (270 cases in seven files) has the curve constants and both
+generators with the abscissa the rule starts from, encodings and every refusal of a decoder, hash-to-curve outputs
+with their intermediate values, keys from seeds and from known secrets, signatures and refusals, proofs of
+possession, sums, and threshold shares and recoveries (with the refused id zero and repeated id).
+`vectors/bls24_vectors.json` adds the members' sum, share encryption, and serialised examples of every message and
+payload in this DIP, the coinbase payload version 6 among them. The suite is frozen as format 2; the SHA-256 of its
+`MANIFEST.json`, which has the SHA-256 of every file, is
+`5274d1ef4b1b8fd74890e957624da2c1819323dd2cb27d6406d4a7b553aa02c7`. Format 1 had another generator of G2 and `KeyGen`
+over SHA-384: a seed gave another secret key, a secret key had another public key, and a proof of possession was
+over the identifier of that other key. Messages map to the same points, and a signature of a given secret key over a
+given message is the same.
 
 ## Copyright
 
