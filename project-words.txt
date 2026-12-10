@@ -1,4 +1,5 @@
 # Acceptable
+addrv
 ASIC
 Bitfield
 bitfield
@@ -15,6 +16,7 @@ chainwork
 CHECKDATASIG
 CHECKDATASIGVERIFY
 CHECKSIGVERIFY
+CJDNS
 CLSIG
 Corestar
 cryptocoin
@@ -25,6 +27,7 @@ DEVNET
 Dfinity
 DFINITY
 devnets
+Dotless
 dpmp
 dpms
 DPNS
@@ -96,6 +99,7 @@ qwatch
 receival
 regtest
 RIPEMD
+SASL
 sendheaders
 SEPA
 signmessage
