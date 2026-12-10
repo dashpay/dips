@@ -62,10 +62,11 @@ This DIP specifies the Platform side of that change:
   proposer liveness durations, and the handling of the file per network.
 
 It activates with a Platform protocol version and with Tenderdash consensus version 3, in the
-same hard fork as the [Segregated Witness DIP](dip-segregated-witness-platform.md). The
-Tenderdash side is specified in the Tenderdash commitment specification
-([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)), the reference
-specification of the Tenderdash behaviour that this DIP restates.
+same hard fork as the [Segregated Witness DIP](dip-segregated-witness-platform.md). This DIP is the
+normative home of the protocol-level content; the Tenderdash commitment specification
+([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)) keeps what belongs
+to Tenderdash (code, ABCI semantics, validation order, genesis handling, node behaviour) and
+refers here for the rest.
 
 ## Motivation
 
@@ -115,7 +116,8 @@ needs to be one that every node provably applies.
 
 ## Prior Work
 
-* Full Consensus Parameter Commitment, the Tenderdash specification of this change
+* Full Consensus Parameter Commitment, the Tenderdash specification of the Tenderdash side of
+  this change
   ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), file
   `spec/consensus/consensus-params-commitment.md`), referred to below as the Tenderdash
   commitment specification
@@ -140,9 +142,11 @@ needs to be one that every node provably applies.
 The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT" and "MAY" in this document are to be
 interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
-This DIP restates the normative content of the Tenderdash commitment specification that a
-Platform reader needs, so that it can be read alone. The two are meant to agree; a difference
-between them is a defect in one of them.
+This DIP is normative for the hash rule, the snapshot, the canonical encoding and hash, the
+activation and update rules and the Platform side, and can be read alone. The Tenderdash
+commitment specification does not restate them; it specifies the Tenderdash implementation of
+them: where the code stands, ABCI semantics, the order of validation, genesis handling and node
+behaviour.
 
 ### Relation to the Segregated Witness DIP
 
@@ -359,11 +363,11 @@ Every duration field MUST be supplied; `evidence.max_age_duration` is not nullab
 as supplied only when it is valid (positive). Each supplied group is the complete intended
 replacement under the normal update semantics; a zero scalar is an intentional value where valid.
 An update that omits a group or a duration, requires an inherited value that no signed hash
-covers, or fails the normal validation is rejected before the candidate is accepted. The
-completeness check runs before any completion routine can fill an omission, so that an
+covers, or fails the normal validation is rejected before the candidate is accepted, so that an
 unauthenticated legacy value cannot seed the first full snapshot. The proposer and the
 validators MUST derive identical next commitments from the validated candidate before they
-accept it. The one permitted inheritance is an absent voting power threshold, below.
+accept it. The one permitted inheritance is an absent voting power threshold, below. The order
+of the checks in Tenderdash is in the Tenderdash commitment specification.
 
 **The voting power threshold.** Below consensus version 3 an update keeps its current behaviour:
 a present validator group replaces the whole group, so an absent threshold clears the override.
@@ -398,19 +402,15 @@ the pair unset.
 **`ResponseInitChain.consensus_params`.** It can start a chain at version 3 or later from a
 genesis below version 3 or without a version group. A response that raises the version from
 below 3 to 3 or later is an activation update: it MUST itself name every group and duration as
-above, including both proposer liveness timeouts. Tenderdash checks the response for
-completeness before merging, because the merged result always holds the genesis values, and
-then validates the genesis parameters merged with the response before it stores them. A
-response to a genesis already at version 3 or later is an ordinary update of the genesis
+above, including both proposer liveness timeouts, and Tenderdash validates the genesis
+parameters merged with it. A response to a genesis already at version 3 or later is an ordinary update of the genesis
 snapshot. No response lowers the genesis consensus version.
 
 **Ordinary updates.** After activation an update may be partial. Tenderdash merges it into the
 last complete parameters, keeps the consensus version when the version group is omitted,
 validates the result, including the never-decrease rule, and hashes the complete effective
 value. Unchanged updates produce unchanged hashes, and different partial updates that reach the
-same state produce the same bytes and hash: raw updates are never hashed. Tenderdash persists
-the selected current and next parameters atomically with the block's application state; restart
-and replay recover the original transition.
+same state produce the same bytes and hash: raw updates are never hashed. 
 
 ### Application version
 
@@ -422,12 +422,10 @@ no activation height. For Platform:
    and MUST be non-zero; Tenderdash already rejects a zero, so a proposer cannot produce a
    proposal without it. The value enters the signed state id. Tenderdash does not check
    `Version.App` of a proposal on a non-proposer: Drive MUST verify it in `ProcessProposal`.
-1. **Compatibility.** Field 1 and the name `app_version` are reserved in the version group.
-   Protobuf decoding ignores field 1 sent by an older application in `InitChain`,
-   `PrepareProposal` or `ProcessProposal` updates and in stored parameters. A genesis document
-   that contains `consensus_params.version.app_version` still loads, but the value is ignored and
-   neither passed to `InitChain` nor written back. A generated ABCI client drops the field,
-   which requires a coordinated application release.
+1. **Compatibility.** Field 1 and the name `app_version` are reserved in the version group, and
+   a value that an older application or a genesis document still carries is ignored; a generated
+   ABCI client drops the field, which requires a coordinated application release. The
+   Tenderdash side of the removal is in the Tenderdash commitment specification.
 1. **`InitChain`.** `RequestInitChain.consensus_params` carries no application version, and
    Tenderdash adds no dedicated field for it. Drive MUST determine its initial protocol version
    itself ([Initial protocol version](#initial-protocol-version)).
@@ -605,10 +603,7 @@ together, so a chain does not run consensus version 3 without both.
 Both DIPs activate by the protocol upgrade mechanism of Platform; they need no deployment on the
 Core chain.
 
-Tenderdash does not activate consensus version 3 until the runtime of the full hash, the
-never-decrease check, the version-3 proposer selection and the witness fields of the block
-group are implemented; any parameter merged before activation is added to the snapshot mapping
-before it is frozen, and every merged legacy hash variant is preserved for replay.
+
 
 ### Verifiers and history
 
@@ -619,19 +614,16 @@ no guarantee from the commitment.
 A light client or other verifier that checks parameters MUST select the hash rule from the
 consensus version of the signed header, verify the parameters against that header's hash, and
 reject mismatches and unknown versions. A claimed version is authenticated only by reproducing
-the signed hash under the rule it selects. It authenticates parameters at the height whose
-`ConsensusHash` is used; if it uses the `NextConsensusHash` of a prior header, it binds it to
-the successor height. It MUST NOT infer authenticity from structural validation, a claimed
-response height or a claimed version of 3 or higher. It keeps Dash Core quorum membership, key
-and quorum hash verification: the hash of the validator set alone does not commit every member
-or a voting power override.
+the signed hash under the rule it selects; structural validation, a claimed response height or a
+claimed version of 3 or higher is no evidence. The requirements on Tenderdash light clients and
+RPC (height binding, Dash Core quorum verification) are in the Tenderdash commitment
+specification.
 
 For LEGACY history, the existing genesis-threshold and quorum-binding defenses stay; FULL is no
 reason to weaken the verification of old blocks. Each historical hash variant stays applicable
 to its original protocol and height. A client that does not know consensus version 3 cannot
 safely follow activation: interoperability is an upgrade requirement, not a fallback to legacy
-verification. A FULL mutable threshold is authenticated at each required height with its
-validator context and is not pinned to the genesis value.
+verification.
 
 ### Out of scope
 
@@ -787,24 +779,11 @@ The vectors cover, and an implementation tests:
 * invalid encodings that are refused: empty, a consensus version below 3 or unknown, a
   duplicate singular field, an unknown tag, descending tags, a non-minimal varint, an explicit
   zero scalar or `false`, a wrong wire type, a truncated length and invalid UTF-8;
-* different partial updates that reach the same state hash equally; omitted groups and durations
-  retain their values only after activation; an invalid value, an unknown consensus version, an
-  unsupported field and any decrease of the consensus version, including a present version
-  group with 0, fail closed;
-* a complete update returned by block `A` is accepted and an incomplete one is rejected; the
-  current and next hashes at `A - 1`, `A` and `H` agree across the proposer, the validators,
-  the stored state and RPC; with unchanged members an update with an absent threshold keeps a
-  positive override, `0` clears it and resets the derived threshold, and a positive value
-  replaces it, an update without a validator group keeps it, and below consensus version 3 a
-  present validator group with an absent threshold still clears the override;
-* a complete genesis at consensus version 3; an `InitChain` response that raises the version
-  from below 3 checked for completeness on its own (complete accepted, an absent threshold
-  keeps the genesis value, a missing group or duration rejected); a response that lowers the
-  genesis consensus version rejected, whatever the genesis version;
-* a proposal with a zero `app_version` rejected, legacy hashes unchanged, and field 1 from an old
-  application, and in genesis JSON, ignored;
-* replay and restart before, at and after `H`, with unchanged historical signatures and block
-  ids, and a persisted consensus version and optional threshold that survive a round trip.
+* the tests of updates, of the transition at `A - 1`, `A` and `H`, of recovery and of the
+  authentication of RPC answers are node tests, listed in the Tenderdash commitment
+  specification ("Required verification before runtime release");
+* the application version: field 1 from an old application, and in genesis JSON, ignored, with
+  legacy hashes unchanged.
 
 To be added with the reference implementation, for Drive:
 
