@@ -7,7 +7,7 @@
   Status: Draft
   Type: Standard
   Created: 2026-12-07
-  Requires: 11, 17, 18, 30
+  Requires: 11, 17, 18, 30, Full Consensus Parameter Commitment for Platform
   License: MIT License
 </pre>
 
@@ -17,6 +17,7 @@
 1. [Motivation](#motivation)
 1. [Prior Work](#prior-work)
 1. [Specification](#specification)
+    * [Relation to the Parameter Commitment DIP](#relation-to-the-parameter-commitment-dip)
     * [Terminology](#terminology)
     * [Parameters](#parameters)
     * [Encoding](#encoding)
@@ -55,6 +56,11 @@ This DIP specifies the two byte strings, the id, the limits, the fee rule, the a
 what a client has to do. It relies on the witness sidecar that Tenderdash carries beside a
 block ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673)).
 
+The witness limits are consensus parameters. They are committed in the block header, held in
+Drive's parameter record and set at activation as the
+[Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md) DIP (the Parameter Commitment DIP)
+specifies. Both DIPs activate in the same hard fork.
+
 ## Motivation
 
 Platform is adding post-quantum signature schemes. Their signatures are 2,420 to 7,856 bytes,
@@ -86,9 +92,11 @@ block loses no guarantee that names a transition by its id.
 * Segregated witness in Tenderdash, the draft specification and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
   as the Tenderdash specification
-* Tenderdash consensus version 3, the hard fork that activates the Tenderdash specification
-  together with the full consensus parameter commitment
-  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593))
+* [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md), referred to below as the Parameter
+  Commitment DIP: the commitment of all consensus parameters in the block header, Drive's
+  parameter record and the activation of Tenderdash consensus version 3, the hard fork that
+  activates this DIP together with it. Its Tenderdash specification is
+  [dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)
 
 The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
 are not specified by a DIP yet. They are defined by Platform protocol version 16; the key type
@@ -99,6 +107,19 @@ numbers are listed in the draft DIP for their derivation,
 
 The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT" and "MAY" in this document are to be
 interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
+### Relation to the Parameter Commitment DIP
+
+* Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION`, and at the same
+  Tenderdash consensus version, 3: one hard fork. Neither activates without the other.
+* **Dependency direction.** This DIP uses the parameter record and the commitment of the
+  Parameter Commitment DIP for its witness parameters. The Parameter Commitment DIP does not
+  depend on witnesses: it commits `Block.MaxWitnessBytes` and `Block.WitnessRetention` as two
+  ordinary fields of the block group.
+* **Owners.** The Parameter Commitment DIP owns `ACTIVATION_VERSION`, block `A` (the activation
+  block of a running chain), the activation mechanism, the parameter record, the activation
+  parameter file and `InitChain`. This DIP owns the meaning, the bounds and the defaults of the
+  two witness parameters, and every rule about witnesses.
 
 ### Terminology
 
@@ -118,6 +139,7 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Declaration | What the transaction says about a slot: its slot kind and everything about it that the fee depends on |
 | Witness entry | The proof for one slot |
 | Transition id | The 32 bytes that name a state transition |
+| Block `A`, parameter record, activation parameter file | As the Parameter Commitment DIP defines them |
 | Complete | A pair whose witness is present, matches the witness hash and has exactly one matching entry for every slot and nothing else |
 | Stripped | A split-form transaction that is otherwise well formed, without its witness. A split-form transaction beside an empty witness is stripped. A stripped pair is the malformed pair with an empty witness |
 | Malformed | A pair that fails the envelope check of the Tenderdash specification: a witness beside a transaction without the envelope marker (a legacy-form transition), an envelope beside an empty witness, an envelope beside a witness of another hash, an envelope shorter than 34 bytes, and an envelope of an unknown `ENVELOPE_VERSION`. Tenderdash drops it before Drive receives it |
@@ -136,12 +158,12 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
-| `ACTIVATION_VERSION` | to be assigned; working value 17 (Platform 5.3), not final | The Platform protocol version that activates this DIP |
+| `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
 
-The two are defaults of the protocol version. Where a rule of this DIP applies a limit to a block or
-a node, it means the value in force, `Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a
-genesis or an activation parameter file may set otherwise; the minimum below applies to any such
-value.
+`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` are defaults of the protocol version. Where a
+rule of this DIP applies a limit to a block or a node, it means the value in force,
+`Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a genesis or an activation parameter
+file may set otherwise; the minimum below applies to any such value.
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
@@ -165,102 +187,14 @@ retention window costs a node that deletes up to `WITNESS_RETENTION` times
 `BLOCK_MAX_WITNESS_BYTES` of storage; an operator who keeps more than the minimum pays for that
 many blocks. A node that keeps every witness grows with the chain.
 
-Drive keeps a **parameter record**: the complete consensus parameters in force, every group
-with every duration. The record is kept outside the app hash. Under Tenderdash consensus
-version 3 every block header commits to the complete parameters that Tenderdash holds
-(`ConsensusHash`, the `HashedParamsV2` snapshot of the full consensus parameter commitment,
-[dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), which covers all
-seven groups: block with both witness parameters, evidence, validator, version, synchrony,
-timeout with the proposer liveness pair, and ABCI). The header does not authenticate Drive's
-record itself: a record that differs shows only when Drive returns an update built from it, and
-that update is then refused, as is a proposal or vote of a node that applies other parameters. Dash Platform does not
-support state sync.
-
-* **A chain that starts with this DIP active.** Tenderdash completes the genesis parameters in
-  memory and sends them in `RequestInitChain`. If the genesis states consensus version 3, it
-  states both proposer liveness durations, as the full consensus parameter commitment requires
-  of such a genesis; if it also states both witness parameters, positive, Drive takes that
-  complete set as its record and returns no parameter update. If the genesis is below consensus version 3, as the node tooling writes it
-  today with no version group, the protocol version forces the upgrade in `InitChain`: Drive
-  reads the activation parameter file (below), the same mandatory file as on a running chain,
-  and returns its complete set as its `InitChain` response, at consensus version 3, with every
-  group and every duration as the file states them, and the witness parameters from the defaults
-  where the file leaves them out or sets them to zero.
-  Tenderdash treats that response as an activation update, which names every parameter group and
-  every duration, and validates the genesis merged with it. Drive keeps the set it returned as its record.
-* **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
-  file**, which is mandatory: a Tenderdash genesis document, the same document as the chain's
-  genesis file, with every default value filled in. It carries the chain id; the node tooling
-  ensures that it matches the chain, and Drive does not check it. Its JSON names are those of
-  Tenderdash, the witness parameters `consensus_params.block.max_witness_bytes` and
-  `consensus_params.block.witness_retention`. Its `consensus_params` state the complete set with
-  consensus version 3. A witness
-  parameter that the file leaves absent or zero takes its default, which the Platform protocol
-  version defines once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`.
-  Every other value of the file is taken as given. Block `A` returns that set, and Drive keeps
-  it as its record. Drive reads the file only to build that update, but every node that ever
-  executes block `A`, at activation or when it syncs or replays the chain later, needs the same
-  file.
-
-  Drive takes the path of the file from its configuration, which the node tooling sets when it
-  provides the chain's file. A Drive release that contains `ACTIVATION_VERSION` reads the file
-  when it starts with a
-  current protocol version below `ACTIVATION_VERSION` (on an empty state, in `InitChain` when the
-  start needs the file), and again at block `A`. It parses the file by deserializing the genesis
-  JSON into the consensus parameters, with Tenderdash's JSON names and durations as decimal
-  strings of nanoseconds; a missing file or a parse error makes Drive refuse to start, or stop
-  at block `A`. Drive then computes the hash of the resulting set (the file with its defaults)
-  as the full consensus parameter commitment hashes it (`HashedParamsV2`), logs it and reports
-  it in its status. The expected hash is also a setting of Drive's configuration, which the node
-  tooling sets per network together with the software it selects; when an expected hash is set
-  and the hash differs, Drive refuses to start, or stops at block `A`, so that an operator learns
-  of it when upgrading rather than at block `A`. Without an expected hash, as on a devnet or a
-  local network, Drive only parses the file and logs the hash. Drive does not check the file in any other
-  way at run time; tests during development check that Tenderdash accepts each file the node
-  tooling ships or generates. A node whose update is refused at block `A` stops with an error
-  that names the activation parameter file.
-* **After that,** every update Drive returns states whole groups, and Drive applies it to its
-  record as Tenderdash merges it: in a validator group, an absent `voting_power_threshold` keeps
-  the value in force, and an explicit `0` is kept as such and selects the quorum default.
-
-Drive writes the record in the transaction of the committed block, in `FinalizeBlock` (or with
-the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
-`ProcessProposal`, since a proposal may not be committed.
-
-The activation parameter file is one value per chain, not per node. Below consensus version 3
-most parameters are not hashed and can differ between nodes, so a file built by each node from
-its own parameters could split the network at block `A`. For mainnet and for testnet the file is
-one reviewed artefact for that chain, shipped with the node tooling and kept in every later
-release, so that a node that joins after activation can execute block `A`. The node tooling
-sets the expected hash of its set together with the file. It carries the parameters in force on that network, with consensus version
-3; the witness parameters take the defaults unless the file states them. The timeout and
-synchrony values are revisited together with `BLOCK_MAX_WITNESS_BYTES` before activation; a
-value chosen then goes into the file. Every other network uses one file too: generated once,
-from a synced node before the upgrade or when the network is created, and given to all its
-nodes.
-Neither the Platform protocol version nor Drive holds a table of these values per network. The
-protocol version holds only the default witness parameters, one set for every network.
-The proposer liveness durations (`proposer_heartbeat`, `proposer_silence`) are explicit
-everywhere. The activation parameter file states them, with the values in effect (1 s and 5 s
-on mainnet today, as `/consensus_params` reports them). A
-genesis document at consensus version 3 states them, since the full consensus parameter
-commitment requires them from consensus version 3 on; for a chain that starts active with a
-genesis below it, they come from the activation parameter file.
-
-The initial protocol version of mainnet and testnet is `INITIAL_PROTOCOL_VERSION`, 1, the first
-Platform protocol version. Every other network takes its initial protocol version from the
-application state of its genesis document, a versioned structure that a later release can
-extend, for example:
-
-```json
-{"version": 1, "initial_protocol_version": 17}
-```
-
-Drive receives these bytes, UTF-8 JSON, in `RequestInitChain.app_state_bytes`; the genesis
-document of Tenderdash holds them base64-encoded in `app_state`, which the node tooling writes.
-Drive MUST refuse to start on bytes that are not such JSON or on a structure version it does not
-know. An absent or empty application state selects the desired protocol version of the
-software. The node tooling always writes the number.
+The values in force come from Drive's parameter record and are committed by the block header:
+the parameter record, the activation parameter file and its defaults, the `InitChain` paths, the
+update of block `A`, later updates and the handling per network are specified by the
+[Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#the-parameter-record).
+This DIP defines the meaning, the bounds and the defaults of the two witness parameters. The
+Parameter Commitment DIP applies the two defaults, `BLOCK_MAX_WITNESS_BYTES` and
+`WITNESS_RETENTION`, where the activation parameter file leaves a witness parameter absent or
+zero, one set for every network.
 
 ### Encoding
 
@@ -556,68 +490,28 @@ the witness are checked where witnesses are checked ([Node obligations](#node-ob
 
 ### Activation
 
-This DIP activates with Platform protocol version `ACTIVATION_VERSION`, by the protocol upgrade
-mechanism of Platform. It needs no deployment on the Core chain.
+This DIP activates in the same hard fork as the
+[Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md), which owns
+`ACTIVATION_VERSION`, block `A`, the activation mechanism, the activation update of block `A`
+(which sets both witness parameters), the `InitChain` rules of a chain that starts active and
+the software requirement of consensus version 3 ([Relation to the Parameter Commitment
+DIP](#relation-to-the-parameter-commitment-dip)). Consensus version 3 comprises the witness
+sidecar of the Tenderdash specification, so that software requirement covers it. The rules that
+concern witnesses:
 
-On a running chain, let `A` be the first block whose protocol version is `ACTIVATION_VERSION`
-or higher while the protocol version of the block before it is lower. This covers an upgrade that skips
-`ACTIVATION_VERSION`.
-
-A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version lower than
-`ACTIVATION_VERSION`. Consensus version 3 activates segregated witness and the full consensus
-parameter commitment together, so a chain does not run consensus version 3 without this DIP.
-
-* Block `A` returns a consensus parameter update with the complete set of the activation
-  parameter file ([Parameters](#parameters)): it sets the Tenderdash consensus version to 3
-  and both witness parameters, from the file or, where the file leaves them out or sets them to
-  zero, the defaults
-  `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`, and states every other parameter. As the update that raises the consensus version to 3, it MUST satisfy the
-  activation rule of the full consensus parameter commitment
-  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), "Activation and
-  ordinary updates"): it supplies all seven parameter groups and every duration field, and an
-  incomplete update is rejected. Block `A` itself has no witness sidecar. Later updates may be
-  partial: Tenderdash merges them into the last complete parameters and hashes the complete
-  result. Every later update of the block group resends both witness parameters, since a block
-  group replaces all four of its fields.
 * A state transition in the split form is valid in a block of height greater than `A`. At a
-  lower height, and at `A`, it MUST be refused without a fee as not active.
+  lower height, and at `A`, it MUST be refused without a fee as not active. Block `A` itself has
+  no witness sidecar.
 * The legacy form stays fully valid after activation, for every kind and every key type,
   post-quantum signatures included. Retiring it, or refusing some signatures in it, is left to
   a later protocol version and is not part of this DIP.
-
-A chain may start with this DIP active. Its consensus parameters at the initial height are
-layered as the Tenderdash specification describes: Tenderdash's defaults, then the genesis
-parameters, then the update Drive returns in `InitChain`, if any, merged as Tenderdash merges
-any update. Drive's `InitChain`:
-
-* checks its input first. If the initial protocol version is lower than `ACTIVATION_VERSION`
-  and `RequestInitChain.consensus_params` has consensus version 3 or higher, or a positive
-  witness parameter, Drive MUST refuse to start, before it builds a response. The rule of the
-  full consensus parameter commitment that a consensus version never decreases is a backstop,
-  not this check;
-* if the initial protocol version is `ACTIVATION_VERSION` or higher and
-  `RequestInitChain.consensus_params` has consensus version 3, MUST refuse to start, with an
-  error that says why, unless both witness parameters are positive and both proposer liveness
-  durations are present; it then takes the
-  parameters as its record and returns no parameter update;
-* if the initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version
-  of the request is below 3, reads the activation parameter file, refuses to start if it is
-  missing, does not parse or, with an expected hash configured, yields another hash, as at
-  block `A`, and returns its complete set as an update that raises the
-  version to 3 and states every group and every duration, the witness parameters from the
-  defaults where the file leaves them out or sets them to zero. Drive keeps that set as its
-  record.
-
-In both cases the result MUST be the complete, validated snapshot that the full consensus
-parameter commitment requires of a chain that starts at consensus version 3.
-
-On such a chain the split form is valid from the initial height, both forms are valid from the
-first block, and the first block may carry a witness sidecar. No block is an activation block:
-the rules above stated in terms of `A` apply to a running chain only.
-
-Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
-block `A` already commits to the new parameters. A validator MUST NOT signal
-`ACTIVATION_VERSION` or a later protocol version before it does.
+* On a chain that starts with this DIP active
+  ([InitChain](dip-consensus-parameter-commitment-platform.md#initchain)) the split form is valid
+  from the initial height, both forms are valid from the first block, and the first block may
+  carry a witness sidecar. No block is an activation block: the rules above stated in terms of
+  `A` apply to a running chain only.
+* Every later update of the block group resends both witness parameters at their values in force
+  ([Later updates](dip-consensus-parameter-commitment-platform.md#block-a-and-later-updates)).
 
 This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` and the block size limit MUST NOT be
 raised, while the ABCI
@@ -625,7 +519,8 @@ transport of Drive cannot carry the largest messages the parameters allow in bot
 `RequestPrepareProposal` and `RequestProcessProposal` for a block of the block size limit with a
 witness sidecar of `BLOCK_MAX_WITNESS_BYTES`, and a proposer's `ResponsePrepareProposal`, which
 carries every transaction and witness of the block, encoding overhead included. The Tenderdash
-specification requires this of both ends of the ABCI connection.
+specification requires this of both ends of the ABCI connection. Because both DIPs activate in
+one hard fork, the Parameter Commitment DIP activates no earlier than this precondition holds.
 
 ### Node obligations
 
@@ -831,6 +726,15 @@ entry but a P2SH one, so a node without the witness can price those; pricing P2S
 their length in the transaction, a change of the format. See [Out of scope](#out-of-scope) and
 [Security Considerations](#security-considerations).
 
+### Why the witness parameters are committed in the block header
+
+`Block.MaxWitnessBytes` and `Block.WitnessRetention` are fields of the block group. A parameter
+outside the hash of the header can differ between nodes without any block showing it, and a node
+with another limit would accept or refuse blocks that others do not. The commitment of the
+Parameter Commitment DIP covers every field of the block group, so the two witness parameters are
+authenticated like the maximum block size. They activate in the same hard fork, so no chain has
+to run witnesses on parameters that the header does not commit.
+
 ### Why state transitions with a shielded bundle are left in the legacy form
 
 A shielded bundle is authorized by a proof and by signatures over a digest of its own. Whether
@@ -843,7 +747,10 @@ that carries a bundle.
 
 * State transitions in the legacy form stay valid, with the id they have today. Identities,
   addresses and keys need no migration.
-* A node that does not implement this DIP cannot follow the chain past block `A`.
+* A node that does not implement this DIP cannot follow the chain past block `A`. The same
+  holds for the Parameter Commitment DIP, which activates with it; its own compatibility rules
+  ([Backwards Compatibility](dip-consensus-parameter-commitment-platform.md#backwards-compatibility))
+  apply to the parameters.
 * A client that does not implement this DIP keeps working with the legacy form.
 * A tool that reads state transitions from blocks finds transactions without signatures after
   activation. To check a signature it needs the witness sidecar of the block, which a node may
@@ -894,6 +801,10 @@ that carries a bundle.
 * **History.** The network relies on archive nodes to keep every witness. If every copy of a
   witness is lost anyway, the authorization of its transition can no longer be shown
   independently. See [What is proven](#what-is-proven).
+* **Witness parameters.** `Block.MaxWitnessBytes` and `Block.WitnessRetention` are authenticated by
+  the commitment of the Parameter Commitment DIP, whose security considerations apply to them
+  ([Security Considerations](dip-consensus-parameter-commitment-platform.md#security-considerations)).
+  A Drive record that differs from the parameters Tenderdash holds is not detected by the header.
 * **Consensus signatures.** This DIP changes no signature of the validators. It does not make
   consensus post-quantum.
 
@@ -914,7 +825,11 @@ accepted it, so a party that may need that proof also keeps the witness.
 
 ## Test Vectors
 
-To be added with the reference implementation:
+To be added with the reference implementation. The vectors of the parameter commitment, of the
+parameter record, of `InitChain` and of the activation parameter file are in the
+[Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#test-vectors).
+
+For witnesses:
 
 * a transaction and its witness for each slot kind, with the witness hash and the transition
   id;
@@ -932,14 +847,6 @@ To be added with the reference implementation:
   declaration;
 * a transaction with a longer `varint` in its declarations, one with an unknown
   `SPLIT_FORM_VERSION`, and one whose declarations give zero slots;
-* a genesis application state with the initial protocol version, as its JSON bytes and as the
-  base64 text of the genesis document, one with an unknown structure version and one that is
-  not JSON, which Drive refuses, and an empty one;
-* a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
-  parameter file, and the complete `InitChain` response that raises it to consensus version 3;
-* an activation parameter file of a running chain with the hash of its set, one without the
-  witness parameters, which take the defaults, and files that Drive refuses: one that does not
-  parse and, with an expected hash configured, one whose set has another hash;
 * a legacy-form and a split-form transition of the same intent, with their two ids.
 
 ## Copyright

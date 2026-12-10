@@ -1,0 +1,827 @@
+<pre>
+  DIP: XXXX
+  Title: Full Consensus Parameter Commitment for Platform
+  Chain: Platform
+  Author(s): Łukasz Klimek
+  Comments-Summary: No comments yet.
+  Status: Draft
+  Type: Standard
+  Created: 2026-12-10
+  License: MIT License
+</pre>
+
+## Table of Contents
+
+1. [Abstract](#abstract)
+1. [Motivation](#motivation)
+1. [Prior Work](#prior-work)
+1. [Specification](#specification)
+    * [Relation to the Segregated Witness DIP](#relation-to-the-segregated-witness-dip)
+    * [Terminology](#terminology)
+    * [Parameters](#parameters)
+    * [Consensus version and the hash rule](#consensus-version-and-the-hash-rule)
+    * [The parameter set](#the-parameter-set)
+    * [Canonical bytes and hash](#canonical-bytes-and-hash)
+    * [Activation and ordinary updates](#activation-and-ordinary-updates)
+    * [Application version](#application-version)
+    * [Initial protocol version](#initial-protocol-version)
+    * [The parameter record](#the-parameter-record)
+    * [The activation parameter file](#the-activation-parameter-file)
+    * [InitChain](#initchain)
+    * [Block A and later updates](#block-a-and-later-updates)
+    * [Per-network handling](#per-network-handling)
+    * [Proposer liveness durations](#proposer-liveness-durations)
+    * [Node requirements](#node-requirements)
+    * [Verifiers and history](#verifiers-and-history)
+    * [Out of scope](#out-of-scope)
+1. [Rationale](#rationale)
+1. [Backwards Compatibility](#backwards-compatibility)
+1. [Security Considerations](#security-considerations)
+1. [Test Vectors](#test-vectors)
+1. [Copyright](#copyright)
+
+## Abstract
+
+Tenderdash consensus version 3 commits to every consensus parameter in the block header.
+Today the hash in the header covers only a few of them, so the rest can differ between nodes,
+or be forged towards a node that takes them from an untrusted source, without any block
+showing it. From consensus version 3 the `ConsensusHash` and `NextConsensusHash` of every header
+hash the complete effective parameters, all seven groups of them, in one canonical encoding.
+The application version leaves the consensus parameters.
+
+This DIP specifies the Platform side of that change:
+
+* the hash rule, the parameter snapshot (`HashedParamsV2`), its canonical encoding and the
+  hash, and the rules an update of the parameters must follow, so that a Platform implementer or
+  verifier can read the commitment without the Tenderdash repository;
+* the removal of the application version from the consensus parameters, and where Platform takes
+  its initial protocol version from instead;
+* how Drive supplies and keeps the parameters: its parameter record, the activation parameter
+  file and its expected hash, the `InitChain` paths of a chain that starts active and of one
+  that starts below consensus version 3, the complete update of block `A`, later updates, the
+  proposer liveness durations, and the handling of the file per network.
+
+It activates with a Platform protocol version and with Tenderdash consensus version 3, in the
+same hard fork as the [Segregated Witness DIP](dip-segregated-witness-platform.md). The
+Tenderdash side is specified in the Tenderdash commitment specification
+([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)), the reference
+specification of the Tenderdash behaviour that this DIP restates.
+
+## Motivation
+
+Before consensus version 3 the parameter hash of a header covers the maximum block size and gas,
+the consensus version and, from consensus version 2, the two proposer liveness timeouts.
+Evidence limits, the validator key types and voting power threshold, the synchrony bounds, the
+other timeouts and the ABCI recheck option are outside it. The application version is a field
+of the version group that the hash never included. A node that takes its parameters from a
+source it does not trust, and a full node or light client that checks a parameter answer
+against a signed header, can verify only that subset; every other value is taken on trust.
+
+A forged value does different damage by parameter:
+
+| Parameter | Forged lower or narrower | Forged higher or wider |
+| --- | --- | --- |
+| `evidence.max_age_num_blocks`, `evidence.max_age_duration` | Rejects valid evidence; halts on a committed block that contains it | Accepts expired evidence; its own proposals that carry it are rejected |
+| `evidence.max_bytes` | Rejects blocks with more evidence; halts on such a committed block | Its proposals with more evidence are rejected |
+| `validator.pub_key_types` | Rejects valid validator updates; halts at the next rotation | Accepts key types that honest nodes reject; it cannot commit alone |
+| `validator.voting_power_threshold` | Lets a minority create prevote quorums (polkas) that unlock honest validators across rounds, see below | Refuses valid prevote quorums and commits, and halts |
+| `synchrony.*` | Treats timely proposals as too early or late and prevotes nil | Accepts untimely proposals |
+| `timeout.*`, except the proposer liveness pair that consensus version 2 hashes | Leaves rounds early and casts more nil votes | Slower rounds; affects its own liveness |
+| `abci.recheck_tx` | Invalid transactions linger in the mempool and in its proposals | Needless `CheckTx` load |
+
+A lowered voting power threshold cannot finalize a commit alone: a commit is a threshold BLS
+signature, which needs the threshold of the quorum's distributed key generation. A prevote
+quorum, the polka that locks and unlocks validators, uses the configurable threshold and
+recovers no signature. A threshold low enough that fewer validators than the strict two thirds
+plus one can reach it therefore lets a small minority create polkas that unlock honest
+validators, so the classic cross-round fork no longer needs a third of the voting power to be
+Byzantine. This is a configuration risk that the existing threshold override of Tenderdash
+([dashpay/tenderdash#1052](https://github.com/dashpay/tenderdash/pull/1052)) permits through
+genesis or a parameter update.
+
+Halting is the common outcome and survives a restart, because the forged values are stored and
+later partial updates replace only the groups they carry. Divergence is the worse case: a node
+that serves clients answers from a different parameter view. A validator with forged parameters
+reduces liveness in proportion to its voting power. Nothing detects the forgery today, because
+the check of a header's `ConsensusHash` covers only the same subset. A network-wide effect needs
+many nodes or validators to take their parameters from the same malicious source. Dash Platform
+does not support state sync, so no Platform node takes parameters from a state provider; the
+commitment gives full nodes and light clients a hash that covers every value
+([Verifiers and history](#verifiers-and-history)).
+
+The same hard fork adds two consensus parameters for witnesses
+([Segregated Witness DIP](dip-segregated-witness-platform.md)). A parameter that limits blocks
+needs to be one that every node provably applies.
+
+## Prior Work
+
+* Full Consensus Parameter Commitment, the Tenderdash specification of this change
+  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), file
+  `spec/consensus/consensus-params-commitment.md`), referred to below as the Tenderdash
+  commitment specification
+* [Segregated Witness for Platform State Transitions](dip-segregated-witness-platform.md), the
+  Segregated Witness DIP, which activates in the same hard fork and uses the commitment for its
+  two witness parameters
+* Segregated witness in Tenderdash
+  ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673)), which defines
+  the two witness fields of the block group
+* Proposer liveness of Tenderdash consensus version 2, which adds the two timeouts that the
+  commitment covers ([Proposer liveness durations](#proposer-liveness-durations))
+* The [Tenderdash ABCI specification](https://github.com/dashpay/tenderdash/blob/master/spec/abci/methods.md),
+  which defines the methods named here: `InitChain`, `PrepareProposal`, `ProcessProposal`,
+  `FinalizeBlock` and `CheckTx`
+* The override of the voting power threshold
+  ([dashpay/tenderdash#1052](https://github.com/dashpay/tenderdash/pull/1052))
+* [Protobuf: serialization is not canonical](https://protobuf.dev/programming-guides/serialization-not-canonical/),
+  on why the encoding below is defined by rules and not by a library setting
+
+## Specification
+
+The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT" and "MAY" in this document are to be
+interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
+
+This DIP restates the normative content of the Tenderdash commitment specification that a
+Platform reader needs, so that it can be read alone. The two are meant to agree; a difference
+between them is a defect in one of them.
+
+### Relation to the Segregated Witness DIP
+
+* Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION`, and at the same
+  Tenderdash consensus version, 3: one hard fork. Neither activates without the other.
+* **Dependency direction.** The Segregated Witness DIP uses the parameter record and the
+  commitment of this DIP for its two witness parameters. This DIP does not depend on witnesses:
+  the commitment treats `block.max_witness_bytes` and `block.witness_retention` as two ordinary
+  integer fields of the block group, and the sidecar, the envelope and every rule about
+  witnesses are in the Segregated Witness DIP.
+* **Owners.** This DIP owns `ACTIVATION_VERSION`, block `A`, the activation mechanism and every
+  rule about the parameter record, the activation parameter file and `InitChain`. The
+  Segregated Witness DIP owns the meaning, the bounds and the default values of the two witness
+  parameters. The one place where this DIP reads a value of that DIP is the default of a witness
+  parameter that the activation parameter file leaves absent or zero
+  ([The activation parameter file](#the-activation-parameter-file)).
+* The hard fork is also held back by the ABCI transport precondition of the Segregated Witness DIP
+  ([Activation](dip-segregated-witness-platform.md#activation)), which this DIP does not repeat.
+
+### Terminology
+
+| Term | Meaning |
+| --- | --- |
+| Consensus version | `Version.ConsensusVersion`, the `consensus_version` field of the version group: the version of the Tenderdash consensus protocol, which selects the hash rule below |
+| FULL, LEGACY | A parameter set is FULL when its consensus version is 3 or higher, and LEGACY when it is lower |
+| Group | One of the seven groups of consensus parameters: block, evidence, validator, version, synchrony, timeout, ABCI |
+| Effective parameters | A validated, fully resolved set of consensus parameters, after the normal ABCI update and completion rules |
+| Update | A consensus parameter update that Drive returns: `consensus_param_updates` of a block, or `ResponseInitChain.consensus_params` |
+| Activation update | An update that raises the consensus version from below 3 to 3 or higher |
+| Complete set | A parameter set that states all seven groups and every duration field, each valid |
+| Snapshot | The `HashedParamsV2` message of effective parameters ([The parameter set](#the-parameter-set)) |
+| Parameter record | Drive's copy of the complete consensus parameters in force ([The parameter record](#the-parameter-record)) |
+| Activation parameter file | The mandatory file from which Drive builds its complete set ([The activation parameter file](#the-activation-parameter-file)) |
+| Block `A` | On a running chain, the first block whose protocol version is `ACTIVATION_VERSION` or higher while the protocol version of the block before it is lower. This covers an upgrade that skips `ACTIVATION_VERSION` |
+| Node tooling | The tooling that installs and configures a Platform node: it configures Drive and Tenderdash and provides the genesis, the activation parameter file and its expected hash |
+| Height `H` | The first height whose current parameters have consensus version 3 or higher. The update that block `A` returns takes effect at `H`, so `H` is `A + 1` |
+
+### Parameters
+
+| Name | Value | Meaning |
+| --- | --- | --- |
+| `ACTIVATION_VERSION` | to be assigned; working value 17 (Platform 5.3), not final | The Platform protocol version that activates this DIP and the Segregated Witness DIP |
+| `INITIAL_PROTOCOL_VERSION` | 1 | The first Platform protocol version, the initial protocol version of mainnet and testnet |
+| `PARAMS_HASH_DOMAIN` | the ASCII string `tenderdash/consensus-params/v2` | The domain prefix of the hash of a snapshot |
+
+### Consensus version and the hash rule
+
+The consensus version selects the hash rule of the parameter set that contains it:
+
+| Effective consensus version | Hash rule for `ConsensusHash` and `NextConsensusHash` |
+| --- | --- |
+| 0, 1 | The legacy hash of Tenderdash (`HashedParams`, fields 1 to 3: block maximum bytes and gas, consensus version), unchanged |
+| 2 | The legacy hash with the proposer liveness timeouts (fields 4 and 5), unchanged |
+| 3 | `FullHash` of the complete snapshot ([Canonical bytes and hash](#canonical-bytes-and-hash)) |
+| Any other value | Rejected |
+
+This table is normative: a later consensus version, even one that keeps the snapshot schema, is
+rejected until a specification gives its hash rule.
+
+Consensus version 3 keeps the behaviour of version 2, including the proposer selection of
+version 1 and proposer liveness, and adds the full commitment. The Segregated Witness DIP
+activates at the same version.
+
+The rule is self-describing: each parameter set is hashed by its own consensus version. In the
+block before `H`, `NextConsensusHash` is computed from the next parameters, which already carry
+version 3, so it uses the full rule while `ConsensusHash` is still legacy. The domain prefix
+starts with the byte `0x74`, with which no legacy encoding starts, so a legacy and a full
+preimage never coincide.
+
+Tenderdash enforces two checks, on genesis, on `InitChain` and on every update:
+
+1. **Known versions only.** A consensus version that is negative or above the highest one the
+   software knows (3 in software that implements this DIP) is rejected.
+2. **Never decrease.** An update whose candidate has a lower consensus version than the current
+   one is rejected. This holds at every height, before and after activation. No supported
+   network has lowered its consensus version (Dash Platform mainnet and testnet started at
+   version 0 and have only raised it), so block sync and replay of their history meet no
+   decrease. It covers `InitChain` too: a `ResponseInitChain.consensus_params` that lowers the
+   consensus version below the genesis value is refused, including a present version group
+   with 0 against a genesis above 0. Protobuf cannot tell an omitted enum inside a present
+   group from an explicit 0, so a present version group with a lower value, including 0, is a
+   decrease; omitting the version group keeps the version.
+
+Activation uses the existing mechanism: Drive returns `consensus_param_updates` with
+`version.consensus_version = 3`. A genesis document without a version group resolves to
+consensus version 0, so LEGACY.
+
+Activation MUST NOT bump `version.BlockProtocol`. `CONSENSUS_VERSION_3` is the only switch. The
+block version in every header is checked against the constant of the binary, state takes that
+constant at genesis and peers must match it, so a bump would make the new binary reject every
+historical block in block sync and replay, and would split the network while nodes upgrade
+instead of switching at height `H`.
+
+### The parameter set
+
+The seven groups and their fields, with the names of the Tenderdash genesis document
+(`consensus_params`):
+
+| Group | Fields |
+| --- | --- |
+| `block` | `max_bytes`, `max_gas`, `max_witness_bytes`, `witness_retention` |
+| `evidence` | `max_age_num_blocks`, `max_age_duration`, `max_bytes` |
+| `validator` | `pub_key_types`, `voting_power_threshold` (optional) |
+| `version` | `consensus` (the consensus version) |
+| `synchrony` | `message_delay`, `precision` |
+| `timeout` | `propose`, `propose_delta`, `vote`, `vote_delta`, `proposer_heartbeat`, `proposer_silence` |
+| `abci` | `recheck_tx` |
+
+`block.max_witness_bytes` and `block.witness_retention` are defined by the Segregated Witness
+DIP; `0` in `max_witness_bytes` forbids witnesses. This DIP commits them and defines nothing
+else about them.
+
+The snapshot, `HashedParamsV2`, is a flat message of effective parameters. The mapping below is
+exhaustive for the seven groups. Durations are signed 64-bit nanosecond counts, and tags 1
+to 19 are contiguous:
+
+| Tag | Snapshot field | Protobuf type | Effective source |
+| --- | --- | --- | --- |
+| 1 | `consensus_version` | `int32` | `version.consensus`; always 3 or higher, so always encoded |
+| 2 | `block_max_bytes` | `int64` | `block.max_bytes` |
+| 3 | `block_max_gas` | `int64` | `block.max_gas` |
+| 4 | `evidence_max_age_num_blocks` | `int64` | `evidence.max_age_num_blocks` |
+| 5 | `evidence_max_age_duration_ns` | `int64` | `evidence.max_age_duration` |
+| 6 | `evidence_max_bytes` | `int64` | `evidence.max_bytes` |
+| 7 | `validator_pub_key_types` | repeated `string` | `validator.pub_key_types`, preserving order |
+| 8 | `validator_voting_power_threshold` | optional `uint64` | `validator.voting_power_threshold`, preserving absence versus explicit zero |
+| 9 | `synchrony_message_delay_ns` | `int64` | `synchrony.message_delay` |
+| 10 | `synchrony_precision_ns` | `int64` | `synchrony.precision` |
+| 11 | `timeout_propose_ns` | `int64` | `timeout.propose` |
+| 12 | `timeout_propose_delta_ns` | `int64` | `timeout.propose_delta` |
+| 13 | `timeout_vote_ns` | `int64` | `timeout.vote` |
+| 14 | `timeout_vote_delta_ns` | `int64` | `timeout.vote_delta` |
+| 15 | `abci_recheck_tx` | `bool` | `abci.recheck_tx` |
+| 16 | `timeout_proposer_heartbeat_ns` | `int64` | `timeout.proposer_heartbeat`, after applying its default |
+| 17 | `timeout_proposer_silence_ns` | `int64` | `timeout.proposer_silence`, after applying its default |
+| 18 | `block_max_witness_bytes` | `int64` | `block.max_witness_bytes`; `0` forbids witnesses |
+| 19 | `block_witness_retention` | `int64` | `block.witness_retention` |
+
+* Tags 16 and 17 commit the proposer liveness pair in effect, as Tenderdash derives it from the
+  parameters: the values that the legacy hash of consensus version 2 commits. An update that
+  names only one of the two clears the other, which is then derived from the named one, not
+  retained. Conformance vectors cover updates that name one, both and neither
+  ([Test Vectors](#test-vectors)). Every set that Drive produces names both
+  ([Proposer liveness durations](#proposer-liveness-durations)).
+* Tags 18 and 19 are fields 4 and 5 of the block group.
+* The `HashedParamsV2` field meanings, tags, wire types and canonical encoding are frozen. A
+  future parameter or a changed interpretation requires a new consensus version with a
+  reviewed hash rule, never a silent omission or mutation of this snapshot. The legacy hash and
+  its historical bytes remain unchanged. The `V2` names the snapshot schema, not a release: a
+  later consensus version may keep this schema or define a new one.
+* Public key types are neither sorted nor deduplicated for the hash: their order is part of the
+  committed value, even if validation treats the list as a membership set. An absent and a zero
+  voting power threshold remain distinct snapshots; resolving a threshold to the quorum
+  default MUST NOT erase the distinction.
+* A duration is converted exactly and MUST be within the range of `int64`; an overflow or an
+  invalid effective value is rejected.
+* Nodes MUST use the same effective parameter values for validation and for the commitment.
+  Neither a response patch, nor pointer addresses, nor JSON, nor local timeout overrides, nor
+  opaque encoded parameter bytes are hashed.
+
+### Canonical bytes and hash
+
+For validated effective parameters `P`:
+
+```text
+FullHash(P) = SHA256(PARAMS_HASH_DOMAIN || 0x00 || EncodeV2(P))
+```
+
+`EncodeV2` is Protobuf wire encoding of the snapshot with these additional rules:
+
+1. Fields are encoded in ascending tag order, each singular field at most once. Repeated
+   strings appear consecutively in their original order.
+1. Tags, lengths, unsigned integers and positive signed integers use the minimal unsigned
+   varint. A negative `int64` is its two's-complement 64-bit value as a ten-byte varint:
+   `block_max_gas = -1` is valid. Zigzag encoding is not used.
+1. A zero scalar that has no presence, a `false` boolean and an absent optional field are
+   omitted. A present optional threshold is encoded even when it is zero. A non-empty repeated
+   list keeps every entry, including an empty string if validation ever permits one; the
+   validation of parameters applies as before.
+1. Strings are valid UTF-8, encoded as their exact bytes without Unicode normalization. The
+   snapshot has no maps, no nested messages and no `Duration` encoding.
+1. A decoder rejects an unknown tag, a duplicate singular field, a wrong wire type, a
+   non-minimal varint, a malformed length, invalid UTF-8 and any byte sequence that differs
+   from the canonical re-encoding. An unsupported effective parameter field is rejected before
+   the snapshot is built, never dropped.
+
+The domain prefix applies to FULL only; it is never applied retroactively to a legacy hash. A
+generic "deterministic Protobuf" setting alone is not a sufficient contract: an implementation
+MUST satisfy these rules and the [test vectors](#test-vectors).
+
+The block header already includes `ConsensusHash` and `NextConsensusHash` in its hash, and that
+hash enters the block id and every vote's signing digest. Authenticating both parameter hashes
+therefore needs no new signature field and no new state id field, and the vote layout, its
+fixed-width height and round encoding and its signing domains are unchanged. Actual evidence
+proofs already contribute to the evidence hash of a block; the commitment adds their
+configurable limits, not a second commitment to the proofs.
+
+### Activation and ordinary updates
+
+On a running chain the parameter hashes around activation are:
+
+| Block height | Current version and `ConsensusHash` | Next version and `NextConsensusHash` |
+| --- | --- | --- |
+| `A - 1` | Below 3, historical hash | Below 3, historical hash |
+| `A` | Below 3, historical hash | 3, `FullHash` of the parameters at `H` |
+| `H` and later | 3 or higher, `FullHash` of its own parameters | 3 or higher, `FullHash` of the next parameters |
+
+The software and the application upgrade MUST be deployed before block `A`, whose candidate
+already needs to construct and validate a full next-parameter commitment.
+
+**The activation update.** The update that raises the consensus version to 3 MUST explicitly
+supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
+Every duration field MUST be supplied; `evidence.max_age_duration` is not nullable, so it counts
+as supplied only when it is valid (positive). Each supplied group is the complete intended
+replacement under the normal update semantics; a zero scalar is an intentional value where valid.
+An update that omits a group or a duration, requires an inherited value that no signed hash
+covers, or fails the normal validation is rejected before the candidate is accepted. The
+completeness check runs before any completion routine can fill an omission, so that an
+unauthenticated legacy value cannot seed the first full snapshot. The proposer and the
+validators MUST derive identical next commitments from the validated candidate before they
+accept it. The one permitted inheritance is an absent voting power threshold, below.
+
+**The voting power threshold.** Below consensus version 3 an update keeps its current behaviour:
+a present validator group replaces the whole group, so an absent threshold clears the override.
+For every update whose merged result is at consensus version 3 or later, the activation update
+included, a present validator group replaces `pub_key_types` and applies its optional
+`voting_power_threshold` by presence:
+
+* absent keeps the value in force;
+* `0` is kept as an explicit zero and clears the override, so the live threshold follows the
+  quorum type (the canonical threshold of the quorum, or the size-based floor of an unknown
+  type);
+* a positive value sets the override.
+
+At consensus version 3 or later the live threshold of the candidate validator set is derived from
+the merged parameters even when membership does not change: a positive value is the live
+threshold, and an unset or zero value gives the quorum-default representation
+(`VotingPowerThreshold = 0`), so a previously copied threshold never survives it. The snapshot
+keeps the merged value, so a never-set threshold and an explicit zero stay distinct while
+selecting the same runtime default. A signed parameter hash MUST NOT coexist with a validator
+set threshold that differs from the merged value. An absent threshold in the activation update
+is permitted because the threshold in force below activation is the locally trusted value of
+the chain's genesis (state sync, where used, pins it to that value), not an unauthenticated one.
+
+**A chain that starts at consensus version 3.** It MUST supply a complete, validated parameter
+snapshot in its genesis and `InitChain`. A genesis at consensus version 3 or later MUST set
+`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly; genesis validation rejects
+it otherwise and Tenderdash fills in no value. Every other duration is either required or, when
+its whole group is omitted, filled with defaults when the genesis loads, so
+`RequestInitChain.consensus_params` carries every duration. A genesis below version 3 may leave
+the pair unset.
+
+**`ResponseInitChain.consensus_params`.** It can start a chain at version 3 or later from a
+genesis below version 3 or without a version group. A response that raises the version from
+below 3 to 3 or later is an activation update: it MUST itself name every group and duration as
+above, including both proposer liveness timeouts. Tenderdash checks the response for
+completeness before merging, because the merged result always holds the genesis values, and
+then validates the genesis parameters merged with the response before it stores them. A
+response to a genesis already at version 3 or later is an ordinary update of the genesis
+snapshot. No response lowers the genesis consensus version.
+
+**Ordinary updates.** After activation an update may be partial. Tenderdash merges it into the
+last complete parameters, keeps the consensus version when the version group is omitted,
+validates the result, including the never-decrease rule, and hashes the complete effective
+value. Unchanged updates produce unchanged hashes, and different partial updates that reach the
+same state produce the same bytes and hash: raw updates are never hashed. Tenderdash persists
+the selected current and next parameters atomically with the block's application state; restart
+and replay recover the original transition.
+
+### Application version
+
+`Version.AppVersion` (field 1 of the version group) is removed from the consensus parameters.
+The legacy hash never included it, so no historical or LEGACY hash changes and the removal needs
+no activation height. For Platform:
+
+1. **The header.** `ResponsePrepareProposal.app_version` is the only source of `Header.Version.App`
+   and MUST be non-zero; Tenderdash already rejects a zero, so a proposer cannot produce a
+   proposal without it. The value enters the signed state id. Tenderdash does not check
+   `Version.App` of a proposal on a non-proposer: Drive MUST verify it in `ProcessProposal`.
+1. **Compatibility.** Field 1 and the name `app_version` are reserved in the version group.
+   Protobuf decoding ignores field 1 sent by an older application in `InitChain`,
+   `PrepareProposal` or `ProcessProposal` updates and in stored parameters. A genesis document
+   that contains `consensus_params.version.app_version` still loads, but the value is ignored and
+   neither passed to `InitChain` nor written back. A generated ABCI client drops the field,
+   which requires a coordinated application release.
+1. **`InitChain`.** `RequestInitChain.consensus_params` carries no application version, and
+   Tenderdash adds no dedicated field for it. Drive MUST determine its initial protocol version
+   itself ([Initial protocol version](#initial-protocol-version)).
+
+This is breaking for Platform, which before this change selects its starting protocol version
+from `RequestInitChain.consensus_params.version.app_version` (the genesis value 1 on mainnet and
+testnet) and falls back to its desired version when the value is 0. Drive MUST determine its
+initial protocol version itself before it upgrades to a Tenderdash without this field.
+Otherwise a node that syncs from genesis starts at the wrong protocol version and halts on an
+app hash mismatch.
+
+An update of the version group from an older application that sets only `app_version` is a
+present group whose consensus version decodes as 0, and the never-decrease rule rejects it.
+Before the removal Platform set both fields in every version group it sent; the group now
+carries only the consensus version.
+
+### Initial protocol version
+
+The initial protocol version of mainnet and testnet is `INITIAL_PROTOCOL_VERSION`. Every other
+network takes its initial protocol version from the application state of its genesis document,
+a versioned structure that a later release can extend, for example:
+
+```json
+{"version": 1, "initial_protocol_version": 17}
+```
+
+Drive receives these bytes, UTF-8 JSON, in `RequestInitChain.app_state_bytes`; the genesis
+document of Tenderdash holds them base64-encoded in `app_state`, which the node tooling writes.
+Drive MUST refuse to start on bytes that are not such JSON or on a structure version it does not
+know. An absent or empty application state selects the desired protocol version of the
+software. The node tooling always writes the number.
+
+### The parameter record
+
+Drive keeps a **parameter record**: the complete consensus parameters in force, every group with
+every duration. The record is kept outside the app hash. Under consensus version 3 every block
+header commits to the complete parameters that Tenderdash holds (`ConsensusHash`, the snapshot
+of [The parameter set](#the-parameter-set)). The header does not authenticate Drive's record
+itself: a record that differs shows only when Drive returns an update built from it, and that
+update is then refused, as is a proposal or vote of a node that applies other parameters.
+
+Drive writes the record in the transaction of the committed block, in `FinalizeBlock` (or with
+the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
+`ProcessProposal`, since a proposal may not be committed.
+
+The Segregated Witness DIP reads the two witness parameters from the record
+([Parameters](dip-segregated-witness-platform.md#parameters)).
+
+### The activation parameter file
+
+At activation Drive reads the **activation parameter file**, which is mandatory: a Tenderdash
+genesis document, the same document as the chain's genesis file, with every default value
+filled in. It carries the chain id; the node tooling ensures that it matches the chain, and
+Drive does not check it. Its JSON names are those of Tenderdash, the witness parameters
+`consensus_params.block.max_witness_bytes` and `consensus_params.block.witness_retention`. Its
+`consensus_params` state the complete set with consensus version 3. A witness parameter that
+the file leaves absent or zero takes its default, which the Platform protocol version defines
+once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the Segregated
+Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)). Every other value
+of the file is taken as given.
+
+Drive reads the file only to build the activation update, but every node that ever executes
+block `A`, at activation or when it syncs or replays the chain later, needs the same file.
+
+Drive takes the path of the file from its configuration, which the node tooling sets when it
+provides the chain's file. A Drive release that contains `ACTIVATION_VERSION` reads the file
+when it starts with a current protocol version below `ACTIVATION_VERSION` (on an empty state,
+in `InitChain` when the start needs the file), and again at block `A`. It parses the file by
+deserializing the genesis JSON into the consensus parameters, with Tenderdash's JSON names and
+durations as decimal strings of nanoseconds; a missing file or a parse error makes Drive refuse
+to start, or stop at block `A`. Drive then computes the hash of the resulting set (the file with
+its defaults) as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
+reports it in its status. The **expected hash** is also a setting of Drive's configuration,
+which the node tooling sets per network together with the software it selects; when an expected
+hash is set and the hash differs, Drive refuses to start, or stops at block `A`, so that an
+operator learns of it when upgrading rather than at block `A`. Without an expected hash, as on
+a devnet or a local network, Drive only parses the file and logs the hash. Drive does not check
+the file in any other way at run time; tests during development check that Tenderdash accepts
+each file the node tooling ships or generates. A node whose update is refused at block `A`
+stops with an error that names the activation parameter file.
+
+### InitChain
+
+The consensus parameters of a chain at its initial height are layered: Tenderdash's defaults,
+then the genesis parameters, then the update Drive returns in `InitChain`, if any, merged as
+Tenderdash merges any update. Drive's `InitChain` handles three cases, in this order:
+
+1. **A start that cannot be active.** If the initial protocol version is lower than
+   `ACTIVATION_VERSION` and `RequestInitChain.consensus_params` has consensus version 3 or
+   higher, or a positive witness parameter, Drive MUST refuse to start, before it builds a
+   response. The rule that a consensus version never decreases is a backstop, not this check.
+1. **A chain that starts with this DIP active and a genesis at consensus version 3.** The
+   initial protocol version is `ACTIVATION_VERSION` or higher and
+   `RequestInitChain.consensus_params` has consensus version 3. Tenderdash has completed the
+   genesis parameters in memory. The genesis states both proposer liveness durations, as the
+   commitment requires of such a genesis. Drive MUST refuse to start, with an error that says
+   why, unless both witness parameters are positive and both proposer liveness durations are
+   present. It then takes the parameters as its record and returns no parameter update.
+1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
+   initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
+   request is below 3, as the node tooling writes the genesis today, with no version group.
+   The protocol version forces the upgrade in `InitChain`: Drive reads the activation parameter
+   file, the same mandatory file as on a running chain, refuses to start if it is missing, does
+   not parse or, with an expected hash configured, yields another hash, as at block `A`, and
+   returns its complete set as its `InitChain` response. The response raises the consensus
+   version to 3 and states every group and every duration as the file states them, the witness
+   parameters from the defaults where the file leaves them out or sets them to zero. Tenderdash
+   treats that response as an activation update and validates the genesis merged with it. Drive
+   keeps the set it returned as its record.
+
+In both active cases the result MUST be the complete, validated snapshot that the commitment
+requires of a chain that starts at consensus version 3. On such a chain no block is an
+activation block: the rules of this DIP stated in terms of block `A` apply to a running chain
+only.
+
+### Block A and later updates
+
+**Block `A`.** Block `A` returns a consensus parameter update with the complete set of the
+activation parameter file: it sets the consensus version to 3 and both witness parameters,
+from the file or, where the file leaves them out or sets them to zero, from the defaults of the
+Segregated Witness DIP, and states every other parameter. As the update that raises the
+consensus version to 3 it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
+it supplies all seven groups and every duration field, and an incomplete update is rejected.
+Drive keeps the set it returned as its record, written as
+[The parameter record](#the-parameter-record) states.
+
+**Later updates.** Later updates may be partial: Tenderdash merges them into the last complete
+parameters and hashes the complete result. Every update Drive returns states whole groups, and
+Drive applies it to its record as Tenderdash merges it: in a validator group, an absent
+`voting_power_threshold` keeps the value in force, and an explicit `0` is kept as such and
+selects the quorum default. A block group replaces all four of its fields, so every later update
+of the block group resends both witness parameters at their values in force; a block group that
+leaves them out would reset them to zero, which forbids witnesses.
+
+### Per-network handling
+
+The activation parameter file is one value per chain, not per node. Below consensus version 3
+most parameters are not hashed and can differ between nodes, so a file built by each node from
+its own parameters could split the network at block `A`. For mainnet and for testnet the file is
+one reviewed artefact for that chain, shipped with the node tooling and kept in every later
+release, so that a node that joins after activation can execute block `A`. The node tooling
+sets the expected hash of its set together with the file. It carries the parameters in force on
+that network, with consensus version 3; the witness parameters take the defaults unless the file
+states them. The timeout and synchrony values are revisited together with the witness limits
+before activation ([Parameters](dip-segregated-witness-platform.md#parameters) of the
+Segregated Witness DIP); a value chosen then goes into the file. Every other network uses one
+file too: generated once, from a synced node before the upgrade or when the network is
+created, and given to all its nodes.
+
+Neither the Platform protocol version nor Drive holds a table of these values per network. The
+protocol version holds only the default witness parameters, one set for every network.
+
+### Proposer liveness durations
+
+The proposer liveness pair is the two durations of the timeout group that Tenderdash consensus
+version 2 introduced: `proposer_heartbeat`, how often the proposer of a round that waits for
+transactions sends a heartbeat, and `proposer_silence`, how long a validator waits without a
+heartbeat before it votes to skip the round.
+
+The durations are explicit everywhere. The activation parameter file states them, with the values in effect (1 s and 5 s
+on mainnet today, as `/consensus_params` reports them). A genesis document at consensus version
+3 states them, since the commitment requires them from consensus version 3 on; for a chain that
+starts active with a genesis below it, they come from the activation parameter file.
+
+### Node requirements
+
+Every node MUST run software that implements Tenderdash consensus version 3 before block `A`:
+block `A` already commits to the new parameters. A validator MUST NOT signal
+`ACTIVATION_VERSION` or a later protocol version before it does.
+
+A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version lower than
+`ACTIVATION_VERSION`. Consensus version 3 activates this DIP and the Segregated Witness DIP
+together, so a chain does not run consensus version 3 without both.
+
+Both DIPs activate by the protocol upgrade mechanism of Platform; they need no deployment on the
+Core chain.
+
+Tenderdash does not activate consensus version 3 until the runtime of the full hash, the
+never-decrease check, the version-3 proposer selection and the witness fields of the block
+group are implemented; any parameter merged before activation is added to the snapshot mapping
+before it is frozen, and every merged legacy hash variant is preserved for replay.
+
+### Verifiers and history
+
+State sync is unsupported in Tenderdash for Dash Platform and out of scope of this DIP: nothing
+here requires a state provider to authenticate parameters, and a node that uses state sync gets
+no guarantee from the commitment.
+
+A light client or other verifier that checks parameters MUST select the hash rule from the
+consensus version of the signed header, verify the parameters against that header's hash, and
+reject mismatches and unknown versions. A claimed version is authenticated only by reproducing
+the signed hash under the rule it selects. It authenticates parameters at the height whose
+`ConsensusHash` is used; if it uses the `NextConsensusHash` of a prior header, it binds it to
+the successor height. It MUST NOT infer authenticity from structural validation, a claimed
+response height or a claimed version of 3 or higher. It keeps Dash Core quorum membership, key
+and quorum hash verification: the hash of the validator set alone does not commit every member
+or a voting power override.
+
+For LEGACY history, the existing genesis-threshold and quorum-binding defenses stay; FULL is no
+reason to weaken the verification of old blocks. Each historical hash variant stays applicable
+to its original protocol and height. A client that does not know consensus version 3 cannot
+safely follow activation: interoperability is an upgrade requirement, not a fallback to legacy
+verification. A FULL mutable threshold is authenticated at each required height with its
+validator context and is not pinned to the genesis value.
+
+### Out of scope
+
+* **State sync.** See [Verifiers and history](#verifiers-and-history).
+* **Signer-count attestation.** A threshold BLS signature proves recovery under the quorum key;
+  it does not prove that a raised application voting power threshold was met by enough distinct
+  signers. Attesting the signer count is a separate issue.
+* **Authentication of Drive's parameter record.** The header commits to the parameters that
+  Tenderdash holds, not to the record that Drive keeps ([The parameter record](#the-parameter-record)).
+* **Witness rules.** Everything about witnesses is in the
+  [Segregated Witness DIP](dip-segregated-witness-platform.md).
+
+## Rationale
+
+### Why commit every parameter
+
+Every value that the legacy hash leaves out is taken on trust by a node or a verifier that gets
+its parameters from anyone but its own genesis ([Motivation](#motivation)). Committing all seven
+groups, every field of them, closes the gap in one rule instead of one per parameter. A
+parameter that a later protocol version adds needs a new consensus version with a reviewed hash
+rule, so that it is never left out silently.
+
+### Why a flat snapshot with a domain prefix
+
+One flat message with contiguous tags, one canonical encoding and a domain prefix is simple to
+reproduce in any language and cannot collide with the legacy encoding. The encoding is defined
+by rules because a Protobuf serializer alone does not define one unique byte string, and a
+commitment needs exactly one.
+
+### Why the consensus version selects the rule, and never decreases
+
+Each parameter set is hashed by its own consensus version, so the header of block `A` can commit
+to the next parameters under the full rule while it commits to the current ones under the
+legacy rule, and history keeps its original hashes. A parameter update that lowers the
+consensus version is rejected, so no update silently downgrades the rule under which
+parameters are verified.
+
+### Why the activation update is complete
+
+A partial activation update would take the values it leaves out from parameters that no signed
+hash covers, and an unauthenticated earlier value could seed the first full snapshot. Requiring
+every group and every duration, and checking completeness before any completion routine runs,
+rules that out. The voting power threshold is the one permitted inheritance, because the value
+in force before activation is the locally trusted genesis value.
+
+### Why the application version leaves the parameters
+
+The application version was never part of the hash, and the block header takes it from
+`ResponsePrepareProposal.app_version`, which makes it the only source of `Header.Version.App`.
+Removing it from the parameters therefore needs no activation height. Platform selected its
+starting protocol version from it, so Platform has to get the initial protocol version
+elsewhere ([Initial protocol version](#initial-protocol-version)); otherwise a node that syncs from
+genesis would start at the wrong protocol version and halt on an app hash mismatch.
+
+### Why one activation parameter file per chain, with an expected hash
+
+Below consensus version 3 most parameters are not hashed, so two nodes can hold different
+values without any block showing it. A file built by each node from its own parameters could
+make the nodes submit different complete sets at block `A`, and the network would split. One
+reviewed file per chain makes the set at block `A` a property of the chain. Every node that ever
+executes block `A` needs it, including a node that joins after activation, which is why the node
+tooling keeps it in every later release. The file has the format of a Tenderdash genesis
+document, so it needs no format of its own. The expected hash is a check by the operator, not a
+consensus rule: it tells an operator at upgrade time, not at block `A`, that a node would
+submit another set.
+
+## Backwards Compatibility
+
+* A node that does not implement this DIP cannot follow the chain past block `A`: block `A`
+  already commits to the new parameters, and its header carries a full next-parameter hash that
+  an older node cannot reproduce.
+* A client or light client that does not know consensus version 3 cannot verify headers from
+  block `A` on, and has no fallback to legacy verification.
+* The hashes of all blocks before `A` are unchanged: LEGACY history keeps its original hash
+  variants, and the removal of the application version changes no legacy hash.
+* A genesis document that contains `consensus_params.version.app_version` still loads and the
+  value is ignored. An older application that sends an update of the version group without a
+  consensus version has it rejected as a decrease.
+* A Drive release that implements this DIP no longer takes its initial protocol version from
+  the application version of `RequestInitChain`. The node tooling provides the initial
+  protocol version of every network that is not mainnet or testnet in the genesis application
+  state, and the activation parameter file and its expected hash of every network.
+* The Segregated Witness DIP activates in the same hard fork and is specified separately.
+
+## Security Considerations
+
+* **Unauthenticated parameters.** Before consensus version 3, a parameter outside the legacy
+  hash can differ between nodes and be forged towards a node that takes it from an untrusted
+  source. The effect is described in [Motivation](#motivation); the complete commitment closes
+  it for full nodes and light clients, and Platform has no state sync that would take
+  parameters from a provider.
+* **Substituted snapshot.** Any change of an effective parameter changes the hash, including an
+  evidence limit, a timeout or the presence of a voting power threshold. A parameter answer
+  whose snapshot does not reproduce the signed hash is rejected.
+* **Voting power threshold.** A low threshold lets a small minority create polkas that unlock
+  honest validators. The commitment makes the threshold, and whether it was explicitly set,
+  part of what is signed, and the live threshold of a validator set is derived from the merged
+  parameters, so that a copied threshold never survives an update. The commitment does not
+  attest how many validators signed.
+* **A record that differs.** Drive's parameter record is not authenticated by the header. A node
+  with a different record builds updates that Tenderdash refuses, and a node that applies other
+  parameters has its proposals and votes refused; the failure shows at the first update that
+  depends on the difference, not before.
+* **A file that differs between nodes.** Each node builds the activation update from its own
+  file. The file is therefore one reviewed artefact per chain, with an expected hash set
+  by the node tooling; a node with another set stops at start-up, or at block `A`, with an error
+  that names the file, and an update that Tenderdash refuses at block `A` stops the node.
+* **Collision between rules.** The domain prefix starts with a byte (`0x74`) with which no
+  legacy encoding starts, so a legacy and a full preimage cannot coincide, and the canonical
+  encoding admits one byte string per set of parameters.
+* **Unknown versions.** An unknown consensus version, an unsupported parameter field or a
+  non-canonical snapshot fails closed: it is never silently downgraded and a new parameter is
+  never silently omitted.
+* **The proposal's application version.** Tenderdash does not check `Version.App` of a
+  proposal on a non-proposer, so Drive's check in `ProcessProposal` is the only one.
+* **A wrong initial protocol version.** A node that starts from genesis with another initial
+  protocol version than the chain's halts on an app hash mismatch. This is why Drive refuses
+  to start on an application state it cannot read ([Initial protocol version](#initial-protocol-version)).
+
+## Test Vectors
+
+Cross-language conformance vectors of the Tenderdash commitment specification are in
+[`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/b4f0bd2bb379d25d2bed81a07b1be4d4a06178f7/spec/consensus/consensus-params-commitment-vectors.json):
+valid complete snapshots with their encodings and hashes, and invalid encodings with the reason
+each is refused. An implementation MUST reproduce them. One of the valid vectors, whose block
+group sets the two witness limits to illustrative values:
+
+```json
+{
+  "block": {"max_bytes": "22020096", "max_gas": "-1", "max_witness_bytes": "1048576", "witness_retention": "100000"},
+  "evidence": {"max_age_num_blocks": "100000", "max_age_duration": "172800000000000", "max_bytes": "1048576"},
+  "validator": {"pub_key_types": ["bls12381"]},
+  "version": {"consensus": "3"},
+  "synchrony": {"precision": "505000000", "message_delay": "12000000000"},
+  "timeout": {"propose": "3000000000", "propose_delta": "500000000", "vote": "1000000000", "vote_delta": "500000000", "proposer_heartbeat": "2000000000", "proposer_silence": "10000000000"},
+  "abci": {"recheck_tx": true}
+}
+```
+
+```text
+EncodeV2 = 0803108080c00a18ffffffffffffffffff0120a08d06288080f89492a527308080403a08626c7331323338314880f085da2c50c0e0e6f0015880bcc1960b6080cab5ee01688094ebdc037080cab5ee017801800180a8d6b907880180c8afa02590018080409801a08d06
+FullHash = 6d92bc5f771ce3676f7be5490025dbff5954f3ba99047ea7c7eef26f42d78c73
+```
+
+The vectors cover, and an implementation tests:
+
+* every mapped scalar and each list element and its order mutated, a nil, a present zero and a
+  positive threshold, `max_gas = -1`, the omission of zero values, duration and integer
+  boundaries, and a non-ASCII key type in its two Unicode normal forms: every effective change
+  changes the hash;
+* a liveness pair named in both fields, only in the heartbeat, only in the silence and in
+  neither;
+* invalid encodings that are refused: empty, a consensus version below 3 or unknown, a
+  duplicate singular field, an unknown tag, descending tags, a non-minimal varint, an explicit
+  zero scalar or `false`, a wrong wire type, a truncated length and invalid UTF-8;
+* different partial updates that reach the same state hash equally; omitted groups and durations
+  retain their values only after activation; an invalid value, an unknown consensus version, an
+  unsupported field and any decrease of the consensus version, including a present version
+  group with 0, fail closed;
+* a complete update returned by block `A` is accepted and an incomplete one is rejected; the
+  current and next hashes at `A - 1`, `A` and `H` agree across the proposer, the validators,
+  the stored state and RPC; with unchanged members an update with an absent threshold keeps a
+  positive override, `0` clears it and resets the derived threshold, and a positive value
+  replaces it, an update without a validator group keeps it, and below consensus version 3 a
+  present validator group with an absent threshold still clears the override;
+* a complete genesis at consensus version 3; an `InitChain` response that raises the version
+  from below 3 checked for completeness on its own (complete accepted, an absent threshold
+  keeps the genesis value, a missing group or duration rejected); a response that lowers the
+  genesis consensus version rejected, whatever the genesis version;
+* a proposal with a zero `app_version` rejected, legacy hashes unchanged, and field 1 from an old
+  application, and in genesis JSON, ignored;
+* replay and restart before, at and after `H`, with unchanged historical signatures and block
+  ids, and a persisted consensus version and optional threshold that survive a round trip.
+
+To be added with the reference implementation, for Drive:
+
+* a genesis application state with the initial protocol version, as its JSON bytes and as the
+  base64 text of the genesis document, one with an unknown structure version and one that is
+  not JSON, which Drive refuses, and an empty one;
+* a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
+  parameter file, and the complete `InitChain` response that raises it to consensus version 3;
+* a genesis at consensus version 3 with both witness parameters positive and both proposer
+  liveness durations, which Drive takes as its record with no update, and ones that Drive
+  refuses: with a witness parameter that is not positive, without a proposer liveness duration,
+  and a start below `ACTIVATION_VERSION` whose request has consensus version 3 or a positive
+  witness parameter;
+* an activation parameter file of a running chain with the hash of its set, one without the
+  witness parameters, which take the defaults, and files that Drive refuses: one that does not
+  parse and, with an expected hash configured, one whose set has another hash.
+
+## Copyright
+
+Copyright (c) 2026 Dash Core Group, Inc. [Licensed under the MIT License](https://opensource.org/licenses/MIT)
