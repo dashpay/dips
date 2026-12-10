@@ -186,8 +186,8 @@ support state sync.
   and returns its complete set as its `InitChain` response, at consensus version 3, with every
   duration and the witness parameters filled from the defaults where the file leaves them out
   or sets them to zero.
-  Tenderdash treats that response as an activation update, which names every duration, and
-  validates the genesis merged with it. Drive keeps the set it returned as its record.
+  Tenderdash treats that response as an activation update, which names every parameter group and
+  every duration, and validates the genesis merged with it. Drive keeps the set it returned as its record.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
   file**, which is mandatory: a Tenderdash genesis document, the same document as the chain's
   genesis file, with every default value filled in. It carries the chain id; the node tooling
@@ -220,7 +220,8 @@ support state sync.
   tooling ships or generates. A node whose update is refused at block `A` stops with an error
   that names the activation parameter file.
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
-  record.
+  record as Tenderdash merges it: in a validator group, an absent `voting_power_threshold` keeps
+  the value in force and `0` clears it.
 
 Drive writes the record in the transaction of the committed block, in `FinalizeBlock` (or with
 the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
