@@ -391,7 +391,7 @@ before a proof is checked for it.
 - **Stored format.** A data directory of a node with this code differs only in states that
   carry `pq`.
 - **Clients.** Platform and light clients see no new field in the simplified list.
-  `protx info`, `list` and `diff` show `state.pq`.
+  `protx info`, `list` and `listdiff` show `state.pq`.
 - **Wallets and hardware.** Wallets sign the consent text with `signmessage`. A hardware wallet
   that shows only a hash requires the user to compute it on a second machine.
 - **Open before mainnet.**
