@@ -95,7 +95,7 @@ block loses no guarantee that names a transition by its id.
 * [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md), referred to below as the Parameter
   Commitment DIP: the commitment of all consensus parameters in the block header, Drive's
   parameter record and the activation of Tenderdash consensus version 3, the hard fork that
-  activates this DIP together with it. Its Tenderdash specification is
+  activates this DIP together with it. The Tenderdash side of it is specified in
   [dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)
 
 The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
@@ -110,16 +110,18 @@ interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 ### Relation to the Parameter Commitment DIP
 
-* Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION`, and at the same
-  Tenderdash consensus version, 3: one hard fork. Neither activates without the other.
+* Both DIPs activate in one hard fork, as the Parameter Commitment DIP states in its
+  [Relation to the Segregated Witness DIP](dip-consensus-parameter-commitment-platform.md#relation-to-the-segregated-witness-dip),
+  and each lists the other in its `Requires` header.
 * **Dependency direction.** This DIP uses the parameter record and the commitment of the
   Parameter Commitment DIP for its witness parameters. The Parameter Commitment DIP does not
-  depend on witnesses: it commits `Block.MaxWitnessBytes` and `Block.WitnessRetention` as two
-  ordinary fields of the block group.
+  depend on the witness format or the sidecar: it commits `Block.MaxWitnessBytes` and
+  `Block.WitnessRetention` as two ordinary fields of the block group, and it states the three
+  rules about them that its Relation section lists.
 * **Owners.** The Parameter Commitment DIP owns `ACTIVATION_VERSION`, block `A` (the activation
   block of a running chain), the activation mechanism, the parameter record, the activation
-  parameter file and `InitChain`. This DIP owns the meaning, the bounds and the defaults of the
-  two witness parameters, and every rule about witnesses.
+  parameter file and `InitChain`, including those three rules. This DIP owns the meaning, the
+  bounds and the defaults of the two witness parameters, and every other rule about witnesses.
 
 ### Terminology
 
@@ -508,10 +510,9 @@ concern witnesses:
 * On a chain that starts with this DIP active
   ([InitChain](dip-consensus-parameter-commitment-platform.md#initchain)) the split form is valid
   from the initial height, both forms are valid from the first block, and the first block may
-  carry a witness sidecar. No block is an activation block: the rules above stated in terms of
-  `A` apply to a running chain only.
-* Every later update of the block group resends both witness parameters at their values in force
-  ([Later updates](dip-consensus-parameter-commitment-platform.md#block-a-and-later-updates)).
+  carry a witness sidecar.
+* How later updates of the block group keep the two witness parameters is in
+  [Block A and later updates](dip-consensus-parameter-commitment-platform.md#block-a-and-later-updates).
 
 This DIP MUST NOT activate, and `BLOCK_MAX_WITNESS_BYTES` and the block size limit MUST NOT be
 raised, while the ABCI
