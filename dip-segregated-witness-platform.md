@@ -184,8 +184,8 @@ support state sync.
   today with no version group, the protocol version forces the upgrade in `InitChain`: Drive
   reads the activation parameter file (below), the same mandatory file as on a running chain,
   and returns its complete set as its `InitChain` response, at consensus version 3, with every
-  duration and the witness parameters filled from the defaults where the file leaves them out
-  or sets them to zero.
+  group and every duration as the file states them, and the witness parameters from the defaults
+  where the file leaves them out or sets them to zero.
   Tenderdash treats that response as an activation update, which names every parameter group and
   every duration, and validates the genesis merged with it. Drive keeps the set it returned as its record.
 * **A chain that reaches block `A`.** At activation Drive reads the **activation parameter
@@ -221,7 +221,7 @@ support state sync.
   that names the activation parameter file.
 * **After that,** every update Drive returns states whole groups, and Drive applies it to its
   record as Tenderdash merges it: in a validator group, an absent `voting_power_threshold` keeps
-  the value in force and `0` clears it.
+  the value in force, and an explicit `0` is kept as such and selects the quorum default.
 
 Drive writes the record in the transaction of the committed block, in `FinalizeBlock` (or with
 the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
