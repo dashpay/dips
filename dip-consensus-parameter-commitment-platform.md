@@ -771,7 +771,7 @@ submit another set.
 ## Test Vectors
 
 Cross-language conformance vectors of the Tenderdash commitment specification are in
-[`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/b4f0bd2bb379d25d2bed81a07b1be4d4a06178f7/spec/consensus/consensus-params-commitment-vectors.json):
+[`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/feat/consensus-params-v3-hash/spec/consensus/consensus-params-commitment-vectors.json):
 valid complete snapshots with their encodings and hashes, and invalid encodings with the reason
 each is refused. An implementation MUST reproduce them. One of the valid vectors, whose block
 group sets the two witness limits to illustrative values:
