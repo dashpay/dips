@@ -410,7 +410,7 @@ snapshot. No response lowers the genesis consensus version.
 last complete parameters, keeps the consensus version when the version group is omitted,
 validates the result, including the never-decrease rule, and hashes the complete effective
 value. Unchanged updates produce unchanged hashes, and different partial updates that reach the
-same state produce the same bytes and hash: raw updates are never hashed. 
+same state produce the same bytes and hash: raw updates are never hashed.
 
 ### Application version
 
@@ -602,8 +602,6 @@ together, so a chain does not run consensus version 3 without both.
 
 Both DIPs activate by the protocol upgrade mechanism of Platform; they need no deployment on the
 Core chain.
-
-
 
 ### Verifiers and history
 
