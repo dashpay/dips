@@ -14,3 +14,30 @@ Here is a table of current feature paths and any associated DIP. Future DIPs may
 Note: all DIP 0009 paths are of the format: `m / 9' / coin_type' / feature' / *`
 
 \* Where applicable, the feature index matches the number of the DIP that defines the feature(s)
+
+## Registered Key Types
+
+Some features have a hardened key type level. Its value is the key type number of Dash Platform. The tree is the derivation tree the key type uses, as defined in [Derivation of Post-Quantum and P-384 Keys in Hierarchical Deterministic Wallets](../dip-quantumexplorer-pq-key-derivation.md). A path in the hardened tree or in the P-384 tree does not name a BIP32 node.
+
+| Key Type | Scheme | Tree |
+| -------- | ------ | ---- |
+| `0'` | ECDSA (secp256k1) | BIP32 |
+| `1'` | BLS (bls12381) | See [DIP 0013](../dip-0013.md) |
+| `5'` | ML-DSA-65 | Hardened tree |
+| `6'` | ML-KEM-768 | Hardened tree |
+| `7'` | ML-KEM-1024 | Hardened tree |
+| `8'` | SLH-DSA-SHA2-128s | Hardened tree |
+| `9'` | ML-DSA-65, public key stored as a hash | Hardened tree |
+| `10'` | ECDSA (NIST P-384) | P-384 tree |
+| `11'` | ML-DSA-65 with ECDSA (NIST P-384), composite | Hardened tree |
+| `12'` | ML-DSA-44 | Hardened tree |
+
+The key types `5'` to `12'` are located in the following sub-paths:
+
+| Feature Index | Tree | Sub-path |
+| ------------- | ---- | -------- |
+| `5'` | Hardened tree | `0'/key type'/identity index'/key index'` - Identity Authentication<br>`6'/key type'/identity id'/request id'` - Application Session Authentication<br>`7'/key type'/identity id'/contract id'/key purpose'/rotation'` - Application Encryption |
+| `5'` | P-384 tree | `0'/10'/identity index'/key index'` - Identity Authentication |
+| `15'` | P-384 tree | `account'/10'/user id/friend id/index` - DashPay Incoming Funds |
+| `17'` | Hardened tree | `account'/key_class'/key type'/index'` - Platform Payment Addresses |
+| `17'` | P-384 tree | `account'/key_class'/10'/index` - Platform Payment Addresses |
