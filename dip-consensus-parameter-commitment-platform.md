@@ -5,10 +5,9 @@
   Author(s): Łukasz Klimek
   Comments-Summary: No comments yet.
   Status: Draft
-    Type: Standard
+  Type: Standard
   Created: 2026-12-10
   Requires: Segregated Witness for Platform State Transitions
-
   License: MIT License
 </pre>
 
@@ -149,10 +148,10 @@ The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT" and "MAY" in this docum
 interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 
 This DIP is normative for the hash rule, the snapshot, the canonical encoding and hash, the
-activation and update rules and the Platform side, and can be read alone. The Tenderdash commitment specification specifies the Tenderdash implementation of them: where
-the code stands, ABCI semantics, the order of validation, genesis handling and node behaviour. It
-points here for the rules, and where it repeats one because the implementation needs it, this DIP
-wins.
+activation and update rules and the Platform side, and can be read alone. The Tenderdash
+commitment specification specifies the Tenderdash implementation of them: where the code stands,
+ABCI semantics, the order of validation, genesis handling and node behaviour. It points here for
+the rules, and where it repeats one because the implementation needs it, this DIP wins.
 
 ### Relation to the Segregated Witness DIP
 
@@ -305,7 +304,7 @@ to 19 are contiguous:
   consensus version 2 commits. A duration of 0 means that the parameter does not name it, and the
   pair in effect is derived from the stored pair as follows, in integer nanoseconds:
   * neither is named: the heartbeat is 1 s and the silence is 5 s;
-  * only the silence is named: the heartbeat is the smaller of 1 s and the silence divided by 5;
+  * only the silence is named: the heartbeat is the smaller of 1 s and the silence divided by 5, rounded down;
   * only the heartbeat is named: the silence is the larger of 5 s and 5 times the heartbeat, and
     the largest `int64` where 5 times the heartbeat would overflow;
   * both are named: as named.
@@ -357,10 +356,10 @@ FullHash(P) = SHA256(PARAMS_HASH_DOMAIN || 0x00 || EncodeV2(P))
 1. Strings are valid UTF-8, encoded as their exact bytes without Unicode normalization. The
    snapshot has no maps, no nested messages and no `Duration` encoding.
 1. A decoder rejects an unknown tag, a duplicate singular field, a wrong wire type, a
-      non-minimal varint, a malformed length, invalid UTF-8, a snapshot whose `consensus_version`
+   non-minimal varint, a malformed length, invalid UTF-8, a snapshot whose `consensus_version`
    is absent, below 3 or not a known version, and any byte sequence that differs from the
-   canonical re-encoding. An unsupported effective parameter field is rejected before
-   the snapshot is built, never dropped.
+   canonical re-encoding. An unsupported effective parameter field is rejected before the
+   snapshot is built, never dropped.
 
 The domain prefix applies to FULL only; it is never applied retroactively to a legacy hash. A
 generic "deterministic Protobuf" setting alone is not a sufficient contract: an implementation
@@ -564,8 +563,8 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3. On such a chain no block is an
-activation block: the rules of this DIP stated in terms of block `A` apply to a running chain
-only.
+activation block: the rules of this DIP and of the Segregated Witness DIP stated in terms of
+block `A` apply to a running chain only.
 
 ### Block A and later updates
 
@@ -595,8 +594,10 @@ one reviewed artefact for that chain, shipped with the node tooling and kept in 
 release, so that a node that joins after activation can execute block `A`. The node tooling
 sets the expected hash of its set together with the file. It carries the parameters in force on
 that network, with consensus version 3; the witness parameters take the defaults unless the file
-states them. The timeout and synchrony values are revisited together with `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation ([Parameters](dip-segregated-witness-platform.md#parameters) of the
-Segregated Witness DIP); a value chosen then goes into the file. Every other network uses one
+states them. The timeout and synchrony values are revisited together with
+`BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
+([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
+value chosen then goes into the file. Every other network uses one
 file too: generated once, from a synced node before the upgrade or when the network is
 created, and given to all its nodes.
 

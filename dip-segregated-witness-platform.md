@@ -58,8 +58,8 @@ block ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673
 
 The witness limits are consensus parameters. They are committed in the block header, held in
 Drive's parameter record and set at activation as the
-[Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md) DIP (the Parameter Commitment DIP)
-specifies. Both DIPs activate in the same hard fork.
+[Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md)
+DIP (the Parameter Commitment DIP) specifies. Both DIPs activate in the same hard fork.
 
 ## Motivation
 
@@ -92,10 +92,10 @@ block loses no guarantee that names a transition by its id.
 * Segregated witness in Tenderdash, the draft specification and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
   as the Tenderdash specification
-* [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md), referred to below as the Parameter
-  Commitment DIP: the commitment of all consensus parameters in the block header, Drive's
-  parameter record and the activation of Tenderdash consensus version 3, the hard fork that
-  activates this DIP together with it. The Tenderdash side of it is specified in
+* [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md),
+  referred to below as the Parameter Commitment DIP: the commitment of all consensus parameters in
+  the block header, Drive's parameter record and the activation of Tenderdash consensus version 3,
+  the hard fork that activates this DIP together with it. The Tenderdash side of it is specified in
   [dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)
 
 The post-quantum address types (P2PQKH and P2PQSH) and the key types this DIP names by number
