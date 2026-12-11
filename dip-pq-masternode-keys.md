@@ -298,7 +298,11 @@ unchanged.
   for that lock), and when a transaction arrives that a lock was waiting for (it is treated as a
   transaction without a lock). In a block the masternode is looked up in the list of the block's
   parent, otherwise in the tip's. A node that cannot read that list, or does not yet know the
-  block to be final, lets a lock it holds bind until it can.
+  block to be final, lets a lock it holds bind until it can. A lock that arrives for a
+  transaction that spends from an unconfirmed transaction one of whose inputs is such a
+  collateral, while none of the lock's own inputs is, is neither taken nor removed: that
+  transaction may still be mined below `S + K`, and the lock then binds. The node judges the
+  lock again after every block it connects and takes it once that transaction is mined.
 
 So a lock on a spend of the collateral and a chain in which an address was set afterwards
 exclude each other while the choice is open, by the rule that decides between a lock and a
@@ -321,19 +325,9 @@ node has at the moment it asks. The following remain, each with the condition it
   blocks than that depth, while a node that still holds the lock judges a replacing block by its
   parent and can refuse it. This needs a lock that a node kept next to the block at `S` (from
   blocks connected without checking them against locks) and no ChainLock on that block.
-- A lock on a transaction that spends from a spend of the collateral is dropped by a node that
-  sees the lock while that spend is unconfirmed and the block at `S` is final, and is held by a
-  node that sees it after the spend confirmed. The first node does not take the lock again. This
-  needs a spend of the collateral that does not pay the address, made after `S` and confirmed
-  below `S + K`.
 - A block that a node refused for a lock is not reconsidered when the lock stops binding, until
   a ChainLock on that block or on a later block of its branch. This needs a lock kept next to
   the block at `S` that was not yet final when the refused block arrived.
-- A lock that waits for its transaction, on a transaction that spends from a spend of the
-  collateral, is not removed with the lock on that spend. When its transaction arrives the
-  mempool treats it as locked, and may evict a conflicting transaction, before the lock is
-  judged against the address and dropped. This needs such a lock signed while the spend was
-  locked or confirmed.
 - A lock that a node still stores although it no longer binds keeps its own transaction treated
   as locked until a conflicting transaction or block removes it or the transaction is mined: it
   is reported as locked, admitted below the mempool's minimum fee, kept in a full mempool, and
