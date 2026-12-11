@@ -321,7 +321,7 @@ number Platform gives the type, as `u8`.
 | --- | --- | --- | --- |
 | `0` | Identity key | `varint(id of the signing key)` | `bytes(signature)`. The byte string is the signature of the legacy form: for a key type whose signature is preceded there by the public key, it is the public key followed by the signature |
 | `1` | Asset lock key | None | `bytes(signature)` |
-| `2` | Proof of possession | None | `bytes(signature)`, made with the key being added |
+| `2` | Proof of possession | None | `bytes(signature)`, made with the key being added (a hashed key type is added without a proof of possession and has no such slot) |
 | `3` | Address, P2PKH | None | `bytes(signature)` |
 | `4` | Address, P2SH | `u8(checks)` | `bytes(redeem script)`, `varint(m)`, then `m` times `bytes(signature)` |
 | `5` | Address, P2PQKH, carried key | `u8(key type)` | `bytes(public key)`, `bytes(signature)` |
@@ -348,6 +348,12 @@ pays a penalty, as it is when a witness asks for it in the legacy form.
 by which a P2PQSH address commits to that key, as Platform protocol version 16 defines it: the
 tagged hash, under the tag `DASH_PLATFORM_P2PQSH_KEY`, of the key type as one byte followed by
 the public key.
+
+The address commits to the threshold, the number of keys and, for each key, its key type followed
+by its key hash. The declared key type of every key, whether it signs or not, is therefore checked
+by rule 5 of [Validity](#validity). The rules of a key set of Platform protocol version 16 apply
+unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may hold, and no key
+twice.
 
 Slot kind 8 names the keys that sign. Slot kind 4 fixes the last of them; the others may be
 any `m - 1` of the keys before it. The signers of a multi-signature spend therefore agree
@@ -425,8 +431,8 @@ A state transition in the split form is authorized when its pair is complete and
 
 1. the witness hash of the transaction is the SHA-256 hash of the witness, which Tenderdash
    checks before Drive receives the pair;
-1. every entry matches its declaration: the slot kind, the key type, `checks`, the keys that
-   sign;
+1. every entry matches its declaration: the slot kind, the key type (of a key of slot kind 8
+   that does not sign, by rule 5), `checks`, the keys that sign;
 1. every signature verifies strictly over the signed part, with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
@@ -748,7 +754,7 @@ that carries a bundle.
 
 * State transitions in the legacy form stay valid, with the id they have today. Identities,
   addresses and keys need no migration.
-* A node that does not implement this DIP cannot follow the chain past block `A`. The same
+* A node that does not implement this DIP cannot follow the chain from block `A` on. The same
   holds for the Parameter Commitment DIP, which activates with it; its own compatibility rules
   ([Backwards Compatibility](dip-consensus-parameter-commitment-platform.md#backwards-compatibility))
   apply to the parameters.

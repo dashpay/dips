@@ -312,8 +312,9 @@ to 19 are contiguous:
   The validation of parameters requires the derived heartbeat to be positive and the derived
   silence to be longer than the derived heartbeat. An update that names either of the two sets
   the pair from that update alone: the one it does not name is cleared and derived as above, not
-  retained. Conformance vectors MUST cover updates that name one, both and neither
-  ([Test Vectors](#test-vectors)). Every set that Drive produces names both
+  retained. Conformance vectors MUST cover snapshots whose pair is named in one field, in both and
+  in neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair. Every
+  set that Drive produces names both
   ([Proposer liveness durations](#proposer-liveness-durations)).
 * Tags 18 and 19 are fields 4 and 5 of the block group.
 * **Freeze.** The `HashedParamsV2` field meanings, tags, wire types and canonical encoding are
@@ -512,15 +513,22 @@ once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the
 Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)). Every other value
 of the file is taken as given.
 
+Where a voting power threshold override is in force on the chain, the file MUST state it
+(`validator.threshold`). An activation update that leaves the threshold absent keeps the value in
+force in Tenderdash, and Drive's record, which is the set Drive returned, would then not state it.
+
 Drive reads the file only to build the activation update, but every node that ever executes
 block `A`, at activation or when it syncs or replays the chain later, needs the same file.
 
 Drive takes the path of the file from its configuration, which the node tooling sets when it
 provides the chain's file. A Drive release that contains `ACTIVATION_VERSION` reads the file
-when it starts with a current protocol version below `ACTIVATION_VERSION` (on an empty state,
-in `InitChain` when the start needs the file), and again at block `A`. It parses the file by
-deserializing the genesis JSON into the consensus parameters, with Tenderdash's JSON names and
-durations as decimal strings of nanoseconds; a missing file or a parse error makes Drive refuse
+when it starts with a current protocol version below `ACTIVATION_VERSION`, in `InitChain` on an
+empty state whenever the initial protocol version is below `ACTIVATION_VERSION` or the start needs
+the file, and again at block `A`. It parses the file by deserializing the genesis JSON into the
+consensus parameters, with Tenderdash's JSON names: 64-bit integers, the consensus version and
+durations (in nanoseconds) are decimal strings, `validator.threshold` is a JSON number of up to
+64 bits, which a parser MUST NOT read as a floating-point value, `pub_key_types` is a list of
+strings and `abci.recheck_tx` a boolean; a missing file or a parse error makes Drive refuse
 to start, or stop at block `A`. Drive then computes the hash of the resulting set (the file with
 its defaults) as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
 reports it in its status. The **expected hash** is also a setting of Drive's configuration,
@@ -559,7 +567,8 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
    version to 3 and states every group and every duration as the file states them, the witness
    parameters from the defaults where the file leaves them out or sets them to zero. Tenderdash
    treats that response as an activation update and validates the genesis merged with it. Drive
-   keeps the set it returned as its record.
+   keeps the set it returned as its record, with the voting power threshold of
+   `RequestInitChain.consensus_params` where the file leaves it absent.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3. On such a chain no block is an
@@ -637,14 +646,18 @@ here requires a state provider to authenticate parameters, and a node that uses 
 no guarantee from the commitment.
 
 A light client or other verifier that checks parameters MUST select the hash rule from the
-consensus version of the signed header, verify the parameters against that header's hash, and
-reject mismatches and unknown versions. A claimed version is authenticated only by reproducing
+consensus version that the candidate parameter set states (`version.consensus_version`), compute
+the hash under that rule, and compare it with the `ConsensusHash` of the signed header of that
+height, or with the `NextConsensusHash` of the signed header before it. It MUST reject a mismatch
+and a version it does not know. The block header carries no consensus version of its own:
+`Header.Version` holds the block and the application version. A claimed version is authenticated
+only by reproducing
 the signed hash under the rule it selects; structural validation, a claimed response height or a
 claimed version of 3 or higher is no evidence. The requirements on Tenderdash light clients and
 RPC (height binding, Dash Core quorum verification) are in the Tenderdash commitment
 specification.
 
-For LEGACY history, the existing genesis-threshold and quorum-binding defenses stay; FULL is no
+For LEGACY history, the existing quorum-binding defenses stay; FULL is no
 reason to weaken the verification of old blocks. Each historical hash variant stays applicable
 to its original protocol and height. A client that does not know consensus version 3 cannot
 safely follow activation: interoperability is an upgrade requirement, not a fallback to legacy
@@ -717,7 +730,7 @@ submit another set.
 
 ## Backwards Compatibility
 
-* A node that does not implement this DIP cannot follow the chain past block `A`: block `A`
+* A node that does not implement this DIP cannot follow the chain from block `A` on: block `A`
   already commits to the new parameters, and its header carries a full next-parameter hash that
   an older node cannot reproduce.
 * A client or light client that does not know consensus version 3 cannot verify headers from
