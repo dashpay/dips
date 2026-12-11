@@ -651,17 +651,15 @@ the hash under that rule, and compare it with the `ConsensusHash` of the signed 
 height, or with the `NextConsensusHash` of the signed header before it. It MUST reject a mismatch
 and a version it does not know. The block header carries no consensus version of its own:
 `Header.Version` holds the block and the application version. A claimed version is authenticated
-only by reproducing
-the signed hash under the rule it selects; structural validation, a claimed response height or a
-claimed version of 3 or higher is no evidence. The requirements on Tenderdash light clients and
+only by reproducing the signed hash under the rule it selects; structural validation, a claimed
+response height or a claimed version of 3 or higher is no evidence. The requirements on Tenderdash light clients and
 RPC (height binding, Dash Core quorum verification) are in the Tenderdash commitment
 specification.
 
-For LEGACY history, the existing quorum-binding defenses stay; FULL is no
-reason to weaken the verification of old blocks. Each historical hash variant stays applicable
-to its original protocol and height. A client that does not know consensus version 3 cannot
-safely follow activation: interoperability is an upgrade requirement, not a fallback to legacy
-verification.
+For LEGACY history, the existing quorum-binding defenses stay; FULL is no reason to weaken the
+verification of old blocks. Each historical hash variant stays applicable to its original protocol
+and height. A client that does not know consensus version 3 cannot safely follow activation:
+interoperability is an upgrade requirement, not a fallback to legacy verification.
 
 ### Out of scope
 

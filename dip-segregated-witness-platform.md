@@ -352,8 +352,9 @@ the public key.
 The address commits to the threshold, the number of keys and, for each key, its key type followed
 by its key hash. The declared key type of every key, whether it signs or not, is therefore checked
 by rule 5 of [Validity](#validity). The rules of a key set of Platform protocol version 16 apply
-unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may hold, and no key
-twice.
+unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may hold, no key
+twice, and a largest witness of the set, as the legacy form encodes it, that fits in a state
+transition.
 
 Slot kind 8 names the keys that sign. Slot kind 4 fixes the last of them; the others may be
 any `m - 1` of the keys before it. The signers of a multi-signature spend therefore agree
