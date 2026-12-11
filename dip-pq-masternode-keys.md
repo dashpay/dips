@@ -214,7 +214,10 @@ signed with the keys of the parent's list.
   - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`
     (`bad-protx-pq-move-auth`), and the output it names as its collateral pays the address
     (`bad-protx-pq-move`), so the address's key stays unpublished. A payment to the address
-    in another output does not stand in for it.
+    in another output does not stand in for it. The collateral's key signs an input of that
+    `ProRegTx`, so a move needs a signer that signs special transactions with their payload.
+    A collateral whose key is held by a device that signs only ordinary transactions and
+    messages is withdrawn to the address instead and registered anew from there.
 - **`pqMoveAuth`** is the owner lattice key's signature over the `protx` message of the new
   registration, with the `proTxHash` of the masternode whose collateral it spends. A `ProRegTx`
   may carry it from `A` on, with or without an address on that collateral. The masternode then
