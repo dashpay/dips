@@ -116,6 +116,11 @@ unset; a state that has one without the other is refused when read. The ML-DSA p
 kept in a table by identifier and travel in the snapshot section. The full set is owner, voting
 and operator, or operator alone for a shared masternode. Role 4 is not part of it.
 
+No rule of this specification reads `classicalAuthHeight`. It is recorded because the list does
+not keep the history it sums up, for a rule that fixes a set of signers at a height and has to
+know which masternodes had an owner or operator key set or removed without a lattice signature
+after that height.
+
 ## Transactions
 
 **`CPqKeyEntry`:** `role (1) || pubKey (CompactSize + n) || pop (CompactSize + n)`, sizes as in
@@ -169,7 +174,10 @@ registration must carry its full set (`bad-protx-pq-keys-required`).
 has an owner lattice key, a `ProUpRegTx` has an empty `vchSig` and is signed by that key
 (`bad-protx-pq-ecdsa-retired`). Once it has an operator lattice key, the operator's
 transactions carry the BLS signature and that key's signature. A `CPqAuth` for a key the
-masternode does not have is `bad-protx-pq-auth`.
+masternode does not have is `bad-protx-pq-auth`. In a block, a `ProUpServTx` or `ProUpRevTx` is
+also invalid behind a transaction of that block that gave the masternode another operator key:
+another BLS key (`bad-protx-sig`) or another lattice key, or none (`bad-protx-pq-auth`). It was
+signed with the keys of the parent's list.
 
 ## The predefined withdrawal address
 
@@ -335,8 +343,16 @@ short enough that an address set before a break is in force soon after.
 - **At `T`**, before the block's transactions apply, every masternode without its full set is
   banned. From `T`, a `ProUpServTx` revives a banned masternode only if the full set is then
   present.
-- Because quorums selected at `S_q` or later contain no such masternode, and `L` is their
-  longest life, no quorum that still signs at `T` loses a member to the ban.
+- Quorums selected at `S_q` or later contain no such masternode. A quorum formed before `S_q`
+  is retired before `T` when its replacements form: `L` is the longest time a selection stays in
+  use while DKGs succeed, with one failed DKG of the longest-lived type allowed for.
+- Where replacements do not form, a quorum formed before `S_q` stays in use past `T` and loses
+  the members that are banned then. That happens when fewer valid masternodes have their full
+  set than a quorum type's minimum size, so that its DKG does not start (80 for Platform's
+  100-member quorums on mainnet), or when DKGs of a type fail one after another. Such a quorum
+  signs with the members it has left, and not at all below its threshold. The ban is at a fixed
+  height all the same: every node derives it from a block's ancestors alone. `protx pq_status`
+  shows the counts to watch before `S_q`.
 - **At `pqai2`:** a masternode without a role 4 key has no operator signature from the switch on
   and takes no seat in a BLS24-509 quorum until its owner gives it a key (per the BLS24-509 quorums DIP).
 
@@ -348,10 +364,28 @@ short enough that an address set before a break is in force soon after.
   - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
     followed by the ML-DSA-65 signature (3,405 B), and both must verify.
   - A change of either key removes the votes that key signed, as today.
+  - **What decides a superblock.** From `A` on, a trigger counts for the block at a superblock
+    height only if its masternode is in the list of that block's parent and the operator keys
+    named there signed it; a vote counts only if the keys its masternode has in that list signed
+    it (the voting key for a funding vote on a proposal, the operator keys otherwise). This
+    holds for BLS and ECDSA keys as for lattice keys. The tally depends on the objects a node
+    holds and on the parent's list, and not on when an object arrived or on whether the votes
+    of a masternode whose keys changed have been removed yet. Two nodes that do not hold the
+    same votes can still differ until the votes reach both, as they could before. A masternode
+    whose keys changed after it voted for a trigger votes again. If the masternode that made a
+    trigger gets other operator keys, another masternode makes the trigger anew and the
+    masternodes vote for that one.
   - Where `pqai` can activate but is not active yet, a vote or trigger of the new sizes is
     dropped without penalty. Where it cannot activate (mainnet and testnet today), such a message
-    is malformed as it is without this specification.
-  - Orphan votes with lattice signatures have a cache of 16,384 entries. Each masternode has a
+    is malformed as it is without this specification. From `A` on, a vote or trigger whose
+    signature has the size of a lattice key that its masternode's entry does not name, or of the
+    key that a lattice key took the place of, is dropped without penalty: it was signed a block
+    before or after the keys were registered. Where the object a vote is for is known, only the
+    sizes of the key that vote needs are judged so. A signature of the size the entry asks for
+    that its key did not make is penalised as an invalid signature always was, also where a
+    lattice key was replaced by another and the vote is of the key before. Only a trigger has
+    the longer signature; another governance object with one is malformed.
+  - Orphan votes with lattice signatures have a cache of 8,192 entries. Each masternode has a
     share of 32 votes per key, and a full share keeps its newest votes.
 - **`mnauth`.** A masternode with an operator lattice key appends `CompactSize || sig` over the
   `mnauth` message.
@@ -359,15 +393,26 @@ short enough that an address set before a break is in force soon after.
   - From `operatorKeyHeight + G` both are required; a missing lattice signature leaves an
     ordinary peer.
   - A node keeps each BLS-only connection of such a masternode until the tip reaches
-    `operatorKeyHeight + G`, however long that takes, and closes it then. Quorums keep their
-    connections through the grace even when many masternodes register their keys in one block;
-    at that height only masternodes still without their key lose theirs, each at a height of its
-    own.
+    `operatorKeyHeight + G`, however long that takes, and closes it then.
+  - A masternode that holds the key its entry names, on a connection on which it authenticated
+    without it (the connection is older than the key), sends a second `MNAUTH` with both
+    signatures once its tip reaches `operatorKeyHeight + 1 + (n mod max(G / 4, 1))`, where `n`
+    is the first 8 bytes of its `proTxHash` as a little-endian number: at a height of its own,
+    in the first quarter of the grace. Its connections outlast the grace, also when many
+    masternodes register their keys in one block; at `operatorKeyHeight + G` only masternodes
+    still without their key lose theirs.
   - A BLS-only connection never takes the place of one with both keys; one with both keys
-    replaces an older BLS-only one.
-  - A lattice signature that fails scores 10. A second `MNAUTH` on a connection after one that
-    was refused without a score (the lattice signature missing) scores 100, as any second
-    `MNAUTH` does.
+    replaces an older BLS-only one. A node closes a connection that authenticated with a lattice
+    key other than the one the entry names.
+  - A lattice signature that fails where the key is required (from `operatorKeyHeight + G`, or
+    in a second `MNAUTH`) scores 10. Within the grace, a first `MNAUTH` whose BLS signature
+    verifies and whose lattice signature does not authenticates by the BLS key alone. A second
+    `MNAUTH` is read from a peer that is authenticated for the same masternode by its BLS key
+    alone, and after one that was refused without a score (the lattice signature missing) if
+    its lattice signature verifies. Where the receiver's list names no lattice key for the
+    masternode (it is a block behind), the second `MNAUTH` of an authenticated peer is ignored.
+    Any other second `MNAUTH` scores 100, and so does every second `MNAUTH` on a network on
+    which this specification cannot activate.
   - The operator node holds its key from `-masternodepqkey=<seed>`.
   - `masternode status` reports `MISSING` or `MISMATCH`.
 
@@ -409,8 +454,8 @@ before a proof is checked for it.
 - **Wallets and hardware.** Wallets sign the consent text with `signmessage`. A hardware wallet
   that shows only a hash requires the user to compute it on a second machine.
 - **Open before mainnet.**
-  - The global orphan-vote cache evicts the oldest `nTime` overall. Today anyone with 16,384
-    old votes can churn it, which delays votes but loses none.
+  - The global orphan-vote cache evicts the entry it has held longest. Today anyone with as
+    many old votes as it has entries can churn it, which delays votes but loses none.
   - A Dash Ledger app that shows the message text.
 
 ## Planned extension: authorisation by a collateral leaf
