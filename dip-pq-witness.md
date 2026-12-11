@@ -290,16 +290,26 @@ from the stored block.
   (`min(2 × sizelimit, 4,000,000)`); both `weightlimit` and `witnesslimit` are given where
   witnesses are active for the block.
 - The calls that sign or combine a transaction read the extended form and leave an input as
-  it is that has a witness or whose scriptSig commits to one.
+  it is that has a witness or whose scriptSig commits to one. A combiner takes a witness only
+  from the same transaction (equal but for scriptSigs and witnesses), with the scriptSig that
+  commits to it, and fails where another of the transactions has another scriptSig for that
+  input, or another witness without a scriptSig: those are different transactions.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`,
   BIP 174) and the commitment to it as that input's final scriptSig; an extractor puts both on
   the input. Where an input has the final witness and no final scriptSig, a finalizer adds the
-  commitment. The unsigned transaction of a PSBT has empty scriptSigs, as in BIP 174, so it
-  has no commitment and no witness. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form;
-  only its outputs and its txid are used.
+  commitment. The final fields of an input agree where it has no final witness and its final
+  scriptSig is not a commitment, or where it has a final witness, its transaction's type may
+  have witnesses, and its final scriptSig is empty or the commitment to that witness. A PSBT
+  whose final fields of an input do not agree is invalid, and a combiner fails where two PSBTs
+  both have final fields for an input and their final witnesses differ. A final witness
+  is read with the limits of a witness in a transaction: at most 1,000 items, and at most
+  400,000 bytes over the final witnesses of all inputs. The unsigned transaction of a PSBT has
+  empty scriptSigs, as in BIP 174, so it has no commitment and no witness.
+  `PSBT_IN_NON_WITNESS_UTXO` may be given in either form; only its outputs and its txid are used.
 - Dash Core's wallet stores a transaction in the extended form. A wallet file that holds a
   transaction with a witness has the flag `witness_txs` (bit 48), which versions that cannot
-  read such a transaction refuse to load.
+  read such a transaction refuse to load. A wallet that holds such a transaction without the
+  flag gets it when it is loaded.
 
 ## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
 
