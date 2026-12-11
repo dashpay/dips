@@ -205,7 +205,8 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   `MSG_BLOCK` (2). A request with the flag is answered in the extended form; without it, in the
   base form. A node sets the flag only towards a peer of version 70243 or later, and only for
   what can have a witness: a block for which witnesses are active or *unknown*, a transaction
-  once they are active for the block after the tip.
+  once they are active for the block after the tip. From a peer below 70243 the flag makes an
+  unknown inventory type, which is ignored.
 - **Peers below 70243:** a transaction with a witness is neither announced nor sent to them
   (a request for it is answered `notfound`), unless the peer has loaded a bloom filter, in
   which case it gets the base form. Blocks are served to them in the base form; a
@@ -219,7 +220,10 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   `blocktxn` carries transactions in the extended form to and from a peer of 70243 or later. A
   block that is filled in from a compact block is checked as any other copy: if it lacks a
   witness, the peer whose compact block it was is not penalised, and the block is requested
-  from a peer that sends witnesses.
+  from a peer that sends witnesses. A peer whose `blocktxn` has a malformed transaction, or a
+  witness for a block for which witnesses are not active, is penalised. A compact block from a
+  peer below 70243 for a block for which witnesses are active or *unknown* announces its
+  header and nothing more: that peer is asked for neither the transactions nor the block.
 - **Message length:** a message may be up to `L` bytes, whatever its type and on every chain.
   `L` is the largest block, `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` with `S_max` the
   ceiling of the adaptive block size, plus 1 MiB for what a message puts around a block, rounded
@@ -242,8 +246,9 @@ connects only the copy of a block that it stored: another copy of a block it alr
 looked at. A stored copy that is not complete when the block is connected is treated as a
 damaged block file: the node stops, and `-reindex` makes it fetch the block again. A node that
 stored blocks with software from before this DIP while witnesses were active has such copies,
-without their witnesses and marked as invalid for their scripts, and needs `-reindex` after its
-upgrade. `-prune` drops old blocks with their witnesses; there is no way to keep a block and
+without their witnesses and marked as invalid for their scripts. Dash Core looks again at the
+best block it has as invalid when it starts, so such a node stops at its first start after the
+upgrade and needs `-reindex`. `-prune` drops old blocks with their witnesses; there is no way to keep a block and
 drop its witnesses. A peer that does not ask for witnesses is sent the base form, serialized
 from the stored block.
 
