@@ -298,19 +298,23 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 
 ## Test vectors
 
-The vectors are those of the [BLS24-509 library](https://github.com/dashpay/bls24) (`vectors/`). They are written by
-its `reference/reference.py`, an implementation in plain integers that shares no code with the library, and the
-library reproduces them byte for byte. The suite (270 cases in seven files) has the curve constants and both
-generators with the abscissa the rule starts from, encodings and every refusal of a decoder, hash-to-curve outputs
-with their intermediate values, keys from seeds and from known secrets, signatures and refusals, proofs of
-possession, sums, and threshold shares and recoveries (with the refused id zero and repeated id).
-`vectors/bls24_vectors.json` adds the members' sum, share encryption, and serialised examples of every message and
-payload in this DIP, the coinbase payload version 6 among them. The suite is frozen as format 2; the SHA-256 of its
-`MANIFEST.json`, which has the SHA-256 of every file, is
-`5274d1ef4b1b8fd74890e957624da2c1819323dd2cb27d6406d4a7b553aa02c7`. Format 1 had another generator of G2 and `KeyGen`
-over SHA-384: a seed gave another secret key, a secret key had another public key, and a proof of possession was
-over the identifier of that other key. Messages map to the same points, and a signature of a given secret key over a
-given message is the same.
+The reference implementation of the curve is the `bells` crate of dashpay/base-sdk
+([pull request 144](https://github.com/dashpay/base-sdk/pull/144)). Its vectors are committed with it in
+`pkgs/bells/corpus`, and the programs that computed them, none of which uses the crate, in `pkgs/bells/contrib`:
+
+- `bls24_509_curve.json5` has the constants of the curve and both generators by their affine coordinates.
+  `gen_bls24_curve.py` derives them from the seed over the Python standard library, the generators by the rule
+  above. It also writes `bls24_509_inputs.json5`, the inputs of the other programs.
+- `bls24_509_keygen.json5` has keys from seeds, computed by `gen_keygen.py` over the Python standard library. The
+  two keys of Key derivation above are among them.
+- `bls24_509_relic.json5` and `bls24_509_kamel.json5` have multiples of the generators, pairings, accepted and
+  refused encodings of points, hashes to G1, signatures, sums and threshold recoveries, computed by RELIC and by
+  kamel78/efficient-rust-pairings.
+
+These vectors and this DIP have the same curve, generators, encodings, hash to G1 and `KeyGen`. The corpora sign
+under the tag `BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` and prove possession of a key over its encoding, so
+their signatures and proofs of possession are not those of the tags and of `m_pop` above. They have no serialised
+examples of the messages and payloads of this DIP.
 
 ## Copyright
 
