@@ -253,85 +253,53 @@ rests on ECDSA alone. That output is no longer a listed collateral, so it is fro
 
 ## InstantSend
 
-- No InstantSend lock overrides the block that sets an address. A lock made before `S` on a spend
-  of the collateral binds, as any lock does, below `S + K`.
-- **A lock binds nothing in a block, for any of its inputs, if one of its inputs is a collateral
-  whose address is in force at that block, or whose address a block of the same chain ended
-  while it was in force** (by spending the collateral at a height `>= S + K`). The mempool
-  applies the same rule at the tip's height plus one. Whether a lock binds a block depends on
-  the chain alone: as it connects a block, every node records the height and hash of each
-  collateral whose address the block ended in force, and the record counts only where that block
-  is an ancestor. A lock whose ending block a reorganisation removed binds again.
-- **One input.** From `A` on, masternodes sign no lock for a transaction that spends the
-  collateral of a masternode listed at the tip together with any other input. A lock made while
-  the collateral is listed that may come to bind nothing then holds the collateral alone: every
-  lock that conflicts with it spends the collateral too, so develop's vote check settles which is
-  made, and no other coin is held by such a lock once it binds nothing. A lock made before the
-  collateral `C` is listed is develop's and may hold another input with it: a lock on a spend of
-  `C` and a coin `in0` keeps `in0` from any other spend until `S + K - 1`, as on develop, and
-  binds nothing from `S + K`. The cost: a payment from a collateral pays its fee from the
-  collateral. (A withdrawal pays the address the collateral's whole value and so needs a fee
-  input; it is not locked before it is mined in any case, see below.) This DIP's locks are
-  develop's: the lock format, request ids, votes and signing are unchanged.
-- **Forgetting.** The final block is the best ChainLocked block or, with ChainLocks off, also
-  the block as deep as the block of a mined transaction whose lock InstantSend forgets
-  (`nInstantSendKeepLock`: 24 blocks on mainnet, 6 elsewhere), whichever is higher. A lock is
-  forgotten once it binds nothing in the block after the final block: it then binds nothing on
-  any chain a node can still take. The lock of a transaction that a block above the final block
-  holds, and that spent a collateral there while its address was in force, is kept until the
-  final block covers that block; a node looks for such transactions in the 24 blocks below the
-  tip only, so one mined deeper above the final block (ChainLocks stalled that long) has its lock
-  forgotten as any other. A forgotten lock counts as absent and is deleted alone: a lock
-  that builds on it binds by its own inputs. A lock that arrives forgotten is dropped before its
-  signature is checked. A node decides what is forgotten anew at every tip change, ChainLock,
-  reorganisation, start and the end of a block import. It starts with the best ChainLock that the
-  coinbase of its tip carries, the ChainLock of `H - 1` at most for a tip `H`, so a restart does
-  not bring back a lock it had forgotten; what the ChainLock of `H` makes forgotten goes once that
-  ChainLock or block `H + 1` arrives. **No block removes a lock** otherwise, except as in develop,
-  where a ChainLocked block overrides a lock that binds it and every lock that builds on it.
-- Forgetting a lock releases no vote: votes count as on develop, so a coin that a forgotten
-  lock held (the collateral alone, for a lock made while the collateral was listed) can only be
-  locked again for the transaction it was voted for. Which locks bind a block is decided by the
-  rule above, not by the order in which they arrived: nodes that have the same ChainLock hold the same locks. A lock that binds nothing in
-  the next block takes nothing out of the mempool, and a transaction counts as locked (for the
-  wallet's balances, RPCs, CoinJoin and mining) only while its lock binds the next block. A
-  wallet asks again whether a transaction it once saw locked is still locked.
-- From `A` on, masternodes sign no lock for a transaction an ancestor of which, unconfirmed or in
-  a block above the final block, spends the collateral of a masternode listed before it, with
-  or without an address: the ancestor's lock may come to bind nothing, while a lock on the
-  child, whose own inputs are no collateral, would go on binding. With no ChainLocked block yet,
-  the blocks less than `nInstantSendKeepLock` deep count as not final. An ancestor that the
-  transaction index has not reached is looked for in the 24 blocks below the tip at most
-  (`MAX_UNSETTLED_BLOCKS_READ`), and a transaction with more than 1,000 such ancestors is not
-  locked (`MAX_ANCESTORS`). Chains of locks on other coins are locked as before.
-- A lock that arrives after blocks that conflict with it invalidates none in which it binds
-  nothing, whatever the node saw before; develop's rule applies to the others.
-- After a reorganisation the mempool drops every transaction that conflicts with a lock that
-  binds the next block again.
-- Masternodes sign no lock for a spend of a collateral that has an address in the tip's list.
-  Once such a spend is mined they lock it as any mined transaction. While its block is above the final block that lock is
-  kept. It binds nothing and is not reported as locked; it counts only for the ChainLock of its
-  block, which waits for a lock on each recent transaction and is then signed at once. Where a
-  lock made before `S` on another spend of the collateral exists, the masternodes voted on the
-  collateral for that transaction and make no lock for the withdrawal: its block's ChainLock
-  waits as develop's waits for a transaction without a lock, at most until the withdrawal is ten
-  minutes old. A block
-  that holds a collateral spend and a transaction that spends its output gets no lock for the
-  second (its ancestor is not final), so its ChainLock waits as develop's waits for a
-  transaction without a lock, at most until the transaction is ten minutes old.
+A spend of a collateral that does not pay its withdrawal address stops being valid at `S + K`.
+An InstantSend lock on such a transaction must therefore not exist once the address is set. Two
+rules ensure that. Both apply from `A`. The lock format, request ids, votes and quorum selection
+are unchanged, and a lock binds as it does today.
 
-**What this gives up.** A lock made before `S` protects a payment from the collateral only until
-`S + K`. A payer who holds the collateral key, has a payment locked and then lets the owner set
-an address can have the payment refused if it is not mined by `S + K - 1`. Below `S + K` a block
-that leaves the payment out and pays the address instead conflicts with the lock, as a double
-spend does. A merchant who sees such a lock sees `withdrawalAddressEffectiveHeight` in the
-masternode's entry. **Why 576:** one day of blocks. That is longer than any locked transaction
-waits to be mined in practice (a lock asks for its transaction at once, and miners take it in
-the next block). Nothing else keeps such a payment out of blocks: its lock, made while the
-collateral is listed, holds the collateral alone, and every other lock on the collateral would be
-for the same transaction. A lock made before the collateral is listed may also hold another
-input `in0`, which no other transaction can then spend until `S + K - 1`. It is also
-short enough that an address set before a break is in force soon after.
+- **No lock for a spend of a collateral that has an address.** A masternode votes on no input
+  of, and signs no lock for, a transaction one of whose inputs is the collateral of a masternode
+  that has a withdrawal address, in force or not. For a transaction in the mempool that is
+  judged by the list of the tip, for a mined one by the list of its block's parent. It is judged
+  before the votes and again before the masternode's share of the lock, which may follow a
+  recovered input signature that arrives later. Such a transaction is confirmed by a block and
+  its ChainLock, as a provider transaction is: a miner takes it, and a ChainLock signer accepts
+  it, once it is ten minutes old.
+- **Setting an address conflicts with a spend of the collateral.** For InstantSend, a
+  `ProUpPqTx` with `withdrawalOp` = 1 counts as a spend of the collateral of the masternode it
+  names, in addition to its own inputs. As for two transactions that spend one coin:
+  - a node that holds a lock on a transaction that spends the collateral refuses the
+    `ProUpPqTx` (`tx-txlock-conflict`) and a block that carries it (`conflict-tx-lock`), unless
+    that block is ChainLocked; a ChainLocked block removes the lock and every lock that builds
+    on it;
+  - a lock on a spend of the collateral that arrives while the collateral has an address (in
+    the tip's list or, for a spend that a block of the chain already holds, in the list of that
+    block's parent) is treated as a lock that conflicts with a mined transaction, the
+    `ProUpPqTx` in the block at height `S` of the chain: it is dropped if that block is
+    ChainLocked or, with ChainLocks off, `nInstantSendKeepLock` blocks deep (24 on mainnet, 6
+    elsewhere: as deep as InstantSend takes a block as final), and otherwise the block is
+    invalidated;
+  - a mempool holds such a `ProUpPqTx` or a spend of that collateral, whichever it saw first
+    (`protx-dup`, `txn-mempool-conflict`), a package does not hold both
+    (`package-protx-pq-not-alone`), and a lock on the spend removes the `ProUpPqTx` when the
+    spend arrives.
+
+A lock on a spend of the collateral and a chain in which an address was set afterwards therefore
+exclude each other, by the rule that decides between a lock and a double spend. While such a
+lock stands, no address is set, the locked transaction stays valid and is mined, which ends the
+masternode. Once an address is set, no lock is made. No lock outlives the validity of its
+transaction, so none is ever disregarded, and nothing about locks is stored with the chain. A
+spend that a block carries after the `ProUpPqTx` that sets the address is judged by the list of
+the block's parent, which has no address, and may be locked once mined; that lock conflicts with
+nothing, since the spend ends the masternode.
+
+**What this gives up.** A spend of a collateral that has an address, the withdrawal included, is
+not confirmed by InstantSend: its recipient waits for a ChainLock. An owner who has a spend of the
+collateral locked cannot set an address; that spend is final. The cases InstantSend leaves to
+ChainLocks for any double spend are left to them here: if a ChainLock is made on a block that
+sets an address although a lock on a spend of the collateral exists, the lock is removed and the
+spend remains valid, without a lock, below `S + K`.
 
 ## The deadline
 
