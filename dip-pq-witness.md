@@ -224,6 +224,8 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   witness for a block for which witnesses are not active, is penalised. A compact block from a
   peer below 70243 for a block for which witnesses are active or *unknown* announces its
   header and nothing more: that peer is asked for neither the transactions nor the block.
+  Where a node answers a request for a compact block, or for transactions of a block, with the
+  block itself, a peer of 70243 or later gets it in the extended form.
 - **Message length:** a message may be up to `L` bytes, whatever its type and on every chain.
   `L` is the largest block, `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` with `S_max` the
   ceiling of the adaptive block size, plus 1 MiB for what a message puts around a block, rounded
@@ -231,6 +233,13 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   (12,582,912 bytes); a ceiling of 4,000,000 bytes would give `R` = 7,000,000 and `L` = 8 MiB
   (8,388,608 bytes). Both transports buffer a message as its bytes arrive, so the limit costs a
   node nothing that a peer has not sent.
+- **Witness bytes of a message:** a node may stop reading a `block`, `cmpctblock` or `blocktxn`
+  message once the witnesses in it come to more than 4,000,000 bytes, and a `tx` or `dstx`
+  message once they come to more than 400,000 bytes, and treat it as a message that does not
+  decode. The count is of each input's serialized witness, without marker and flag, which is
+  less than the rules above count, so nothing they allow is refused. An item of a witness may
+  be a single byte in a message and takes more than that in memory; the stop bounds what a
+  message makes a node allocate before any rule is checked.
 - No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
   serves every block it has with its witnesses.
 
