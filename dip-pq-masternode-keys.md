@@ -141,8 +141,11 @@ The key's identifier must be the one the state names.
 Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
 does nothing and is `bad-protx-pq-empty`. The limit for its payload is 21,600 bytes; the largest
 valid one is 21,567. Who may do what,
-judged against the masternode's state before the transaction (the tip's list in the mempool,
-the list as the block has built it so far in a block):
+judged against the masternode's state in the list of the block's parent (in the mempool, the
+tip's list), as every provider transaction is. In a block the transaction must also still be
+authorised by the state the block has built so far. So a key that a block registers signs from
+the next block on, and a key that a block replaces signs nothing behind its replacement in that
+block:
 
 | `nAuth` | Allowed when | May | Reject |
 |---|---|---|---|
@@ -442,7 +445,7 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
   The valid encoding (header `0x20` = 27 + recid 1 + 4) is
   `2001165b1a4c5522886787c9bffa12b16c721444782839f19513125e6d4aff36cb3c15b3daf838071e974b4e94f6ad6fa2a6f8337b75c705c6eaa0d1f349cd6af2`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
-  `pqmn_mldsa_tests`.
+  `mldsa_tests`.
 
 ## Copyright
 
