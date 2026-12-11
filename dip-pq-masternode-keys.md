@@ -271,8 +271,9 @@ unchanged.
   confirmed by a block and its ChainLock, as a provider transaction is: a miner takes it, and a
   ChainLock signer accepts it, once it is ten minutes old.
 - **Until the block that sets an address is final, setting it conflicts with a spend of the
-  collateral.** A block is final here when it is ChainLocked or `nInstantSendKeepLock` blocks
-  deep (24 on mainnet, 6 elsewhere), whether ChainLocks are enabled or not. For InstantSend, a
+  collateral.** A block is final here when it is in the chain that the node judges by and is
+  ChainLocked or `nInstantSendKeepLock` blocks deep in it (24 on mainnet, 6 elsewhere), whether
+  ChainLocks are enabled or not. For InstantSend, a
   `ProUpPqTx` with `withdrawalOp` = 1 counts as a spend of the collateral of the masternode it
   names, in addition to its own inputs. As for two transactions that spend one coin:
   - a node that holds a lock on a transaction that spends the collateral refuses the
@@ -310,9 +311,39 @@ not confirmed by InstantSend: its recipient waits for a ChainLock. An owner who 
 collateral locked cannot set an address; that spend is final. If the block that sets an address
 becomes final although a lock on a spend of the collateral exists (a ChainLock made against the
 lock, or blocks connected while InstantSend was disabled), the lock is removed and the spend
-remains valid, without a lock, below `S + K`. A node that held a lock while it connected blocks
-without checking them keeps showing the transaction as locked until it is mined or something
-conflicts with it.
+remains valid, without a lock, below `S + K`.
+
+**What this leaves open.** The rules above judge a lock against the chain and the transactions a
+node has at the moment it asks. The following remain, each with the condition it needs:
+
+- A decision that the block at `S` is final by its depth is relative to the tip it was made at.
+  A node that removed a lock for it does not take the lock again after a reorganisation of fewer
+  blocks than that depth, while a node that still holds the lock judges a replacing block by its
+  parent and can refuse it. This needs a lock that a node kept next to the block at `S` (from
+  blocks connected without checking them against locks) and no ChainLock on that block.
+- A lock on a transaction that spends from a spend of the collateral is dropped by a node that
+  sees the lock while that spend is unconfirmed and the block at `S` is final, and is held by a
+  node that sees it after the spend confirmed. The first node does not take the lock again. This
+  needs a spend of the collateral that does not pay the address, made after `S` and confirmed
+  below `S + K`.
+- A block that a node refused for a lock is not reconsidered when the lock stops binding, until
+  a ChainLock on that block or on a later block of its branch. This needs a lock kept next to
+  the block at `S` that was not yet final when the refused block arrived.
+- A lock that waits for its transaction, on a transaction that spends from a spend of the
+  collateral, is not removed with the lock on that spend. When its transaction arrives the
+  mempool treats it as locked, and may evict a conflicting transaction, before the lock is
+  judged against the address and dropped. This needs such a lock signed while the spend was
+  locked or confirmed.
+- A lock that a node still stores although it no longer binds keeps its own transaction treated
+  as locked until a conflicting transaction or block removes it or the transaction is mined: it
+  is reported as locked, admitted below the mempool's minimum fee, kept in a full mempool, and
+  mined and ChainLocked without the ten-minute wait. This needs a lock kept next to a final block
+  at `S` (from blocks connected without checking them against locks). The effects on the mempool,
+  mining and ChainLocks end at `S + K`, from which the transaction cannot be mined; the report as
+  locked lasts until the lock is removed.
+
+With ChainLocks working, a block refused or accepted for any of these is settled by the next
+ChainLock on its branch.
 
 ## The deadline
 
