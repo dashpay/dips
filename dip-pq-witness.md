@@ -293,9 +293,10 @@ from the stored block.
   it is that has a witness or whose scriptSig commits to one.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`,
   BIP 174) and the commitment to it as that input's final scriptSig; an extractor puts both on
-  the input. The unsigned transaction of a PSBT has empty scriptSigs, as in BIP 174, so it has
-  no commitment and no witness. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form; only
-  its outputs and its txid are used.
+  the input. Where an input has the final witness and no final scriptSig, a finalizer adds the
+  commitment. The unsigned transaction of a PSBT has empty scriptSigs, as in BIP 174, so it
+  has no commitment and no witness. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form;
+  only its outputs and its txid are used.
 - Dash Core's wallet stores a transaction in the extended form. A wallet file that holds a
   transaction with a witness has the flag `witness_txs` (bit 48), which versions that cannot
   read such a transaction refuse to load.
