@@ -254,9 +254,9 @@ rests on ECDSA alone. That output is no longer a listed collateral, so it is fro
 ## InstantSend
 
 A spend of a collateral that does not pay its withdrawal address stops being valid at `S + K`.
-An InstantSend lock on such a transaction must therefore not exist once the address is set. Two
-rules ensure that. Both apply from `A`. The lock format, request ids, votes and quorum selection
-are unchanged, and a lock binds as it does today.
+An InstantSend lock on such a transaction must therefore not bind when that happens. Three rules
+ensure it. They apply from `A`. The lock format, request ids, votes and quorum selection are
+unchanged.
 
 - **No lock for a spend of a collateral that has an address.** A masternode votes on no input
   of, and signs no lock for, a transaction one of whose inputs is the collateral of a masternode
@@ -267,50 +267,49 @@ are unchanged, and a lock binds as it does today.
   later. A masternode that cannot read the list it needs signs nothing. Such a transaction is
   confirmed by a block and its ChainLock, as a provider transaction is: a miner takes it, and a
   ChainLock signer accepts it, once it is ten minutes old.
-- **Setting an address conflicts with a spend of the collateral.** For InstantSend, a
+- **Until the block that sets an address is final, setting it conflicts with a spend of the
+  collateral.** A block is final here when it is ChainLocked or `nInstantSendKeepLock` blocks
+  deep (24 on mainnet, 6 elsewhere), whether ChainLocks are enabled or not. For InstantSend, a
   `ProUpPqTx` with `withdrawalOp` = 1 counts as a spend of the collateral of the masternode it
   names, in addition to its own inputs. As for two transactions that spend one coin:
   - a node that holds a lock on a transaction that spends the collateral refuses the
     `ProUpPqTx` (`tx-txlock-conflict`) and a block that carries it (`conflict-tx-lock`), unless
     that block is ChainLocked; a ChainLocked block removes the lock and every lock that builds
     on it. A block that carries the `ProUpPqTx` and a spend of the collateral is judged by that
-    spend alone: the `ProUpPqTx` does not count as a second spend in it, so a block does not
-    conflict with the lock of a transaction that it carries;
+    spend alone;
   - a lock that arrives for a transaction that spends the collateral, or that spends from an
-    unconfirmed transaction that does, while the collateral has an address is treated as a lock
-    that conflicts with a mined transaction, the `ProUpPqTx` in the block at height `S` of the
-    chain. The collateral is looked up in the tip's list and, since a spend takes it out of the
-    lists, in the list before every block of the chain that the node knows to hold a spend of
-    it, whether the locked transaction or another. The lock is dropped, with every lock that
-    builds on it, if the block at `S` is ChainLocked or `nInstantSendKeepLock` blocks deep (24
-    on mainnet, 6 elsewhere: as deep as InstantSend takes a block as final), and otherwise the
-    block is invalidated. That is decided before the lock is stored. A node that cannot read a
-    list it needs, or cannot undo the block, does not keep the lock;
-  - a node that connected blocks without checking them against its locks (during initial block
-    download, or while InstantSend was disabled) treats the locks it holds on collaterals that
-    have an address as locks that arrive, once it checks locks again;
+    unconfirmed transaction that does, while the block at `S` is in the chain and not final, is
+    a lock that conflicts with a mined transaction: the block is invalidated. The collateral is
+    looked up in the tip's list and in the list before every block of the chain that the node
+    knows to hold a spend of it. That is decided before the lock is stored; a node that cannot
+    read a list it needs for it does not take the lock;
   - a mempool holds such a `ProUpPqTx` or a spend of that collateral, whichever it saw first
     (`protx-dup`, `txn-mempool-conflict`), a package does not hold both
-    (`package-protx-pq-not-alone`), and a lock on the spend removes the `ProUpPqTx` when the
-    spend arrives.
+    (`package-protx-pq-not-alone`), and a lock on the spend removes the `ProUpPqTx`.
+- **Once that block is final, a lock on a spend of the collateral does not bind.** A node
+  disregards and removes a lock, with every lock that builds on it, if one of the lock's inputs
+  is the collateral of a masternode that has a withdrawal address set in a final block. It asks
+  this where a lock would otherwise decide: when a lock arrives (the lock is not taken), when a
+  transaction or a block conflicts with a lock it holds (the transaction or block is not refused
+  for that lock), and when a transaction arrives that a lock was waiting for (it is treated as a
+  transaction without a lock). In a block the masternode is looked up in the list of the block's
+  parent, otherwise in the tip's. A node that cannot read that list, or does not yet know the
+  block to be final, lets a lock it holds bind until it can.
 
-A lock on a spend of the collateral and a chain in which an address was set afterwards therefore
-exclude each other, by the rule that decides between a lock and a double spend. While such a
-lock stands, no address is set, the locked transaction stays valid and is mined, which ends the
-masternode. Once an address is set, no lock is made. No lock outlives the validity of its
-transaction, so none is ever disregarded, and nothing about locks is stored with the chain. A
-spend that a block carries after the `ProUpPqTx` that sets the address is judged by the list of
-the block's parent, which has no address, and may be locked before or after the block; that
-lock conflicts with nothing, since the spend ends the masternode. The depth limit for a lock
-that arrives holds with ChainLocks on as well: a node that has just started does not yet know
-the ChainLock of a block that has long been final, and a lock must not make it undo that block.
+So a lock on a spend of the collateral and a chain in which an address was set afterwards
+exclude each other while the choice is open, by the rule that decides between a lock and a
+double spend; and once the chain has decided for the address, no node keeps the collateral from
+its owner because of a lock. Nothing about locks is stored with the chain: a node decides from
+its masternode lists, the locks it holds and the ChainLocks it knows.
 
 **What this gives up.** A spend of a collateral that has an address, the withdrawal included, is
 not confirmed by InstantSend: its recipient waits for a ChainLock. An owner who has a spend of the
-collateral locked cannot set an address; that spend is final. The cases InstantSend leaves to
-ChainLocks for any double spend are left to them here: if a ChainLock is made on a block that
-sets an address although a lock on a spend of the collateral exists, the lock is removed and the
-spend remains valid, without a lock, below `S + K`.
+collateral locked cannot set an address; that spend is final. If the block that sets an address
+becomes final although a lock on a spend of the collateral exists (a ChainLock made against the
+lock, or blocks connected while InstantSend was disabled), the lock is removed and the spend
+remains valid, without a lock, below `S + K`. A node that held a lock while it connected blocks
+without checking them keeps showing the transaction as locked until it is mined or something
+conflicts with it.
 
 ## The deadline
 
