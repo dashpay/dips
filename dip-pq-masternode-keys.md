@@ -401,6 +401,12 @@ conflicts with it.
     names no lattice key for the masternode (it is a block behind), the further `MNAUTH` of a
     peer authenticated by its BLS key alone is ignored. Any other further `MNAUTH` scores 100,
     and so does every further `MNAUTH` where `pqai` is not active at the receiver's tip.
+  - A masternode whose operator lattice key is mined in the activation block meets that last
+    rule only at a peer that is two or more blocks behind at that moment, and connects anew.
+  - If a reorganisation mines a masternode's operator lattice key at another height, the
+    masternode sends no further `MNAUTH` on connections on which it had already sent one for
+    the earlier height. A peer that read none of them closes such a connection at
+    `operatorKeyHeight + G`, and the masternode connects anew.
   - The operator node holds its key from `-masternodepqkey=<seed>`.
   - `masternode status` reports `MISSING` or `MISMATCH`.
 
