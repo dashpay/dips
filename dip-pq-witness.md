@@ -266,19 +266,22 @@ stored blocks with software from before this DIP while witnesses were active has
 without their witnesses and marked as invalid for their scripts. Dash Core looks, each time it
 starts, at the stored copy of every block that it has as invalid and for which witnesses are
 active, and stops if one lacks a witness or has one that is not the block's, so such a node
-stops at its first start after the upgrade and needs `-reindex`. `-prune` drops old blocks with
+stops at its first start after the upgrade and needs `-reindex`. It looks again once it has
+connected the blocks it has stored: a node that rebuilds its chainstate (`-reindex-chainstate`)
+knows only then for which blocks witnesses are active, and stops then. `-prune` drops old blocks with
 their witnesses; there is no way to keep a block and drop its witnesses. A peer that does not ask for witnesses is sent the base form, serialized
 from the stored block.
 
 ## RPC, REST and ZMQ
 
 - `-rpcserialversion` (default 0): hex from RPC and REST is in the base form; 1 gives the
-  extended form. `-zmqserialversion` (default 0) does the same for the raw ZMQ topics; under 1
+  extended form. A transaction or block that has a witness cannot be submitted in the base
+  form. `-zmqserialversion` (default 0) does the same for the raw ZMQ topics; under 1
   a parser of `rawtxlocksig` / `rawchainlocksig` must know the extended form to find the lock
   that follows.
 - Decoded transactions show `txinwitness` (hex items), `vsize` and `weight`; an input whose
   witness is missing from the copy shows `"witness_missing": true`. `getblock` shows
-  `strippedsize` and `weight`.
+  `strippedsize` and `weight`. `getblockstats` gives its fee rates by `vsize`.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
   deployment's rule name; `data` is then the extended form and `hash` the txid. A template
   that has such a transaction lists the rule with a leading `!`, as one that a client has to
