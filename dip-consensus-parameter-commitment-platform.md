@@ -301,20 +301,25 @@ to 19 are contiguous:
 | 19 | `block_witness_retention` | `int64` | `block.witness_retention` |
 
 * Tags 16 and 17 commit the proposer liveness pair in effect, the values that the legacy hash of
-  consensus version 2 commits. A duration of 0 means that the parameter does not name it, and the
-  pair in effect is derived from the stored pair as follows, in integer nanoseconds:
-  * neither is named: the heartbeat is 1 s and the silence is 5 s;
-  * only the silence is named: the heartbeat is the smaller of 1 s and the silence divided by 5, rounded down;
-  * only the heartbeat is named: the silence is the larger of 5 s and 5 times the heartbeat, and
+  consensus version 2 commits. A parameter set below consensus version 3 may leave either duration
+  unset, stored as 0, and the pair in effect is then derived from the stored pair as follows, in
+  integer nanoseconds:
+  * neither is stated: the heartbeat is 1 s and the silence is 5 s;
+  * only the silence is stated: the heartbeat is the smaller of 1 s and the silence divided by 5, rounded down;
+  * only the heartbeat is stated: the silence is the larger of 5 s and 5 times the heartbeat, and
     the largest `int64` where 5 times the heartbeat would overflow;
-  * both are named: as named.
+  * both are stated: as stated.
+
+  From consensus version 3 on both durations are stated and positive in every update, in the
+  activation update and in the genesis, and a stated zero is rejected.
 
   The validation of parameters requires the derived heartbeat to be positive and the derived
-  silence to be longer than the derived heartbeat. An update that names either of the two sets
-  the pair from that update alone: the one it does not name is cleared and derived as above, not
-  retained. Conformance vectors MUST cover snapshots whose pair is named in one field, in both and
-  in neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair. Every
-  set that Drive produces names both
+  silence to be longer than the derived heartbeat. An update that states either of the two sets
+  that one and keeps the other as the rule of presence says ([Activation and ordinary
+  updates](#activation-and-ordinary-updates)); the merged pair must satisfy the validation above.
+  Conformance vectors MUST cover snapshots whose pair is stated in one field, in both and in
+  neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair. Every
+  set that Drive produces states both
   ([Proposer liveness durations](#proposer-liveness-durations)).
 * Tags 18 and 19 are fields 4 and 5 of the block group.
 * **Freeze.** The `HashedParamsV2` field meanings, tags, wire types and canonical encoding are
@@ -383,11 +388,24 @@ On a running chain the parameter hashes around activation are:
 | `A` | Below 3, historical hash | 3, `FullHash` of the parameters at `H` |
 | `H` and later | 3 or higher, `FullHash` of its own parameters | 3 or higher, `FullHash` of the next parameters |
 
+**Presence in an update.** One rule governs every update, the activation update, the
+`InitChain` response and the genesis included. A group or field that the update leaves absent
+keeps the value in force. A value that it states sets that value, a stated zero included. A
+stated value that is not legal for its field, such as a zero where zero is not allowed, is
+rejected and never reinterpreted. A field without presence on the wire (the scalars of the
+block, evidence and ABCI groups and the version) cannot be absent inside a group that is
+stated: a stated group replaces all its fields, and a field it leaves out is zero. The
+exceptions are the voting power threshold below consensus version 3, where an absent threshold
+in a stated validator group clears the override, and the witness parameters of the activation
+parameter file, where an absent or zero value takes its default
+([The activation parameter file](#the-activation-parameter-file)).
+
 **The activation update.** The update that raises the consensus version to 3 MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
-Every duration field MUST be supplied; `evidence.max_age_duration` is not nullable, so it counts
-as supplied only when it is valid (positive). Each supplied group is the complete intended
-replacement under the normal update semantics; a zero scalar is an intentional value where valid.
+Every duration field MUST be supplied and positive: a stated zero is rejected, as in every
+update; `evidence.max_age_duration` is not nullable, so it counts as supplied only when it is
+valid (positive). Each supplied group is the complete intended replacement under the rule of
+presence above; a zero scalar is an intentional value where zero is legal.
 An update that omits a group or a duration, requires an inherited value that no signed hash
 covers, or fails the normal validation is rejected before the candidate is accepted, so that an
 unauthenticated legacy value cannot seed the first full snapshot. The proposer and the
@@ -419,8 +437,8 @@ the chain's genesis (state sync, where used, pins it to that value), not an unau
 
 **A chain that starts at consensus version 3.** It MUST supply a complete, validated parameter
 snapshot in its genesis and `InitChain`. A genesis at consensus version 3 or later MUST set
-`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly; genesis validation rejects
-it otherwise and Tenderdash fills in no value. Every other duration is either required or, when
+`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
+validation rejects an absent or zero value and Tenderdash fills in no value. Every other duration is either required or, when
 its whole group is omitted, filled with defaults when the genesis loads, so
 `RequestInitChain.consensus_params` carries every duration. A genesis below version 3 may leave
 the pair unset.
@@ -556,7 +574,7 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
    genesis parameters in memory. The genesis states both proposer liveness durations, as the
    commitment requires of such a genesis. Drive MUST refuse to start, with an error that says
    why, unless both witness parameters are positive and both proposer liveness durations are
-   present. It then takes the parameters as its record and returns no parameter update.
+   positive. It then takes the parameters as its record and returns no parameter update.
 1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
    request is below 3, as the node tooling writes the genesis today, with no version group.
@@ -620,7 +638,7 @@ version 2 introduced: `proposer_heartbeat`, how often the proposer of a round th
 transactions sends a heartbeat, and `proposer_silence`, how long a validator waits without a
 heartbeat before it votes to skip the round.
 
-The durations are explicit everywhere. The activation parameter file states them, with the values in effect (1 s and 5 s
+The durations are explicit everywhere and positive: a stated zero is rejected in every update, in the activation update and in the genesis. The activation parameter file states them, with the values in effect (1 s and 5 s
 on mainnet today, as `/consensus_params` reports them). A genesis document at consensus version
 3 states them, since the commitment requires them from consensus version 3 on; for a chain that
 starts active with a genesis below it, they come from the activation parameter file.
@@ -804,7 +822,7 @@ EncodeV2 = 0803108080c00a18ffffffffffffffffff0120a08d06288080f89492a527308080403
 FullHash = 6d92bc5f771ce3676f7be5490025dbff5954f3ba99047ea7c7eef26f42d78c73
 ```
 
-The vectors file contains valid complete snapshots for: a liveness pair named in both fields,
+The vectors file contains valid complete snapshots for: a liveness pair stated in both fields,
 only in the heartbeat, only in the silence and in neither; a voting power threshold that is
 absent, present with zero and positive; `max_gas` at `-1`, zero and positive; `recheck_tx` false;
 a zero evidence `max_bytes`; the order of two and of three public key types; duration and integer
@@ -834,7 +852,7 @@ To be added with the reference implementation, for Drive:
   parameter file, and the complete `InitChain` response that raises it to consensus version 3;
 * a genesis at consensus version 3 with both witness parameters positive and both proposer
   liveness durations, which Drive takes as its record with no update, and ones that Drive
-  refuses: with a witness parameter that is not positive, without a proposer liveness duration,
+  refuses: with a witness parameter that is not positive, without a positive proposer liveness duration,
   and a start below `ACTIVATION_VERSION` whose request has consensus version 3 or a positive
   witness parameter;
 * an activation parameter file of a running chain with the hash of its set, one without the
