@@ -286,7 +286,9 @@ from the stored block.
   deployment's rule name; `data` is then the extended form and `hash` the txid. A template
   that has such a transaction lists the rule with a leading `!`, as one that a client has to
   know to use the template. Its `sizelimit` bounds the virtual size of the block
-  (`weightlimit / 4`).
+  (`weightlimit / 4`), and its `witnesslimit` the witness bytes of the block
+  (`min(2 × sizelimit, 4,000,000)`); both `weightlimit` and `witnesslimit` are given where
+  witnesses are active for the block.
 
 ## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
 
