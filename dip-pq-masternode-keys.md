@@ -215,9 +215,11 @@ masternode does not have is `bad-protx-pq-auth`.
   - has its collateral among its own outputs, and is not a shared masternode;
   - carries a role 1 key in its section;
   - spends the collateral of exactly one masternode with a lattice owner key, the one that
-    signs (`bad-protx-pq-move`). That is the masternode in the list of the block's parent: if
-    a registration earlier in the same block replaced it on the collateral, the block is
-    invalid (`bad-protx-pq-move`), whatever key the replacement has;
+    signs (`bad-protx-pq-move`). That holds in the list of the block's parent and in the list
+    as the block has built it, and it is the same masternode in both: a block in which an
+    earlier transaction replaced it on the collateral, or left another masternode among the
+    inputs as the one with a lattice owner key, is invalid (`bad-protx-pq-move`), whatever
+    keys those have;
   - names no operator lattice key that a listed masternode holds, the moved one's included
     (`bad-protx-dup-key`).
 - One judgement serves block and mempool: the list of the block's parent, for the height after
