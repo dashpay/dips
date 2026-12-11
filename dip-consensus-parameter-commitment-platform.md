@@ -314,9 +314,12 @@ to 19 are contiguous:
   activation update and in the genesis, and a stated zero is rejected.
 
   The validation of parameters requires the derived heartbeat to be positive and the derived
-  silence to be longer than the derived heartbeat. An update that states either of the two sets
-  that one and keeps the other as the rule of presence says ([Activation and ordinary
-  updates](#activation-and-ordinary-updates)); the merged pair must satisfy the validation above.
+  silence to be longer than the derived heartbeat. Below consensus version 3 the rule of consensus
+  version 2 stays: an update that states either of the two sets the pair from that update alone,
+  and the one it does not state is cleared and derived as above. From consensus version 3 on the
+  two merge field by field under the rule of presence ([Activation and ordinary
+  updates](#activation-and-ordinary-updates)): an absent one keeps the value in force, a stated
+  one sets it, a stated zero is rejected, and the merged pair must satisfy the validation above.
   Conformance vectors MUST cover snapshots whose pair is stated in one field, in both and in
   neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair. Every
   set that Drive produces states both
@@ -392,11 +395,12 @@ On a running chain the parameter hashes around activation are:
 `InitChain` response and the genesis included. A group or field that the update leaves absent
 keeps the value in force. A value that it states sets that value, a stated zero included. A
 stated value that is not legal for its field, such as a zero where zero is not allowed, is
-rejected and never reinterpreted. A field without presence on the wire (the scalars of the
-block, evidence and ABCI groups and the version) cannot be absent inside a group that is
-stated: a stated group replaces all its fields, and a field it leaves out is zero. The
-exceptions are the voting power threshold below consensus version 3, where an absent threshold
-in a stated validator group clears the override, and the witness parameters of the activation
+rejected after the merge and never reinterpreted. A field without presence on the wire (the
+scalars of the block, evidence and ABCI groups, the key type list and the version) cannot be
+absent inside a group that is stated: a stated group replaces all its fields, and a field it
+leaves out is zero. The exceptions are the voting power threshold below consensus version 3,
+where an absent threshold in a stated validator group clears the override, the proposer
+liveness pair below consensus version 3 (below), and the witness parameters of the activation
 parameter file, where an absent or zero value takes its default
 ([The activation parameter file](#the-activation-parameter-file)).
 
