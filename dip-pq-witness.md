@@ -37,22 +37,25 @@ deployment of its own.
 
 - On a chain whose parameters do not schedule the deployment, nothing in this DIP applies, a
   transaction is never read in the extended form, and a node differs from one without this
-  DIP only in its protocol version (70243) and in mempool memory per input (an empty witness).
-- On a chain that schedules it, the parser, the message length limit and the service bit
-  below apply from start-up; the consensus rules apply from the first block for which the
-  deployment is active.
+  DIP only in its protocol version (70243), in the message length limit and in the memory an
+  input takes (an empty witness, 24 bytes on a 64-bit machine).
+- On a chain that schedules it, the parser reads the extended form from start-up; the
+  consensus rules apply from the first block for which the deployment is active.
 
 **Activation before the parent is connected.** Whether an EHF deployment is active for a block
 follows from a record made when the block's parent is connected. For a block whose parent is
 not connected a node answers: *inactive* where the parent's median time is before the start
-time, the height is below the minimum activation height, or the state at the last connected
-ancestor cannot reach ACTIVE by the block's height (one state step per window end); *active*
-where that state is ACTIVE, or LOCKED_IN and the block lies past the next window end;
-*unknown* otherwise. For an *unknown* block: it is requested with witnesses, from a peer that
-sends them; it is held to the rules with witnesses (which every block valid without them also
-keeps); a failure is treated as malformed data, never marked invalid; the verdict is final
-when the parent is connected. A block with witnesses that then turns out to be inactive is
-`bad-witness-premature`, as at receipt.
+time, the window the block is in starts below the minimum activation height, or the state at
+the last connected ancestor cannot reach ACTIVE by the block's height (one state step per
+window end); *active* where that state is ACTIVE, or LOCKED_IN and the block lies past the next
+window end; *unknown* otherwise. An *unknown* block is requested with witnesses, from a peer that sends
+them. If it has neither a witness nor an input whose `scriptSig` is a commitment (see below), it
+is judged the same under both answers and is accepted as a block is today. Otherwise it is held
+to the rules with witnesses, and nothing it fails is held against the block; a complete copy is
+stored, and the verdict is final when the parent is connected. A stored block
+with witnesses for which witnesses then turn out not to be active is invalid
+(`bad-witness-premature`) whatever the copy: every input that has a witness commits to it, and
+the commitment fails as a script.
 
 ## Serialization
 
@@ -67,13 +70,18 @@ Transactions have two forms:
 
 A witness is a vector of byte strings: a compact size count, then each item as a compact size
 and its bytes. A transaction is in the extended form if and only if some input has a
-non-empty witness. A parser reads a zero input count followed by flag `0x01` as the extended
-form, except that **a transaction of type 5, 6, 7 or 9 is never read in the extended form,
-at any version** (these types have no spending inputs; an asset unlock with one output is
-otherwise byte for byte a marker and a flag). A parser refuses a witness of more than 1,000
-items at its count, before reading the items.
+non-empty witness. A parser reads a zero input count as the marker of the extended form when the
+byte after it, the flags, is not zero, and refuses flags other than `0x01` and an extended form
+in which no input has a witness, except that **a transaction of type 5, 6, 7 or 9 is never read or
+written in the extended form, at any version** (these types have no spending inputs; an asset
+unlock with one output is otherwise byte for byte a marker and a flag). A parser refuses a
+witness of more than 1,000 items at its count, before reading the items.
 
-`txid = SHA256d(base form)`. Base size is the size of the base form; total size the size of
+The txid is computed from the base form exactly as today: `SHA256d(base form)`, and for an asset
+unlock (version 3 or later, type 9) whose 145-byte payload has payload version 2 or later,
+`SHA256d` of the base form with the last 132 bytes of the payload (the requested height, quorum
+hash and quorum signature) set to zero. A transaction of type 9 never has a witness, so this
+DIP changes no txid. Base size is the size of the base form; total size the size of
 the form in which the transaction is held. `weight = 3 × base size + total size`;
 `vsize = ceil(weight / 4)`.
 
@@ -88,13 +96,17 @@ where `ser(w)` is the witness as serialized above.
 - A **witness input** has `scriptSig` exactly `0x6a 0x20 <witness_hash(w)>` (34 bytes).
 - **Form rule** (context-free): an input has a non-empty witness if and only if it is a
   witness input, and then `witness_hash` of its witness equals the committed hash. A coinbase
-  input has no witness. A commitment to a witness with no items is invalid
-  (`bad-txns-witness-commitment-empty`).
+  input has no witness, and its `scriptSig` is never read as a commitment; no input of a
+  transaction of type 5, 6, 7 or 9 has a witness. A commitment to a witness with no items is
+  invalid (`bad-txns-witness-commitment-empty`): no witness can meet it, so the transaction is
+  invalid by its txid.
 - **Spend rule:** an output `OP_2 <32 bytes>` is spent only by a witness input, and the
   stack of the post-quantum spend is read from the witness: the last item is the control
   block, the item before it the leaf script, the items before that the initial stack. A
   witness input that spends any other output fails (`OP_RETURN`).
-- **Limits:** at most 1,000 items, each at most 16,225 bytes, at most 100,000 bytes serialized.
+- **Limits:** at most 1,000 items, each at most 16,225 bytes, at most 100,000 bytes serialized
+  (`bad-witness-size`). A witness is judged against them only once it is known to match its
+  commitment, so a transaction that fails them is invalid by its txid.
   The post-quantum outputs DIP limits the leaf script and the initial stack further (8,000 bytes,
   or 16,225 for the initial stack of a leaf that contains `0xbe` or `0xbf`), after its upgrade
   hooks.
@@ -103,9 +115,23 @@ where `ser(w)` is the witness as serialized above.
 
 A copy of a transaction is **complete** (every committed witness present and matching),
 **stripped** (a committed witness missing, nothing else wrong) or **malformed** (a witness
-that does not match its commitment, or a witness on an input without one). The form is a
-function of the bytes alone. A stripped copy has the txid of the complete transaction and is
-not that transaction.
+that does not match its commitment, a witness on an input without one, or any witness in a
+coinbase or in a transaction of type 5, 6, 7 or 9). The form is a function of the bytes alone.
+A stripped copy has the txid of the complete transaction and is not that transaction: it is
+refused as `bad-witness-missing`, a malformed copy as `bad-witness-commitment`, and a copy with
+a witness where witnesses are not active as `bad-witness-premature`. None of the three is held
+against the txid, since the transaction may be valid in another copy. A commitment to a witness
+with no items is not a stripped copy: see the form rule.
+
+The same holds for a copy of a block. One with a stripped transaction is refused without the
+block being marked invalid. A peer of protocol version 70243 or later that sends such a copy of
+a block for which witnesses are active or *unknown* is penalised, since such a peer sends
+witnesses; a peer below that version is not, and is not asked for such a block. One with a
+malformed transaction, or with a witness where witnesses are not active, is refused as any
+block whose bytes do not match its header is: the block is not marked invalid, and the peer is
+penalised.
+Every other failure of this DIP is a property of the block hash, which commits to the witnesses
+of a complete copy.
 
 ## Block limits
 
@@ -114,17 +140,21 @@ limit where that is active). Once witnesses are active, `S` is in units of virtu
 block's virtual size is `weight / 4`, and it is what the block size check measures against `S`,
 as does the size a coinbase reports for the adaptive block size (`blockSizeCounted`).
 
-| Rule | Limit |
-|---|---|
-| block weight | `4 × S` (8,000,000) |
-| witness bytes in the block (total size − base size) | `min(2 × S, 4,000,000)` (4,000,000) |
-| transaction base size | 100,000 bytes |
-| transaction weight | 400,000 |
-| signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below |
+| Rule | Limit | Reject reason |
+|---|---|---|
+| block weight, which is the block's virtual size against `S` | `4 × S` (8,000,000) | `bad-blk-length` |
+| witness bytes in the block (total size − base size) | `min(2 × S, 4,000,000)` (4,000,000) | `bad-blk-witness-length` |
+| transaction base size | 100,000 bytes | `bad-txns-oversize` |
+| transaction weight | 400,000 | `bad-txns-overweight` |
+| signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below | `bad-blk-sigops` |
 
 A block's virtual size is therefore at most `S`, and its base size, which is never larger,
-stays within `S` too. A block in which witnesses are not
-active and that has a witness is invalid (`bad-witness-premature`).
+stays within `S` too. `blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / 4)` each,
+of the block's transactions other than the coinbase. A block with witnesses serializes to at
+most `S + 3/4 × min(2 × S, 4,000,000)` bytes, since every byte of witness takes a quarter of a
+byte from what the rest of the block may have. A copy of a block with a witness where witnesses
+are not active is refused (`bad-witness-premature`, see above). A block or transaction that
+breaks more than one of these limits is refused for either.
 
 Post-quantum spends per block stop growing with `S` once the witnesses of a block reach
 4,000,000 bytes (at `S = 2 MB`); above that only the base size grows. A later deployment can
@@ -163,7 +193,9 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   units of `(300 + size of ser(w))`, the density of the densest standard input today.
 - A stripped or malformed copy is dropped without being recorded against its txid (no reject
   filter, orphan pool, extra-transaction pool or InstantSend state); a malformed one scores
-  the sending peer 100.
+  the sending peer 100. A transaction with a witness that arrives before witnesses are active
+  for the block after the tip is refused (`bad-witness-premature`) without a penalty: the
+  sender's tip may be a block ahead.
 
 ## Peer-to-peer
 
@@ -183,25 +215,37 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   answer to a request counts as answered by that peer, and the next announcer is asked at once.
 - **Unrequested stripped copies** from a peer of 70243 or later: the whole transaction is
   requested from that peer with the flag.
-- **`cmpctblock`, `blocktxn`** carry transactions in the extended form; a reconstructed block
-  is checked for wholeness before use.
-- **Message length:** on a chain that schedules the deployment, `block`, `blocktxn` and
-  `cmpctblock` from a peer that has completed the handshake may be up to
-  `max(3 MiB, R + 1 MiB)` bytes, with `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` the largest
-  block (6,048,576 with `S = 2 MB`, 12,048,576 with `S = 8 MB`); every other message,
-  and every message before the handshake, at most 3 MiB.
+- **`cmpctblock`, `blocktxn`:** a compact block prefills the coinbase, which has no witness.
+  `blocktxn` carries transactions in the extended form to and from a peer of 70243 or later. A
+  block that is filled in from a compact block is checked as any other copy: if it lacks a
+  witness, the peer whose compact block it was is not penalised, and the block is requested
+  from a peer that sends witnesses.
+- **Message length:** a message may be up to `L` bytes, whatever its type and on every chain.
+  `L` is the largest block, `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` with `S_max` the
+  ceiling of the adaptive block size, plus 1 MiB for what a message puts around a block, rounded
+  up to a whole MiB. With the ceiling of 8,000,000 bytes `R` is 11,000,000 and `L` is 12 MiB
+  (12,582,912 bytes); a ceiling of 4,000,000 bytes would give `R` = 7,000,000 and `L` = 8 MiB
+  (8,388,608 bytes). Both transports buffer a message as its bytes arrive, so the limit costs a
+  node nothing that a peer has not sent.
 - No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
   serves every block it has with its witnesses.
 
 ## Storage and pruning
 
-A block is stored in `blk?????.dat` in the extended form, as it travels to a peer that asks
-for witnesses; a block without witnesses is stored byte for byte as before. Undo data, the
+A block is stored in `blk?????.dat` in the extended form, as it travels to a peer that asks for
+witnesses; a block without witnesses is stored byte for byte as before. Undo data, the
 transaction index (its offsets count the extended form), `-reindex` and `-reindex-chainstate`
-read it as it is. A record may be up to `R` bytes (5,000,000 with `S = 2 MB`, 11,000,000 with `S = 8 MB`), or
-`S_max` where the deployment is not scheduled. `-prune` drops old blocks with their
-witnesses; there is no way to keep a block and drop its witnesses. A peer that does not ask
-for witnesses is sent the base form, serialized from the stored block.
+read it as it is. A record may be up to `R` bytes (5,000,000 with `S = 2 MB`, 11,000,000 with
+`S = 8 MB`), or `S_max` where the deployment is not scheduled. `-reindex` and `-loadblock` read
+blocks before their parents are connected, and judge them as blocks that arrive so. A node
+connects only the copy of a block that it stored: another copy of a block it already has is not
+looked at. A stored copy that is not complete when the block is connected is treated as a
+damaged block file: the node stops, and `-reindex` makes it fetch the block again. A node that
+stored blocks with software from before this DIP while witnesses were active has such copies,
+without their witnesses and marked as invalid for their scripts, and needs `-reindex` after its
+upgrade. `-prune` drops old blocks with their witnesses; there is no way to keep a block and
+drop its witnesses. A peer that does not ask for witnesses is sent the base form, serialized
+from the stored block.
 
 ## RPC, REST and ZMQ
 
@@ -249,7 +293,8 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 
 - **Nodes that have not upgraded** follow the chain until the first block with a post-quantum
   spend and stop there (the commitment's `OP_RETURN` fails for them). This DIP is a hard fork.
-  An old node scores the peer that serves it that block.
+  An old node scores the peer that serves it that block, and needs `-reindex` once it is
+  upgraded (see Storage and pruning).
 - **Wallets and libraries** read the base form by default from every interface. A library
   that knows BIP 144 reads the extended form of every type but 5, 6, 7 and 9 as Bitcoin does;
   rust-dashcore already applies the same type exception.
@@ -261,12 +306,27 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 1. One legacy input and one witness input: txid
    `6d7f81842497695d8059e2e155336a7a75345f54ba08e419f83220c1be06e4c5`, base size 309, total
    size 951, weight 1,878, vsize 470; the witness input's commitment is
-   `6a2037680a43361395354956cf91385cdf9a5e441a5a9e953e19919cf32219b7d2ca`. Hex:
-   `witness_tests/the_extended_serialization_is_bip_144_with_the_payload_behind_it` and
-   `legacy_and_pq_input` in Dash Core `witness_tests`.
+   `6a2037680a43361395354956cf91385cdf9a5e441a5a9e953e19919cf32219b7d2ca`; SHA-256 of the
+   extended form `bf229d54b75f20af9ab9064d134cff13123e55167a7469f5db720d3917e10661`.
+   Version 3, type 0, lock time 0. Input 1 spends output 0 of the transaction whose hash is
+   serialized as `SHA256("b")`, with a `scriptSig` of a push of 71 bytes `0x30` and a push of 33
+   bytes `0x02`. Input 2 spends output 5 of `SHA256("c")` with the witness (549 bytes `0x44`;
+   `0x31 0x01`, 48 bytes `0x55`, `0xac`; `0xd1`, 32 bytes `0x66`). Both sequences are
+   `0xfffffffe`. Output 1 pays 1 duff to `76a914 000102…13 88ac`, output 2 pays 2 duffs to
+   `OP_2 <SHA256("root")>`.
 2. One witness input: txid
    `40ec348dbfc7c9b44dc9d95301dfe6eb9ebe1897b01d4fa933c0f6d32ac267d7`, base size 119, total
-   size 5,957, weight 6,314, vsize 1,579 (`one_pq_input` in `witness_tests`).
+   size 5,957, weight 6,314, vsize 1,579; the commitment is
+   `6a20e0cac87c7da224e12b4bcb1de403f78fac5040cab808edd92ee721de6ae19f51`; SHA-256 of the
+   extended form `a41ad18661130d0b1f4ad53b9225a2ac2582d7b2621ed91a3ed50bf6fcd8a738`.
+   Version 3, type 0, lock time 777. The input spends output 1 of `SHA256("a")`, sequence
+   `0xfffffffe`, with the witness (5,778 bytes `0x11`; `0x21 0x01`, 48 bytes `0x33`, `0xac`;
+   `0xd1`). The output pays 12,345,678 duffs to the script of vector 1's first output.
+
+   The bytes of both, in the base and in the extended form, are in
+   [`dip-pq-witness/tx-vectors.json`](dip-pq-witness/tx-vectors.json), which
+   [`dip-pq-witness/gen_tx_vectors.py`](dip-pq-witness/gen_tx_vectors.py) builds from the
+   descriptions above.
 3. Signature operations of a witness (items in hex, first to last):
 
 | Witness stack | Size | Opcodes | `sigops(w)` |
@@ -286,6 +346,7 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 | 392 zero bytes, `51`, `d1` | 400 | 0 | 1 |
 | 791 zero bytes, `ac`, `d1` | 799 | 1 | 2 |
 | 792 zero bytes, `ac`, `d1` | 800 | 1 | 3 |
+| 396 bytes `ac` (one item) | 400 | 0 | 1 |
 
 4. ML-DSA-65 strict verification. Key `ML-DSA.KeyGen_internal(00 01 … 1f)` (SHA-256 of the
    public key `d666806e11cee19a7c989f7445f90dd419cf4d2d51db8c0fdb4c0f0a542238c9`), message
