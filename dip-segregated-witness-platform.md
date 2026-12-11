@@ -199,8 +199,10 @@ requires the activation of segregated witness to state both `block.max_witness_b
 a running chain, in the file of a chain that starts active from a genesis below consensus
 version 3, and in a genesis at consensus version 3. The consensus parameter mechanism has no
 special case for them: an absent or zero value is taken as given, never replaced by a default.
-Drive enforces the requirement when it reads the file or the genesis, and refuses to start, or
-stops at block `A`, with an error that names the file
+Tenderdash enforces it in the validation of the update that raises the consensus version to 3
+(the update of block `A` and an `InitChain` response that raises it) and of a genesis at
+consensus version 3; Drive checks the file when it reads it, so that an operator learns of it
+when upgrading, and refuses to start, or stops at block `A`, with an error that names the file
 ([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
 The node tooling writes the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` into the
 file unless a network sets others.

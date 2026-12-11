@@ -532,11 +532,11 @@ Drive does not check it. Its JSON names are those of Tenderdash, the witness par
 `consensus_params` state the complete set with consensus version 3, and every value of the file
 is taken as given under the rule of presence: a stated block group replaces all four of its
 fields, and a field it leaves out is zero. The Segregated Witness DIP requires both witness
-parameters to be stated with positive values
-([Activation](dip-segregated-witness-platform.md#parameters)), and Drive
-enforces that requirement when it reads the file, below. The values that the node tooling writes
-are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of that DIP
-([Parameters](dip-segregated-witness-platform.md#parameters)) unless a network sets others.
+parameters to be stated with positive values, Tenderdash enforces that requirement when it
+validates the activation update, and Drive checks it when it reads the file, below. The values
+that the node tooling writes are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the
+Segregated Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)) unless a
+network sets others.
 
 Where a voting power threshold override is in force on the chain, the file MUST state it
 (`validator.threshold`). An activation update that leaves the threshold absent keeps the value in
