@@ -193,10 +193,17 @@ The values in force come from Drive's parameter record and are committed by the 
 the parameter record, the activation parameter file and its defaults, the `InitChain` paths, the
 update of block `A`, later updates and the handling per network are specified by the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#the-parameter-record).
-This DIP defines the meaning, the bounds and the defaults of the two witness parameters. The
-Parameter Commitment DIP applies the two defaults, `BLOCK_MAX_WITNESS_BYTES` and
-`WITNESS_RETENTION`, where the activation parameter file leaves a witness parameter absent or
-zero, one set for every network.
+This DIP defines the meaning, the bounds and the defaults of the two witness parameters. It
+requires the activation of segregated witness to state both `block.max_witness_bytes` and
+`block.witness_retention` explicitly, with positive values, in the activation parameter file of
+a running chain, in the file of a chain that starts active from a genesis below consensus
+version 3, and in a genesis at consensus version 3. The consensus parameter mechanism has no
+special case for them: an absent or zero value is taken as given, never replaced by a default.
+Drive enforces the requirement when it reads the file or the genesis, and refuses to start, or
+stops at block `A`, with an error that names the file
+([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
+The node tooling writes the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` into the
+file unless a network sets others.
 
 ### Encoding
 

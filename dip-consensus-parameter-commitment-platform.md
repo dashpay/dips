@@ -163,7 +163,8 @@ the rules, and where it repeats one because the implementation needs it, this DI
   format, the sidecar or any rule about authorizing state transitions: the commitment treats
   `block.max_witness_bytes` and `block.witness_retention` as two ordinary integer fields of the
   block group. Its content depends on the two witness parameters at three places only:
-  1. the default of a witness parameter that the activation parameter file leaves absent or zero
+  1. the requirement of the Segregated Witness DIP that the activation parameter file states both
+     witness parameters with positive values, which Drive checks when it reads the file
      ([The activation parameter file](#the-activation-parameter-file));
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
      and require both witness parameters to be positive on a chain that starts active at
@@ -399,10 +400,9 @@ rejected after the merge and never reinterpreted. A field without presence on th
 scalars of the block, evidence and ABCI groups, the key type list and the version) cannot be
 absent inside a group that is stated: a stated group replaces all its fields, and a field it
 leaves out is zero. The exceptions are the voting power threshold below consensus version 3,
-where an absent threshold in a stated validator group clears the override, the proposer
-liveness pair below consensus version 3 (below), and the witness parameters of the activation
-parameter file, where an absent or zero value takes its default
-([The activation parameter file](#the-activation-parameter-file)).
+where an absent threshold in a stated validator group clears the override, and the proposer
+liveness pair below consensus version 3 (below). The activation parameter file has no exception:
+its values are taken as given.
 
 **The activation update.** The update that raises the consensus version to 3 MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
@@ -529,11 +529,14 @@ genesis document, the same document as the chain's genesis file, with every defa
 filled in. It carries the chain id; the node tooling ensures that it matches the chain, and
 Drive does not check it. Its JSON names are those of Tenderdash, the witness parameters
 `consensus_params.block.max_witness_bytes` and `consensus_params.block.witness_retention`. Its
-`consensus_params` state the complete set with consensus version 3. A witness parameter that
-the file leaves absent or zero takes its default, which the Platform protocol version defines
-once for every network: `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the Segregated
-Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)). Every other value
-of the file is taken as given.
+`consensus_params` state the complete set with consensus version 3, and every value of the file
+is taken as given under the rule of presence: a stated block group replaces all four of its
+fields, and a field it leaves out is zero. The Segregated Witness DIP requires both witness
+parameters to be stated with positive values
+([Activation](dip-segregated-witness-platform.md#parameters)), and Drive
+enforces that requirement when it reads the file, below. The values that the node tooling writes
+are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of that DIP
+([Parameters](dip-segregated-witness-platform.md#parameters)) unless a network sets others.
 
 Where a voting power threshold override is in force on the chain, the file MUST state it
 (`validator.threshold`). An activation update that leaves the threshold absent keeps the value in
@@ -550,15 +553,16 @@ the file, and again at block `A`. It parses the file by deserializing the genesi
 consensus parameters, with Tenderdash's JSON names: 64-bit integers, the consensus version and
 durations (in nanoseconds) are decimal strings, `validator.threshold` is a JSON number of up to
 64 bits, which a parser MUST NOT read as a floating-point value, `pub_key_types` is a list of
-strings and `abci.recheck_tx` a boolean; a missing file or a parse error makes Drive refuse
-to start, or stop at block `A`. Drive then computes the hash of the resulting set (the file with
-its defaults) as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
+strings and `abci.recheck_tx` a boolean; a missing file, a parse error or a file that does not
+state both `block.max_witness_bytes` and `block.witness_retention` with positive values makes
+Drive refuse to start, or stop at block `A`, with an error that names the file. Drive then
+computes the hash of the resulting set as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
 reports it in its status. The **expected hash** is also a setting of Drive's configuration,
 which the node tooling sets per network together with the software it selects; when an expected
 hash is set and the hash differs, Drive refuses to start, or stops at block `A`, so that an
 operator learns of it when upgrading rather than at block `A`. Without an expected hash, as on
 a devnet or a local network, Drive only parses the file and logs the hash. Drive does not check
-the file in any other way at run time; tests during development check that Tenderdash accepts
+the file in any other way at run time, the two witness parameters excepted; tests during development check that Tenderdash accepts
 each file the node tooling ships or generates. A node whose update is refused at block `A`
 stops with an error that names the activation parameter file.
 
@@ -587,7 +591,7 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
    not parse or, with an expected hash configured, yields another hash, as at block `A`, and
    returns its complete set as its `InitChain` response. The response raises the consensus
    version to 3 and states every group and every duration as the file states them, the witness
-   parameters from the defaults where the file leaves them out or sets them to zero. Tenderdash
+   parameters included. Tenderdash
    treats that response as an activation update and validates the genesis merged with it. Drive
    keeps the set it returned as its record, with the voting power threshold of
    `RequestInitChain.consensus_params` where the file leaves it absent.
@@ -600,9 +604,8 @@ block `A` apply to a running chain only.
 ### Block A and later updates
 
 **Block `A`.** Block `A` returns a consensus parameter update with the complete set of the
-activation parameter file: it sets the consensus version to 3 and both witness parameters,
-from the file or, where the file leaves them out or sets them to zero, from the defaults of the
-Segregated Witness DIP, and states every other parameter. As the update that raises the
+activation parameter file: it sets the consensus version to 3 and both witness parameters
+as the file states them, and states every other parameter. As the update that raises the
 consensus version to 3 it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
 it supplies all seven groups and every duration field, and an incomplete update is rejected.
 Drive keeps the set it returned as its record, written as
@@ -624,8 +627,8 @@ its own parameters could split the network at block `A`. For mainnet and for tes
 one reviewed artefact for that chain, shipped with the node tooling and kept in every later
 release, so that a node that joins after activation can execute block `A`. The node tooling
 sets the expected hash of its set together with the file. It carries the parameters in force on
-that network, with consensus version 3; the witness parameters take the defaults unless the file
-states them. The timeout and synchrony values are revisited together with
+that network, with consensus version 3; the file states the witness parameters, with the values
+`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are revisited together with
 `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
 ([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
 value chosen then goes into the file. Every other network uses one
@@ -859,9 +862,10 @@ To be added with the reference implementation, for Drive:
   refuses: with a witness parameter that is not positive, without a positive proposer liveness duration,
   and a start below `ACTIVATION_VERSION` whose request has consensus version 3 or a positive
   witness parameter;
-* an activation parameter file of a running chain with the hash of its set, one without the
-  witness parameters, which take the defaults, and files that Drive refuses: one that does not
-  parse and, with an expected hash configured, one whose set has another hash.
+* an activation parameter file of a running chain with the hash of its set, one that
+  states both witness parameters, and files that Drive refuses: one that leaves a witness
+  parameter out or states it as zero, one that does not parse and, with an expected hash
+  configured, one whose set has another hash.
 
 ## Copyright
 
