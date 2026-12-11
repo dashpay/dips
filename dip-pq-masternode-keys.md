@@ -184,6 +184,8 @@ masternode does not have is `bad-protx-pq-auth`.
 
   `<address>` is the address as a wallet shows it: for a post-quantum output, its Bech32m
   address (`dash1x…`, `tdash1x…`; dashpay/dips#204), rebuilt from the script's bytes.
+  `<proTxHash>` and `<txid>` are 64 lower-case hexadecimal digits as RPCs and wallets show a
+  transaction id, which is the reverse of the serialized byte order. `<n>` is decimal.
 
   It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
   then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
@@ -201,16 +203,23 @@ masternode does not have is `bad-protx-pq-auth`.
   - *Spend rule:* a transaction that spends the collateral pays the address at least the
     collateral's value; collaterals with the same address add up
     (`bad-collateral-withdrawal-address`).
-  - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`, the owner lattice
-    key's signature over the `protx` message of the new registration (`bad-protx-pq-move-auth`).
-    Its collateral output pays the address, so the address's key stays unpublished. The new
-    masternode starts without an address. Such a `ProRegTx` also:
-    - has its collateral among its own outputs, and is not a shared masternode;
-    - carries a role 1 key in its section;
-    - spends the collateral of at most one masternode with a lattice owner key
-      (`bad-protx-pq-move`);
-    - names no operator lattice key that a listed masternode holds, the moved one's included
-      (`bad-protx-dup-key`).
+  - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`
+    (`bad-protx-pq-move-auth`), and the output it names as its collateral pays the address
+    (`bad-protx-pq-move`), so the address's key stays unpublished. A payment to the address
+    in another output does not stand in for it.
+- **`pqMoveAuth`** is the owner lattice key's signature over the `protx` message of the new
+  registration, with the `proTxHash` of the masternode whose collateral it spends. A `ProRegTx`
+  may carry it from `A` on, with or without an address on that collateral. The masternode then
+  leaves the list with the transaction, and the new one starts without an address. Such a
+  `ProRegTx`:
+  - has its collateral among its own outputs, and is not a shared masternode;
+  - carries a role 1 key in its section;
+  - spends the collateral of exactly one masternode with a lattice owner key, the one that
+    signs (`bad-protx-pq-move`). That is the masternode in the list of the block's parent: if
+    a registration earlier in the same block replaced it on the collateral, the block is
+    invalid (`bad-protx-pq-move`), whatever key the replacement has;
+  - names no operator lattice key that a listed masternode holds, the moved one's included
+    (`bad-protx-dup-key`).
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
@@ -417,6 +426,8 @@ deadline would not require those two keys of such a masternode.
 
 Hashes and identifiers below are printed in their serialized byte order, as they enter the
 messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as for every hash.
+The consent text is the exception: it is read by a person, and has both hashes as RPCs print
+them.
 
 - **BLS24-509, from the library's frozen set** (`src/bls24/vectors/signatures.json`,
   `prove_possession/00`; checked in `pqmn_keys_tests`):
@@ -440,10 +451,11 @@ messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as 
   (compressed, address `yXQsTFfMUkAa7j9TeKQXn8woS8umNDzGPn`); it signs, with the message prefix
   of `signmessage`,
 
-      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 1111111111111111111111111111111111111111111111111111111111111111 (collateral 2222222222222222222222222222222222222222222222222222222222222222:0, chain regtest)
+      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1, chain regtest)
 
-  The valid encoding (header `0x20` = 27 + recid 1 + 4) is
-  `2001165b1a4c5522886787c9bffa12b16c721444782839f19513125e6d4aff36cb3c15b3daf838071e974b4e94f6ad6fa2a6f8337b75c705c6eaa0d1f349cd6af2`.
+  for the masternode whose `proTxHash` is serialized as `201f…0201` and the collateral outpoint
+  serialized as `403f…2221 01000000`. The valid encoding (header `0x20` = 27 + recid 1 + 4) is
+  `209e0e5ecf9f3d0c950ff0ca382e0dafac2c46fa2d950b4da615436671e9762faa260208b0b093c1d40916a416bd36a126a4ef0e31532a304acc6ba63467d50529`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `mldsa_tests`.
 
