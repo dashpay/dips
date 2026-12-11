@@ -46,12 +46,14 @@ deployment of its own.
 follows from a record made when the block's parent is connected. For a block whose parent is
 not connected a node answers: *inactive* where the parent's median time is before the start
 time, the window the block is in starts below the minimum activation height, or the state at
-the last connected ancestor cannot reach ACTIVE by the block's height (one state step per
-window end); *active* where that state is ACTIVE, or LOCKED_IN and the block lies past the next
-window end; *unknown* otherwise. An *unknown* block is requested with witnesses, from a peer that sends
+the closest ancestor that the node has connected, on its active chain or on a branch it has
+left, cannot reach ACTIVE by the block's height (one state step per window end); *active* where
+that state is ACTIVE, or LOCKED_IN and the block lies past the next window end; *unknown*
+otherwise. An *unknown* block is requested with witnesses, from a peer that sends
 them. If it has neither a witness nor an input whose `scriptSig` is a commitment (see below), it
 is judged the same under both answers and is accepted as a block is today. Otherwise it is held
-to the rules with witnesses, and nothing it fails is held against the block; a complete copy is
+to the rules with witnesses, and nothing it fails is held against the block (a copy with a
+witness that an input does not commit to is the block under neither answer); a complete copy is
 stored, and the verdict is final when the parent is connected. A stored block
 with witnesses for which witnesses then turn out not to be active is invalid
 (`bad-witness-premature`) whatever the copy: every input that has a witness commits to it, and
@@ -215,13 +217,17 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
 - **Orphans:** the parent of an orphan is requested as `MSG_DSTX` with the flag. A stripped
   answer to a request counts as answered by that peer, and the next announcer is asked at once.
 - **Unrequested stripped copies** from a peer of 70243 or later: the whole transaction is
-  requested from that peer with the flag.
+  requested from that peer with the flag. So it is where the copy answers a request that the
+  node made without the flag, before witnesses were active for the block after its tip.
 - **`cmpctblock`, `blocktxn`:** a compact block prefills the coinbase, which has no witness.
   `blocktxn` carries transactions in the extended form to and from a peer of 70243 or later. A
   block that is filled in from a compact block is checked as any other copy: if it lacks a
   witness, the peer whose compact block it was is not penalised, and the block is requested
-  from a peer that sends witnesses. A peer whose `blocktxn` has a malformed transaction, or a
-  witness for a block for which witnesses are not active, is penalised. A compact block from a
+  from a peer that sends witnesses. A `blocktxn` is read only from a peer that was asked for
+  transactions of the block. A peer whose `blocktxn` has a malformed transaction, or a
+  witness for a block for which witnesses are not active, is penalised; where a prefilled
+  transaction of the compact block is malformed, or has a witness for such a block, the block
+  is requested and judged as it comes. A compact block from a
   peer below 70243 for a block for which witnesses are active or *unknown* announces its
   header and nothing more: that peer is asked for neither the transactions nor the block.
   Where a node answers a request for a compact block, or for transactions of a block, with the
@@ -239,7 +245,9 @@ per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
   decode. The count is of each input's serialized witness, without marker and flag, which is
   less than the rules above count, so nothing they allow is refused. An item of a witness may
   be a single byte in a message and takes more than that in memory; the stop bounds what a
-  message makes a node allocate before any rule is checked.
+  message makes a node allocate before any rule is checked. For the same reason a node may
+  decline to keep a compact block whose prefilled transactions take more memory than the
+  largest block takes in a message, and request the block instead.
 - No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
   serves every block it has with its witnesses.
 
@@ -255,10 +263,11 @@ connects only the copy of a block that it stored: another copy of a block it alr
 looked at. A stored copy that is not complete when the block is connected is treated as a
 damaged block file: the node stops, and `-reindex` makes it fetch the block again. A node that
 stored blocks with software from before this DIP while witnesses were active has such copies,
-without their witnesses and marked as invalid for their scripts. Dash Core looks again at the
-best block it has as invalid when it starts, so such a node stops at its first start after the
-upgrade and needs `-reindex`. `-prune` drops old blocks with their witnesses; there is no way to keep a block and
-drop its witnesses. A peer that does not ask for witnesses is sent the base form, serialized
+without their witnesses and marked as invalid for their scripts. Dash Core looks, each time it
+starts, at the stored copy of every block that it has as invalid and for which witnesses are
+active, and stops if one lacks a witness or has one that is not the block's, so such a node
+stops at its first start after the upgrade and needs `-reindex`. `-prune` drops old blocks with
+their witnesses; there is no way to keep a block and drop its witnesses. A peer that does not ask for witnesses is sent the base form, serialized
 from the stored block.
 
 ## RPC, REST and ZMQ
@@ -271,8 +280,10 @@ from the stored block.
   witness is missing from the copy shows `"witness_missing": true`. `getblock` shows
   `strippedsize` and `weight`.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
-  deployment's rule name; `data` is then the extended form and `hash` the txid. Its
-  `sizelimit` bounds the virtual size of the block (`weightlimit / 4`).
+  deployment's rule name; `data` is then the extended form and `hash` the txid. A template
+  that has such a transaction lists the rule with a leading `!`, as one that a client has to
+  know to use the template. Its `sizelimit` bounds the virtual size of the block
+  (`weightlimit / 4`).
 
 ## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
 
