@@ -289,6 +289,16 @@ from the stored block.
   (`weightlimit / 4`), and its `witnesslimit` the witness bytes of the block
   (`min(2 × sizelimit, 4,000,000)`); both `weightlimit` and `witnesslimit` are given where
   witnesses are active for the block.
+- The calls that sign or combine a transaction read the extended form and leave an input as
+  it is that has a witness or whose scriptSig commits to one.
+- A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`,
+  BIP 174) and the commitment to it as that input's final scriptSig; an extractor puts both on
+  the input. The unsigned transaction of a PSBT has empty scriptSigs, as in BIP 174, so it has
+  no commitment and no witness. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form; only
+  its outputs and its txid are used.
+- Dash Core's wallet stores a transaction in the extended form. A wallet file that holds a
+  transaction with a witness has the flag `witness_txs` (bit 48), which versions that cannot
+  read such a transaction refuse to load.
 
 ## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
 
