@@ -324,7 +324,9 @@ spend remains valid, without a lock, below `S + K`.
   present.
 - Quorums selected at `S_q` or later contain no such masternode. A quorum formed before `S_q`
   is retired before `T` when its replacements form: `L` is the longest time a selection stays in
-  use while DKGs succeed, with one failed DKG of the longest-lived type allowed for.
+  use while DKGs succeed, with one more DKG interval of the longest-lived type. Where that type
+  has a long interval (mainnet, testnet, devnets) this allows for one failed DKG of it; with
+  regtest's 24-block intervals it is a slack of some blocks only.
 - Where replacements do not form, a quorum formed before `S_q` stays in use past `T` and loses
   the members that are banned then. That happens when fewer valid masternodes have their full
   set than a quorum type's minimum size, so that its DKG does not start (80 for Platform's
@@ -374,24 +376,29 @@ spend remains valid, without a lock, below `S + K`.
   - A node keeps each BLS-only connection of such a masternode until the tip reaches
     `operatorKeyHeight + G`, however long that takes, and closes it then.
   - A masternode that holds the key its entry names, on a connection on which it authenticated
-    without it (the connection is older than the key), sends a second `MNAUTH` with both
-    signatures once its tip reaches `operatorKeyHeight + 1 + (n mod max(G / 4, 1))`, where `n`
-    is the first 8 bytes of its `proTxHash` as a little-endian number: at a height of its own,
-    in the first quarter of the grace. Its connections outlast the grace, also when many
-    masternodes register their keys in one block; at `operatorKeyHeight + G` only masternodes
-    still without their key lose theirs.
+    without it (the connection is older than the key), sends a further `MNAUTH` with both
+    signatures once its tip reaches `operatorKeyHeight + 1 + (n mod s)`, where `s = max(G / 4, 1)`
+    and `n` is the first 8 bytes of its `proTxHash` as a little-endian number, and again once
+    its tip reaches that height plus `s` and plus `2 * s`: at most one a block, and none from
+    `operatorKeyHeight + G`. A peer that had not connected the block with the key when one
+    arrived reads a later one. Its connections outlast the grace, also when many masternodes
+    register their keys in one block; at `operatorKeyHeight + G` only masternodes still without
+    their key lose theirs.
   - A BLS-only connection never takes the place of one with both keys; one with both keys
     replaces an older BLS-only one. A node closes a connection that authenticated with a lattice
     key other than the one the entry names.
-  - A lattice signature that fails where the key is required (from `operatorKeyHeight + G`, or
-    in a second `MNAUTH`) scores 10. Within the grace, a first `MNAUTH` whose BLS signature
-    verifies and whose lattice signature does not authenticates by the BLS key alone. A second
-    `MNAUTH` is read from a peer that is authenticated for the same masternode by its BLS key
-    alone, and after one that was refused without a score (the lattice signature missing) if
-    its lattice signature verifies. Where the receiver's list names no lattice key for the
-    masternode (it is a block behind), the second `MNAUTH` of an authenticated peer is ignored.
-    Any other second `MNAUTH` scores 100, and so does every second `MNAUTH` on a network on
-    which this specification cannot activate.
+  - A lattice signature that fails where the key is required (from `operatorKeyHeight + G`, in
+    a further `MNAUTH` of a peer authenticated by its BLS key alone, or in one after a `MNAUTH`
+    that was refused without a score) scores 10. Within the grace, a first `MNAUTH` whose BLS
+    signature verifies and whose lattice signature does not authenticates by the BLS key alone.
+  - Where `pqai` is active at the receiver's tip, a further `MNAUTH` is read: from a peer that
+    is authenticated for the same masternode by its BLS key alone; from a peer authenticated
+    with the lattice key, one whose lattice signature verifies against that key, which is
+    ignored, at most twice on a connection; and after one that was refused without a score (the
+    lattice signature missing), one whose lattice signature verifies. Where the receiver's list
+    names no lattice key for the masternode (it is a block behind), the further `MNAUTH` of a
+    peer authenticated by its BLS key alone is ignored. Any other further `MNAUTH` scores 100,
+    and so does every further `MNAUTH` where `pqai` is not active at the receiver's tip.
   - The operator node holds its key from `-masternodepqkey=<seed>`.
   - `masternode status` reports `MISSING` or `MISMATCH`.
 
