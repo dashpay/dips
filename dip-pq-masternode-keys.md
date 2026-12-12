@@ -160,7 +160,7 @@ block:
 
 The operator's BLS12-381 key may thus set the post-quantum operator keys only while none is
 set. From then on only the owner sets, replaces or clears them, as for the BLS key today. The
-wallet's default is to set both roles in one transaction (`protx pq_register_operator`). A
+wallet sets both roles in one transaction when it is given both keys (`protx pq_register_operator`). A
 `ProUpRegTx` that appoints another operator, a `ProUpSharedRegTx` that does, and a `ProUpRevTx`
 clear both operator keys with the other operator fields.
 
@@ -451,7 +451,7 @@ the same machine in brackets):
 The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
 or `ProUpPqTx` by its role (an entry of no known role at the role 4 weight), and each non-empty
 `CPqAuth` (`pqMoveAuth`, `pqAuth` of a `ProUpRegTx`, `ProUpServTx`, `ProUpRevTx` or `ProUpPqTx`)
-by the level its key's size gives (another size at the ML-DSA-65 weight). A block's
+at the ML-DSA-65 weight, whatever the size of its key. A block's
 total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
 against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
 `bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
