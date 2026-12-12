@@ -139,8 +139,8 @@ of a complete copy.
 
 For the block after `prev`, with `S` the block size limit (2,000,000 bytes, or the adaptive
 limit where that is active). Once witnesses are active, `S` is in units of virtual size: a
-block's virtual size is `weight / 4`, and it is what the block size check measures against `S`,
-as does the size a coinbase reports for the adaptive block size (`blockSizeCounted`).
+block's virtual size is `weight / 4`, and it is what the block size check measures against `S`.
+The size a coinbase reports for the adaptive block size (`blockSizeCounted`) is a virtual size too.
 
 | Rule | Limit | Reject reason |
 |---|---|---|
@@ -152,7 +152,12 @@ as does the size a coinbase reports for the adaptive block size (`blockSizeCount
 
 A block's virtual size is therefore at most `S`, and its base size, which is never larger,
 stays within `S` too. `blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / 4)` each,
-of the block's transactions other than the coinbase. A block with witnesses serializes to at
+of the block's transactions other than the coinbase. Each is rounded up on its own and the block's
+virtual size once, so the sum can exceed the block's virtual size, and `S`, by up to three quarters
+of a byte for each transaction with a witness. Nothing bounds it by `S`: the state transition of the
+adaptive block size limit counts a size above the limit as the limit (`x = min(counted × 256,
+control + buffer)`), so such a block is valid and the block after it is held to the state that
+follows a full block. A block with witnesses serializes to at
 most `S + 3/4 × min(2 × S, 4,000,000)` bytes, since every byte of witness takes a quarter of a
 byte from what the rest of the block may have. A copy of a block with a witness where witnesses
 are not active is refused (`bad-witness-premature`, see above). A block or transaction that
