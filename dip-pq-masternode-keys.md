@@ -1,0 +1,533 @@
+<pre>
+  DIP: XXXX
+  Title: Post-Quantum Masternode Keys and the Predefined Withdrawal Address
+  Author(s): Dash Core developers
+  Comments-Summary: No comments yet.
+  Status: Draft
+  Type: Standard
+  Layer: Consensus (hard fork)
+  Created: 2026-12-06
+  License: MIT License
+</pre>
+
+## Abstract
+
+A masternode can register an ML-DSA (FIPS 204) owner key, voting key and operator key, and the
+operator's BLS24-509 key, in one new special transaction (`ProUpPqTx`, type 19) or in its
+`ProRegTx`. Once an owner lattice key is registered, the ECDSA owner key signs nothing for the
+masternode. The owner can give the collateral a **predefined withdrawal address**: from `K`
+blocks after it is first set, a spend of the collateral must pay that address its full value.
+After a deadline, a masternode without its lattice keys is banned. The rules activate with
+`DEPLOYMENT_PQAI` (dashpay/dash#8317).
+
+## Motivation
+
+The keys a masternode answers to today are ECDSA (owner, voting, collateral) and BLS12-381
+(operator). An attacker who can compute discrete logarithms can take any of them from its
+public form. ML-DSA keys can be registered before that happens, and authority can move to them
+while the old keys are still safe. The withdrawal address protects the collateral against the
+day its ECDSA key falls: whoever then holds that key can send the coins only to the address
+the owner chose in advance.
+
+## Activation
+
+- All rules below apply from the first block in which `DEPLOYMENT_PQAI` (EHF, bit 16) is
+  active. Its activation height is called `A`. Before it, type 19 is an unknown type, no
+  payload is larger than today, and nothing in this document runs: every InstantSend lock is
+  develop's. Whether a rule applies is decided by `pqai` being active at the tip, not by its
+  being scheduled.
+- **Deadline `T = A + D`.** `D` is a chain parameter: 1,000 blocks on regtest, 4,000 on devnets,
+  and a placeholder of 24,192 blocks (six weeks) on mainnet and testnet. On mainnet `D` is set
+  when pqai's dates are set, so that the deadline lands before the v25.1 switch (`pqai2`).
+- **Selection height `S_q = T - L`**, where `L` is the life of the chain's longest-lived quorum
+  (`Consensus::Params::PqmnQuorumLifeBlocks`: for each quorum type, the DKG interval times the
+  number of intervals a selection stays in use plus two; 3,456 on mainnet, testnet and devnets,
+  144 on regtest). `D >= L` on every chain; on a devnet `S_q = A + 544`.
+- **`mnauth` grace `G`:** 576 blocks on mainnet and testnet, 48 on devnets and regtest.
+- **Withdrawal delay `K`:** 576 blocks on mainnet and testnet, 8 on devnets and regtest.
+
+None of these is an option.
+
+## Keys
+
+| Role | Name | Algorithm | Algorithm id | Public key | Proof / signature |
+|---|---|---|---|---|---|
+| 1 | `owner` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
+| 2 | `voting` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
+| 3 | `operator` | ML-DSA-65 | 1 | 1,952 B | 3,309 B |
+| 4 | `operatorBls24` | BLS24-509, G2 | 5 | 256 B | 64 B (G1) |
+
+- The owner, voting and operator keys are of one level, ML-DSA-65; a key identifier names no
+  role, and the context and message of every signature do. Algorithm ids 3 and 4 are not used
+  (ML-DSA-44 and ML-DSA-87 in earlier drafts).
+- ML-DSA signs in the hedged mode, pure (no pre-hash), with the context `DashPQMN/owner/v1`,
+  `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
+  32-byte seed.
+- A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-512).
+  In this specification it signs nothing but its proof of possession. A BLS24-509 key never signs
+  a provider transaction: it signs quorums, `mnauth`, governance and CoinJoin only (per the
+  BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the activation of the
+  ECDSA freeze (`ecdsa_freeze`, the post-quantum outputs DIP), whichever comes first, provider
+  transactions are signed with the masternode's lattice keys.
+- **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
+- **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
+  `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
+  genesis block (block 1), so that two devnets do not share signatures.
+
+| Purpose | `body` | Signed by |
+|---|---|---|
+| `DashPQMN/pop/v1` | `anchorType (1) || anchor (32) || keyId (32)` | the new key (proof of possession) |
+| `DashPQMN/protx/v1` | `txType (2) || proTxHash (32) || sigHash (32)` | the owner or operator lattice key |
+| `DashPQMN/vote/v1` | `proTxHash (32) || voteSignatureHash (32)` | the voting key (funding), the operator key (other votes) |
+| `DashPQMN/gobject/v1` | `proTxHash (32) || objectSignatureHash (32)` | the operator lattice key |
+| `DashPQMN/mnauth/v1` | `proTxHash (32) || mnauthSignHash (32)` | the operator lattice key |
+
+- **Anchors:** type 1 is the masternode's `proTxHash` (in `ProUpPqTx`). Type 2 is
+  `SHA256d(keyIDOwner (20) || pubKeyOperator (48, basic scheme) || keyIDVoting (20))` of a
+  registration (in `ProRegTx`).
+- **Proofs of possession.** An ML-DSA key signs `m_pop`. A BLS24-509 key's proof is
+  `sk * H_pop(m_pop)` over the 32 bytes of `m_pop` alone (the frozen form), checked with
+  `VerifyPossession(pk, proof, m_pop)`. A key that is the point at infinity is refused.
+- The operator lattice key and the BLS24-509 key are each one masternode's at a time
+  (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
+- A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the operator lattice
+  key and the owner or the voting key is refused (`bad-protx-pq-key-reuse`): the owner and voting
+  keys are kept off the server, and the operator key lives on it. Keys distinct across masternodes are recommended too,
+  though no rule checks that: a key's proof of possession leaves the choice to its holder.
+
+## Masternode state
+
+`CDeterministicMNState` gains one field, `pq`:
+
+| Field | Size | Meaning |
+|---|---|---|
+| `ownerKeyId`, `votingKeyId`, `operatorKeyId` | 32 each | zero: none |
+| `withdrawalScript` | CompactSize + n | empty: no address |
+| `classicalAuthHeight` | int32 | last block in which an owner or operator key was set or removed with no lattice key of the masternode signing; -1 never |
+| `operatorKeyHeight` | int32 | block that set the current `operatorKeyId`; -1 none |
+| `quorumExcluded` | bool | from `S_q`: the masternode lacks a key of its full set |
+| `bls24OperatorKey` | CompactSize + 0 or 256 | the key itself (no table) |
+| `lockSetHeight` | int32 | `S`: block that first set the withdrawal address; -1 none. A replacement keeps it |
+
+A state whose `pq` is null is stored as today. Otherwise bit 18 (`0x40000`) of the stored
+`nVersion` is set and `pq` follows the last field; in a state diff `pq` is the field of mask
+bit `0x4000000`, written whole. `withdrawalScript` and `lockSetHeight` are both set or both
+unset; a state that has one without the other is refused when read. The ML-DSA public keys are
+kept in a table by identifier and travel in the snapshot section. The full set is owner, voting
+and operator, or operator alone for a shared masternode. Role 4 is not part of it.
+
+No rule of this specification reads `classicalAuthHeight`. It is recorded because the list does
+not keep the history it sums up, for a rule that fixes a set of signers at a height and has to
+know which masternodes had an owner or operator key set or removed without a lattice signature
+after that height.
+
+## Transactions
+
+**`CPqKeyEntry`:** `role (1) || pubKey (CompactSize + n) || pop (CompactSize + n)`, sizes as in
+the table: 5,268 / 5,268 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
+most once, and at most four of them.
+
+**`CPqAuth`:** `pubKey || sig`, each `CompactSize + n`, where an empty one is two zero bytes.
+The key's identifier must be the one the state names.
+
+**`ProUpPqTx` (type 19), version 1:**
+
+| Field | |
+|---|---|
+| `proTxHash` (32) | |
+| `nAuth` (1) | 1 ECDSA owner key (bootstrap), 2 lattice owner key, 3 operator's BLS12-381 key |
+| `keys` | count (0 to 4) and `CPqKeyEntry`s, anchor type 1 |
+| `withdrawalOp` (1) | 0 none, 1 set or replace; any other value `bad-protx-pq-withdrawal` |
+| `withdrawalScript`, `collateralSig` | only if `withdrawalOp` = 1 |
+| `inputsHash` (32) | |
+| `vchSig` | 65 B ECDSA for `nAuth` 1; empty for 2; 96 B BLS12-381 basic scheme for 3 |
+| `pqAuth` | empty for 1 and 3; the lattice owner key over the `protx` message for 2 |
+
+Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
+does nothing and is `bad-protx-pq-empty`. The limit for its payload is 21,600 bytes; the largest
+valid one is 21,567. Who may do what,
+judged against the masternode's state in the list of the block's parent (in the mempool, the
+tip's list), as every provider transaction is. In a block the transaction must also still be
+authorised by the state the block has built so far. So a key that a block registers signs from
+the next block on, and a key that a block replaces signs nothing behind its replacement in that
+block:
+
+| `nAuth` | Allowed when | May | Reject |
+|---|---|---|---|
+| 1 | no lattice owner key, not shared | must set an owner key; may set any other key and the address. **Clears roles 3 and 4 unless it names them again**; from the second deployment (`pqai2`) it must name the masternode's role 4 key again if it has one | `bad-protx-pq-auth`, `-bootstrap`, `bad-protx-bls24-auth-key-set` |
+| 2 | `pqAuth` is the owner key | set, replace any key; set or replace the address | `bad-protx-pq-auth`, `-sig` |
+| 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
+
+The operator's BLS12-381 key may thus set the post-quantum operator keys only while none is
+set. From then on only the owner sets or replaces them. The
+wallet sets both roles in one transaction when it is given both keys (`protx pq_register_operator`). A
+`ProUpRegTx` that appoints another operator, a `ProUpSharedRegTx` that does, and a `ProUpRevTx`
+clear both operator keys with the other operator fields. A shared masternode has no owner key:
+once one of its operator's two keys is set, the other is set only after the share owners appoint
+an operator again. Its wallet therefore asks the operator for both keys at once, and warns the
+share owners of a registration that carries role 4 alone.
+
+**`ProRegTx`.** After `vchSig` it may end in a section: `count || CPqKeyEntry... || pqMoveAuth`,
+with anchor type 2. A present but empty section is malformed. The section may add 21,397 bytes
+to the 10,000-byte limit. The keys are part of `sigHash`. A shared registration may carry roles
+3 and 4 only (`bad-protx-pq-shared`). A registration may carry role 4 alone. From `S_q` a
+registration must carry its full set (`bad-protx-pq-keys-required`).
+
+**`ProUpRegTx`, `ProUpServTx`, `ProUpRevTx`.** Each may end in a `CPqAuth`. Once the masternode
+has an owner lattice key, a `ProUpRegTx` has an empty `vchSig` and is signed by that key
+(`bad-protx-pq-ecdsa-retired`). Once it has an operator lattice key, the operator's
+transactions carry the BLS signature and that key's signature. A `CPqAuth` for a key the
+masternode does not have is `bad-protx-pq-auth`. In a block, a `ProUpServTx` or `ProUpRevTx` is
+also invalid behind a transaction of that block that gave the masternode another operator key:
+another BLS key (`bad-protx-sig`) or another lattice key, or none (`bad-protx-pq-auth`). It was
+signed with the keys of the parent's list.
+
+## The predefined withdrawal address
+
+- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1; from the first block in which the ECDSA
+  freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`; the
+  post-quantum outputs DIP, "Provider transactions"). The script is P2PKH or P2SH, or a
+  post-quantum output where masternode payout scripts may be ones (see below), and is not the
+  collateral's own. The collateral is a P2PKH output. The masternode is not shared.
+  `collateralSig` is the collateral key's message signature over:
+
+      <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
+
+  `<address>` is the address as a wallet shows it: for a post-quantum output, its Bech32m
+  address (`dash1x…`, `tdash1x…`; dashpay/dips#204), rebuilt from the script's bytes.
+  `<proTxHash>` and `<txid>` are 64 lower-case hexadecimal digits as RPCs and wallets show a
+  transaction id, which is the reverse of the serialized byte order. `<n>` is decimal.
+
+  It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
+  then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
+  other encoding of the same signature, which recovers the same key, is
+  `bad-protx-pq-withdrawal-consent`
+  (`bad-protx-pq-withdrawal-address`, `-consent`, `-collateral`). An address can be replaced
+  the same way. Nothing removes it.
+- **`S`** is the height of the block that first gave the collateral an address. It is stored as
+  `lockSetHeight` and kept by every replacement. The RPC shows it as
+  `withdrawalAddressSetHeight` and shows `S + K` as `withdrawalAddressEffectiveHeight`.
+- **From `S`:** a registration that names the collateral in place no longer replaces the
+  masternode (`bad-protx-pq-owned`).
+- **From `S + K`, for a transaction in a block at height `h >= S + K`** (in the mempool,
+  `h` = tip + 1):
+  - *Spend rule:* a transaction that spends the collateral pays the address at least the
+    collateral's value; collaterals with the same address add up
+    (`bad-collateral-withdrawal-address`).
+  - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`
+    (`bad-protx-pq-move-auth`), and the output it names as its collateral pays the address
+    (`bad-protx-pq-move`), so the address's key stays unpublished. A payment to the address
+    in another output does not stand in for it. The collateral's key signs an input of that
+    `ProRegTx`, so a move needs a signer that signs special transactions with their payload.
+    A collateral whose key is held by a device that signs only ordinary transactions and
+    messages is withdrawn to the address instead and registered anew from there.
+- **`pqMoveAuth`** is the owner lattice key's signature over the `protx` message of the new
+  registration, with the `proTxHash` of the masternode whose collateral it spends. A `ProRegTx`
+  may carry it from `A` on, with or without an address on that collateral. The masternode then
+  leaves the list with the transaction, and the new one starts without an address. Such a
+  `ProRegTx`:
+  - has its collateral among its own outputs, and is not a shared masternode;
+  - carries a role 1 key in its section;
+  - spends the collateral of exactly one masternode with a lattice owner key, the one that
+    signs (`bad-protx-pq-move`). That holds in the list of the block's parent and in the list
+    as the block has built it, and it is the same masternode in both: a block in which an
+    earlier transaction replaced it on the collateral, or left another masternode among the
+    inputs as the one with a lattice owner key, is invalid (`bad-protx-pq-move`), whatever
+    keys those have;
+  - names no operator lattice key that a listed masternode holds, the moved one's included
+    (`bad-protx-dup-key`).
+- One judgement serves block and mempool: the list of the block's parent, for the height after
+  it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
+
+**Post-quantum outputs (`pqai2`).** Once the ECDSA freeze is active (the post-quantum outputs
+DIP), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
+rests on ECDSA alone. That output is no longer a listed collateral, so it is frozen when spent. So:
+
+- A withdrawal address may be a post-quantum output from the block on which masternode payout
+  and collateral scripts may be ones: `pqai2` active and the masternode payout height reached,
+  or the freeze locked in where the chain allows payouts from then on. Before that block such an
+  address is `bad-protx-pq-withdrawal-address`. The move rule's collateral output then pays a
+  post-quantum output, which gives the new masternode a post-quantum collateral.
+- A registration that brings its collateral may hold it in a post-quantum output from the same
+  block. A registration on a collateral that exists still needs a P2PKH collateral, whose key
+  signs it (`bad-protx-collateral-dest`), and from the freeze on it is refused altogether.
+- A post-quantum collateral gets no withdrawal address (`bad-protx-pq-withdrawal-collateral`):
+  no ECDSA key controls it, and no key consents for it. A spend of it checks a post-quantum
+  signature, which the freeze does not apply to.
+- The RPC shows a post-quantum withdrawal address as `pqWithdrawalAddress`, in place of
+  `withdrawalAddress`, as it does for payout and collateral addresses.
+
+## InstantSend
+
+A spend of a collateral that does not pay its withdrawal address stops being valid at `S + K`.
+An InstantSend lock on such a transaction must therefore not bind when that happens. Three rules
+ensure it. They apply from `A`. The lock format, request ids, votes and quorum selection are
+unchanged.
+
+- **No lock for a spend of a collateral that has an address.** A masternode votes on no input
+  of, and signs no lock for, a transaction one of whose inputs is the collateral of a masternode
+  that has a withdrawal address, in force or not. That is judged by the list of the tip and, for
+  a transaction that a block of the chain holds, by the list of that block's parent; a block
+  that has left the chain does not count. It is judged before the votes and again before the
+  masternode's share of the lock, which may follow a recovered input signature that arrives
+  later. A masternode that cannot read the list it needs signs nothing. Such a transaction is
+  confirmed by a block and its ChainLock, as a provider transaction is: a miner takes it, and a
+  ChainLock signer accepts it, once it is ten minutes old.
+- **Until the block that sets an address is final, setting it conflicts with a spend of the
+  collateral.** A block is final here when it is in the chain that the node judges by and is
+  ChainLocked or `nInstantSendKeepLock` blocks deep in it (24 on mainnet, 6 elsewhere), whether
+  ChainLocks are enabled or not. For InstantSend, a
+  `ProUpPqTx` with `withdrawalOp` = 1 counts as a spend of the collateral of the masternode it
+  names, in addition to its own inputs. As for two transactions that spend one coin:
+  - a node that holds a lock on a transaction that spends the collateral refuses the
+    `ProUpPqTx` (`tx-txlock-conflict`) and a block that carries it (`conflict-tx-lock`), unless
+    that block is ChainLocked; a ChainLocked block removes the lock and every lock that builds
+    on it. A block that carries the `ProUpPqTx` and a spend of the collateral is judged by that
+    spend alone;
+  - a lock that arrives for a transaction that spends the collateral, or that spends from an
+    unconfirmed transaction that does, while the block at `S` is in the chain and not final, is
+    a lock that conflicts with a mined transaction: the block is invalidated. The collateral is
+    looked up in the tip's list and in the list before every block of the chain that the node
+    knows to hold a spend of it. That is decided before the lock is stored; a node that cannot
+    read a list it needs for it does not take the lock;
+  - a mempool holds such a `ProUpPqTx` or a spend of that collateral, whichever it saw first
+    (`protx-dup`, `txn-mempool-conflict`), a package does not hold both
+    (`package-protx-pq-not-alone`), and a lock on the spend removes the `ProUpPqTx`.
+- **Once that block is final, a lock on a spend of the collateral does not bind.** A node
+  disregards and removes a lock, with every lock that builds on it, if one of the lock's inputs
+  is the collateral of a masternode that has a withdrawal address set in a final block. It asks
+  this where a lock would otherwise decide: when a lock arrives (the lock is not taken), when a
+  transaction or a block conflicts with a lock it holds (the transaction or block is not refused
+  for that lock), and when a transaction arrives that a lock was waiting for (it is treated as a
+  transaction without a lock). In a block the masternode is looked up in the list of the block's
+  parent, otherwise in the tip's. A node that cannot read that list, or does not yet know the
+  block to be final, lets a lock it holds bind until it can. A lock that arrives for a
+  transaction that spends from an unconfirmed transaction one of whose inputs is such a
+  collateral, while none of the lock's own inputs is, is neither taken nor removed: that
+  transaction may still be mined below `S + K`, and the lock then binds. The node judges the
+  lock again after every block it connects and takes it once that transaction is mined.
+
+So a lock on a spend of the collateral and a chain in which an address was set afterwards
+exclude each other while the choice is open, by the rule that decides between a lock and a
+double spend; and once the chain has decided for the address, no node keeps the collateral from
+its owner because of a lock. Nothing about locks is stored with the chain: a node decides from
+its masternode lists, the locks it holds and the ChainLocks it knows.
+
+**What this gives up.** A spend of a collateral that has an address, the withdrawal included, is
+not confirmed by InstantSend: its recipient waits for a ChainLock. An owner who has a spend of the
+collateral locked cannot set an address; that spend is final. If the block that sets an address
+becomes final although a lock on a spend of the collateral exists (a ChainLock made against the
+lock, or blocks connected while InstantSend was disabled), the lock is removed and the spend
+remains valid, without a lock, below `S + K`.
+
+**What this leaves open.** The rules above judge a lock against the chain and the transactions a
+node has at the moment it asks. The following remain, each with the condition it needs:
+
+- A decision that the block at `S` is final by its depth is relative to the tip it was made at.
+  A node that removed a lock for it does not take the lock again after a reorganisation of fewer
+  blocks than that depth, while a node that still holds the lock judges a replacing block by its
+  parent and can refuse it. This needs a lock that a node kept next to the block at `S` (from
+  blocks connected without checking them against locks) and no ChainLock on that block.
+- A block that a node refused for a lock is not reconsidered when the lock stops binding, until
+  a ChainLock on that block or on a later block of its branch. This needs a lock kept next to
+  the block at `S` that was not yet final when the refused block arrived.
+- A lock that a node still stores although it no longer binds keeps its own transaction treated
+  as locked until a conflicting transaction or block removes it or the transaction is mined: it
+  is reported as locked, admitted below the mempool's minimum fee, kept in a full mempool, and
+  mined and ChainLocked without the ten-minute wait. This needs a lock kept next to a final block
+  at `S` (from blocks connected without checking them against locks). The effects on the mempool,
+  mining and ChainLocks end at `S + K`, from which the transaction cannot be mined; the report as
+  locked lasts until the lock is removed.
+
+With ChainLocks working, a block refused or accepted for any of these is settled by the next
+ChainLock on its branch.
+
+## The deadline
+
+- **From `S_q`:** every block sets `quorumExcluded` for each masternode without its full set
+  and clears it for each that has it. Quorum member selection (with and without rotation) takes
+  masternodes that are valid and not excluded. In the simplified list an excluded masternode
+  has `isValid` false, so light clients compute the same members. An excluded masternode stays
+  valid, is paid and votes.
+- **At `T`**, before the block's transactions apply, every masternode without its full set is
+  banned. From `T`, a `ProUpServTx` revives a banned masternode only if the full set is then
+  present.
+- Quorums selected at `S_q` or later contain no such masternode. A quorum formed before `S_q`
+  is retired before `T` when its replacements form: `L` is the longest time a selection stays in
+  use while DKGs succeed, with one more DKG interval of the longest-lived type. Where that type
+  has a long interval (mainnet, testnet, devnets) this allows for one failed DKG of it; with
+  regtest's 24-block intervals it is a slack of some blocks only.
+- Where replacements do not form, a quorum formed before `S_q` stays in use past `T` and loses
+  the members that are banned then. That happens when fewer valid masternodes have their full
+  set than a quorum type's minimum size, so that its DKG does not start (80 for Platform's
+  100-member quorums on mainnet), or when DKGs of a type fail one after another. Such a quorum
+  signs with the members it has left, and not at all below its threshold. The ban is at a fixed
+  height all the same: every node derives it from a block's ancestors alone. `protx pq_status`
+  shows the counts to watch before `S_q`.
+- **At `pqai2`:** a masternode without a role 4 key has no operator signature from the switch on
+  and takes no seat in a BLS24-509 quorum until its owner gives it a key (per the BLS24-509 quorums DIP).
+
+## Use sites
+
+- **Governance.**
+  - A masternode with a `votingKeyId` signs funding votes with that key (3,309 B). Its
+    ECDSA vote is invalid.
+  - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
+    followed by the ML-DSA-65 signature (3,405 B), and both must verify.
+  - A change of either key removes the votes that key signed, as today.
+  - **What decides a superblock.** From `A` on, a trigger counts for the block at a superblock
+    height only if its masternode is in the list of that block's parent and the operator keys
+    named there signed it; a vote counts only if the keys its masternode has in that list signed
+    it (the voting key for a funding vote on a proposal, the operator keys otherwise). This
+    holds for BLS and ECDSA keys as for lattice keys. The tally depends on the objects a node
+    holds and on the parent's list, and not on when an object arrived or on whether the votes
+    of a masternode whose keys changed have been removed yet. Two nodes that do not hold the
+    same votes can still differ until the votes reach both, as they could before. A masternode
+    whose keys changed after it voted for a trigger votes again. If the masternode that made a
+    trigger gets other operator keys, another masternode makes the trigger anew and the
+    masternodes vote for that one.
+  - Where `pqai` can activate but is not active yet, a vote or trigger of the new sizes is
+    dropped without penalty. Where it cannot activate (mainnet and testnet today), such a message
+    is malformed as it is without this specification. From `A` on, a vote or trigger whose
+    signature has the size of a lattice key that its masternode's entry does not name, or of the
+    key that a lattice key took the place of, is dropped without penalty: it was signed a block
+    before or after the keys were registered. Where the object a vote is for is known, only the
+    sizes of the key that vote needs are judged so. A signature of the size the entry asks for
+    that its key did not make is penalised as an invalid signature always was, also where a
+    lattice key was replaced by another and the vote is of the key before. Only a trigger has
+    the longer signature; another governance object with one is malformed.
+  - Orphan votes with lattice signatures have a cache of 8,192 entries. Each masternode has a
+    share of 32 votes per key, and a full share keeps its newest votes.
+- **`mnauth`.** A masternode with an operator lattice key appends `CompactSize || sig` over the
+  `mnauth` message.
+  - For `G` blocks after `operatorKeyHeight`, the BLS signature alone is accepted.
+  - From `operatorKeyHeight + G` both are required; a missing lattice signature leaves an
+    ordinary peer.
+  - A node keeps each BLS-only connection of such a masternode until the tip reaches
+    `operatorKeyHeight + G`, however long that takes, and closes it then.
+  - A masternode that holds the key its entry names, on a connection on which it authenticated
+    without it (the connection is older than the key), sends a further `MNAUTH` with both
+    signatures once its tip reaches `operatorKeyHeight + 1 + (n mod s)`, where `s = max(G / 4, 1)`
+    and `n` is the first 8 bytes of its `proTxHash` as a little-endian number, and again once
+    its tip reaches that height plus `s` and plus `2 * s`: at most one a block, and none from
+    `operatorKeyHeight + G`. A peer that had not connected the block with the key when one
+    arrived reads a later one. Its connections outlast the grace, also when many masternodes
+    register their keys in one block; at `operatorKeyHeight + G` only masternodes still without
+    their key lose theirs.
+  - A BLS-only connection never takes the place of one with both keys; one with both keys
+    replaces an older BLS-only one. A node closes a connection that authenticated with a lattice
+    key other than the one the entry names.
+  - A lattice signature that fails where the key is required (from `operatorKeyHeight + G`, in
+    a further `MNAUTH` of a peer authenticated by its BLS key alone, or in one after a `MNAUTH`
+    that was refused without a score) scores 10. Within the grace, a first `MNAUTH` whose BLS
+    signature verifies and whose lattice signature does not authenticates by the BLS key alone.
+  - Where `pqai` is active at the receiver's tip, a further `MNAUTH` is read: from a peer that
+    is authenticated for the same masternode by its BLS key alone; from a peer authenticated
+    with the lattice key, one whose lattice signature verifies against that key, which is
+    ignored, at most twice on a connection; and after one that was refused without a score (the
+    lattice signature missing), one whose lattice signature verifies. Where the receiver's list
+    names no lattice key for the masternode (it is a block behind), the further `MNAUTH` of a
+    peer authenticated by its BLS key alone is ignored. Any other further `MNAUTH` scores 100,
+    and so does every further `MNAUTH` where `pqai` is not active at the receiver's tip.
+  - A masternode whose operator lattice key is mined in the activation block meets that last
+    rule only at a peer that is two or more blocks behind at that moment, and connects anew.
+  - If a reorganisation mines a masternode's operator lattice key at another height, the
+    masternode sends no further `MNAUTH` on connections on which it had already sent one for
+    the earlier height. A peer that read none of them closes such a connection at
+    `operatorKeyHeight + G`, and the masternode connects anew.
+  - The operator node holds its key from `-masternodepqkey=<seed>`.
+  - `masternode status` reports `MISSING` or `MISMATCH`.
+
+## Cost of the key checks in a block
+
+Every node checks the lattice signatures and proofs of possession of the provider
+transactions of a block. Each counts against the block's budget, whether or not it is checked
+(a transaction may fail before it). Its weight is the instructions a check retires, in
+thousands, measured with `bench_dash` (x86-64, GCC `-O2`, the median of repeated runs; time on
+the same machine in brackets):
+
+| Check | Weight | |
+|---|---|---|
+| ML-DSA-65 signature or proof (roles 1, 2 and 3) | 1,941 | (71 µs) |
+| BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
+
+The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
+or `ProUpPqTx` by its role (an entry of no known role at the role 4 weight), and each non-empty
+`CPqAuth` (`pqMoveAuth`, `pqAuth` of a `ProUpRegTx`, `ProUpServTx`, `ProUpRevTx` or `ProUpPqTx`)
+at the ML-DSA-65 weight, whatever the size of its key. A block's
+total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
+against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
+`bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
+
+Within a transaction the proofs of possession are checked last: after every check of the list,
+the collateral and the inputs hash, and after the authorising signature. A node's mempool checks
+them only once the transaction's input scripts verify, so that a peer has to sign real inputs
+before a proof is checked for it.
+
+## Compatibility
+
+- **Nodes.** Before activation, nothing changes for nodes or peers. From `A`, nodes without
+  this specification reject type 19 and larger payloads. On mainnet and testnet `pqai` is
+  `NEVER_ACTIVE` until its dates are set.
+- **Stored format.** A data directory of a node with this code differs only in states that
+  carry `pq`.
+- **Clients.** Platform and light clients see no new field in the simplified list.
+  `protx info`, `list` and `listdiff` show `state.pq`.
+- **Wallets and hardware.** Wallets sign the consent text with `signmessage`. A hardware wallet
+  that shows only a hash requires the user to compute it on a second machine.
+- **Open before mainnet.**
+  - The global orphan-vote cache evicts the entry it has held longest. Today anyone with as
+    many old votes as it has entries can churn it, which delays votes but loses none.
+  - A Dash Ledger app that shows the message text.
+
+## Planned extension: authorisation by a collateral leaf
+
+Not part of this specification's rules, and not required for its activation. Once post-quantum
+outputs are specified (dashpay/dips#202), a masternode whose collateral is such an output may be
+authorised by a leaf of the collateral's own tree, beside `CPqAuth`: the leaf script, its control
+block and the leaf's initial stack, checked against the collateral's root under the leaf rules of
+that DIP, over the message of the use it authorises.
+Provider transactions and governance votes would accept it in place of the owner and voting
+lattice keys, the collateral's root would take the place of `ownerKeyId` and `votingKeyId`, and the
+deadline would not require those two keys of such a masternode.
+
+## Test vectors
+
+Hashes and identifiers below are printed in their serialized byte order, as they enter the
+messages. RPCs print `keyId`, `proTxHash` and transaction ids byte-reversed, as for every hash.
+The consent text is the exception: it is read by a person, and has both hashes as RPCs print
+them.
+
+- **BLS24-509, from the library's frozen set** (`src/bls24/vectors/signatures.json`,
+  `prove_possession/00`; checked in `pqmn_keys_tests`):
+  - secret 2 (52 bytes, big-endian); `chainId` `8081…9f`; anchor type 1, anchor `4041…5f`
+  - `keyId` = `19678b8ffd79d699da2cdbd3897033dc1fbd926ee49f906218c066600723202e`
+  - `m_pop` = `73b3ca16f1732e133cdbddb5519d047b3812cc8d09b55203dedc047bbf38ec33`
+  - proof = `84895a09bc659d1d6f014c6f0b084566d079de93c0ec6498f844b6e55ff2e4d05a7df6f3d22cc5c9bb22b644c33b59b4cea57fc09d81230761c5de7acc332cfe`
+  - The same key for anchor type 2, anchor `7f99…5d23`, has `m_pop` `448b…219f` and proof `949b…72e7`.
+  - `verify_possession/02` to `/10` are refused: another chain, another anchor, another key,
+    the signature tag, the pre-freeze form, the other ordinate, infinity.
+- **Key entry, role 4:** `04 fd0001 <256> 40 <64>`, 325 bytes.
+- **Sizes:**
+
+  | Item | Bytes |
+  |---|------|
+  | Largest `ProUpPqTx` payload | 21,567 |
+  | Largest `ProRegTx` section | 21,397 |
+  | State growth with keys | 111 |
+
+- **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
+  (compressed, address `yXQsTFfMUkAa7j9TeKQXn8woS8umNDzGPn`); it signs, with the message prefix
+  of `signmessage`,
+
+      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1, chain regtest)
+
+  for the masternode whose `proTxHash` is serialized as `201f…0201` and the collateral outpoint
+  serialized as `403f…2221 01000000`. The valid encoding (header `0x20` = 27 + recid 1 + 4) is
+  `209e0e5ecf9f3d0c950ff0ca382e0dafac2c46fa2d950b4da615436671e9762faa260208b0b093c1d40916a416bd36a126a4ef0e31532a304acc6ba63467d50529`.
+- **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
+  `mldsa_tests`.
+
+## Copyright
+
+Copyright (c) 2026 Dash Core Group, Inc. Licensed under the MIT License.
