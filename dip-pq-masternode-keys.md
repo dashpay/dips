@@ -159,10 +159,13 @@ block:
 | 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
 
 The operator's BLS12-381 key may thus set the post-quantum operator keys only while none is
-set. From then on only the owner sets, replaces or clears them, as for the BLS key today. The
+set. From then on only the owner sets or replaces them. The
 wallet sets both roles in one transaction when it is given both keys (`protx pq_register_operator`). A
 `ProUpRegTx` that appoints another operator, a `ProUpSharedRegTx` that does, and a `ProUpRevTx`
-clear both operator keys with the other operator fields.
+clear both operator keys with the other operator fields. A shared masternode has no owner key:
+once one of its operator's two keys is set, the other is set only after the share owners appoint
+an operator again. Its wallet therefore asks the operator for both keys at once, and warns the
+share owners of a registration that carries role 4 alone.
 
 **`ProRegTx`.** After `vchSig` it may end in a section: `count || CPqKeyEntry... || pqMoveAuth`,
 with anchor type 2. A present but empty section is malformed. The section may add 21,397 bytes
