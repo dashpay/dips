@@ -89,7 +89,7 @@ Clipping `control + buffer <= ceiling` inside the state ensures the limit begins
 
 For every block at height `h` with parent `P` for which the rules are in force (see Activation):
 
-1. **Expected state:** If `P` predates `DEPLOYMENT_PQAI` (`cbTx` version < 5), `expected = (control0, buffer0)`. Otherwise `expected = NextState(P.blockSizeControl, P.blockSizeBuffer, P.blockSizeCounted)`.
+1. **Expected state:** If the rules were not in force for `P` (its `cbTx` version is below 5), `expected = (control0, buffer0)`. Otherwise `expected = NextState(P.blockSizeControl, P.blockSizeBuffer, P.blockSizeCounted)`.
 2. **State match:** `cbTx.blockSizeControl == expected.control` and `cbTx.blockSizeBuffer == expected.buffer` (else `bad-cbtx-blocksize-state`).
 3. **Counted size:** `cbTx.blockSizeCounted` equals the sum of serialized byte sizes of transactions `1..n` (excluding the coinbase; else `bad-cbtx-blocksize-counted`).
 4. **Block size:** Serialized block size (including coinbase) ≤ `limit(expected)` (else `bad-blk-length`).
