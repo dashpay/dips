@@ -290,10 +290,14 @@ from the stored block.
   (`min(2 × sizelimit, 4,000,000)`); both `weightlimit` and `witnesslimit` are given where
   witnesses are active for the block.
 - The calls that sign or combine a transaction read the extended form and leave an input as
-  it is that has a witness or whose scriptSig commits to one. A combiner takes a witness only
-  from the same transaction (equal but for scriptSigs and witnesses), with the scriptSig that
-  commits to it, and fails where another of the transactions has another scriptSig for that
-  input, or another witness without a scriptSig: those are different transactions.
+  it is that has a witness or whose scriptSig commits to one. A combiner takes witnesses only
+  from copies of the same transaction (equal but for scriptSigs and witnesses). For an input
+  that one of them has a witness or a commitment for, every copy that unlocks the input has to
+  unlock it the same way, a witness without a scriptSig counting as its commitment; otherwise
+  the copies are different transactions and the combiner fails. It puts a commitment and the
+  witness it commits to together from whichever copies have them, and otherwise keeps what
+  there is, the commitment alone or the witness alone, so that the result does not depend on
+  the order of the copies.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`,
   BIP 174) and the commitment to it as that input's final scriptSig; an extractor puts both on
   the input. Where an input has the final witness and no final scriptSig, a finalizer adds the
@@ -303,7 +307,10 @@ from the stored block.
   whose final fields of an input do not agree is invalid, and a combiner fails where two PSBTs
   both have final fields for an input and their final witnesses differ. A final witness
   is read with the limits of a witness in a transaction: at most 1,000 items, and at most
-  400,000 bytes over the final witnesses of all inputs. The unsigned transaction of a PSBT has
+  400,000 bytes over the final witnesses of all inputs; a combiner fails where its result would
+  have more, a witness that both PSBTs have counting once. An input is signed once its final
+  scriptSig is set; one with a final witness alone is still to be finalized, and a signer that
+  finalizes adds the commitment to it. The unsigned transaction of a PSBT has
   empty scriptSigs, as in BIP 174, so it has no commitment and no witness.
   `PSBT_IN_NON_WITNESS_UTXO` may be given in either form; only its outputs and its txid are used.
 - Dash Core's wallet stores a transaction in the extended form. A wallet file that holds a
