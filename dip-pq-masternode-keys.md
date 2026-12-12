@@ -63,7 +63,7 @@ None of these is an option.
 - ML-DSA signs in the hedged mode, pure (no pre-hash), with the context `DashPQMN/owner/v1`,
   `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
   32-byte seed.
-- A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-384).
+- A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-512).
   In this specification it signs nothing but its proof of possession. A BLS24-509 key never signs
   a provider transaction: it signs quorums, `mnauth`, governance and CoinJoin only (per the
   BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the activation of the
@@ -498,10 +498,10 @@ them.
 - **BLS24-509, from the library's frozen set** (`src/bls24/vectors/signatures.json`,
   `prove_possession/00`; checked in `pqmn_keys_tests`):
   - secret 2 (52 bytes, big-endian); `chainId` `8081…9f`; anchor type 1, anchor `4041…5f`
-  - `keyId` = `909074d94b39d8639c9c127a55ea4812c76c3a3f155be4fd48f8ea2f02c8d9b4`
-  - `m_pop` = `c0e1d2f4c85be2832d8d39557485fbb17d690362440327fb9c4ed2e6f210b5c6`
-  - proof = `9023e1f380366efbc9b91f08a1d5e344ab4bf38c690d4e1c838e5817e679aa042db83dabba9bcca1b4c94ff6071821116291fb28bbb0f0fead28e7b41e92b062`
-  - The same key for anchor type 2, anchor `7f99…5d23`, has `m_pop` `3b83…dccb`.
+  - `keyId` = `19678b8ffd79d699da2cdbd3897033dc1fbd926ee49f906218c066600723202e`
+  - `m_pop` = `73b3ca16f1732e133cdbddb5519d047b3812cc8d09b55203dedc047bbf38ec33`
+  - proof = `84895a09bc659d1d6f014c6f0b084566d079de93c0ec6498f844b6e55ff2e4d05a7df6f3d22cc5c9bb22b644c33b59b4cea57fc09d81230761c5de7acc332cfe`
+  - The same key for anchor type 2, anchor `7f99…5d23`, has `m_pop` `448b…219f` and proof `949b…72e7`.
   - `verify_possession/02` to `/10` are refused: another chain, another anchor, another key,
     the signature tag, the pre-freeze form, the other ordinate, infinity.
 - **Key entry, role 4:** `04 fd0001 <256> 40 <64>`, 325 bytes.
