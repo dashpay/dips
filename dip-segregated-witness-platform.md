@@ -197,15 +197,21 @@ This DIP defines the meaning, the bounds and the defaults of the two witness par
 requires the activation of segregated witness to state both `block.max_witness_bytes` and
 `block.witness_retention` explicitly, with positive values, in the activation parameter file of
 a running chain, in the file of a chain that starts active from a genesis below consensus
-version 3, and in a genesis at consensus version 3. The consensus parameter mechanism has no
+version 3, and in a genesis at consensus version 3 or higher. The consensus parameter mechanism has no
 special case for them: an absent or zero value is taken as given, never replaced by a default.
 Tenderdash enforces it in the validation of the update that raises the consensus version to 3
 (the update of block `A` and an `InitChain` response that raises it) and of a genesis at
-consensus version 3; Drive checks the file when it reads it, so that an operator learns of it
+consensus version 3 or higher. Drive checks the file when it reads it, so that an operator learns of it
 when upgrading, and refuses to start, or stops at block `A`, with an error that names the file
 ([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
 The node tooling writes the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` into the
 file unless a network sets others.
+
+If the chain starts at consensus version 3 or higher, both witness parameters MUST remain
+positive after Tenderdash merges the genesis parameters with the application's
+`ResponseInitChain.consensus_params`. Tenderdash refuses to initialize the chain if either
+value is zero or negative. A later block parameter update may disable witnesses by setting
+`block.max_witness_bytes` to zero.
 
 ### Encoding
 
