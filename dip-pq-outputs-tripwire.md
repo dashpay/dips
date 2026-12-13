@@ -27,8 +27,8 @@ Every Dash coin is controlled by a secp256k1 key. If discrete logarithms on secp
 computable, coins whose public key is on chain can be taken at any time, and other coins while
 their spend waits in the mempool. Nobody can tell from outside how close that is. This DIP
 separates two decisions: a place to move to, available from activation and optional; and a
-freeze of large coins that rest on ECDSA alone, defined now so that every node already enforces
-it when a later release has masternodes signal it. A freeze limited to coins above 100 DASH keeps
+freeze of large coins that rest on ECDSA alone, defined now and left unscheduled, so that a later
+release can schedule it on nodes that follow a signal before any release has masternodes signal it. A freeze limited to coins above 100 DASH keeps
 small payments working with every existing wallet while making a large theft impossible.
 
 ## Activation
@@ -200,15 +200,17 @@ The freeze is the deployment `ecdsa_freeze` (`Consensus::DEPLOYMENT_ECDSA_FREEZE
 
 | Network | Start | Window | Threshold start / minimum | Falloff |
 |---|---|---|---|---|
-| Mainnet | the release that ships it (to be set) | 4032 | 3226 / 2420 | 5 |
-| Testnet | the release that ships it (to be set) | 100 | 80 / 60 | 5 |
+| Mainnet | not scheduled; set by a later release | 4032 | 3226 / 2420 | 5 |
+| Testnet | not scheduled; set by a later release | 100 | 80 / 60 | 5 |
 | Devnets | 0 | 120 | 96 / 72 | 5 |
 | Regtest | 0 | 250 | 200 / 150 | 5 |
 
-**Follow-only.** The release that defines the deployment has its masternodes sign no EHF signal
-for it. Its nodes accept and count a signal that a later release mines, so that release activates
-the freeze on every node of this one. Tests and devnets activate it by miner signalling instead
-(`-vbparams` with EHF off).
+**Follow-only.** The release that defines the deployment does not schedule it on mainnet or
+testnet, and its masternodes sign no EHF signal for it: a node of that release never activates the
+freeze, whatever is signalled. A later release that gives the deployment a start time follows the
+signal without originating it: its masternodes sign no EHF signal either, but its nodes count a
+signal that a still later release mines, and that release activates the freeze on every node of
+both. Tests and devnets activate it by miner signalling instead (`-vbparams` with EHF off).
 
 **After `pqai2`.** The deployment counts signals whatever the state of `pqai2`, but the freeze
 applies to a block only where `pqai2` is active for that block as well: without post-quantum
@@ -388,7 +390,8 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 ## Compatibility
 
 - Nodes: hard fork at `pqai2`; soft fork at `ecdsa_freeze`, which the release that defines it
-  follows without signalling. Until the freeze activates nothing changes for existing outputs.
+  never activates and a later release that schedules it follows without signalling. Until the
+  freeze activates nothing changes for existing outputs.
 - Light clients and explorers: must parse the `OP_2 <32 bytes>` script and its address
   (dashpay/dips#204), and, from the freeze, should not show a large ECDSA-only coin as spendable.
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
