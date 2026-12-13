@@ -214,14 +214,17 @@ both. Tests and devnets activate it by miner signalling instead (`-vbparams` wit
 
 **After `pqai2`.** The deployment counts signals whatever the state of `pqai2`, but the freeze
 applies to a block only where `pqai2` is active for that block as well: without post-quantum
-outputs a frozen coin would have nowhere to go. In the same way the freeze is locked in for a
-block where `ecdsa_freeze` and `pqai2` are each locked in or active for it. A chain on which
+outputs a frozen coin would have nowhere to go. In the same way **the freeze is locked in** for a
+block where `ecdsa_freeze` and `pqai2` are each locked in or active for it; this DIP calls that the
+lock-in of the freeze, as distinct from the lock-in of `ecdsa_freeze` alone. A chain on which
 `ecdsa_freeze` became active first is locked in from the lock-in of `pqai2` and frozen from its
-activation, so in either order the lock-in comes at least one window before the freeze.
+activation, so in either order the lock-in of the freeze comes at least one window before the
+freeze.
 
-**Timing.** The deployment is locked in for at least one window before it is active: about seven
-days on mainnet, 100 blocks on testnet. The lock-in already changes what masternodes and wallets
-do (below); consensus changes at activation.
+**Timing.** Each deployment is locked in for at least one window before it is active: about seven
+days on mainnet, 100 blocks on testnet. The lock-in of the freeze already changes what masternodes
+and wallets do (below); consensus changes at activation. Post-quantum outputs are standard only
+from the block for which `pqai2` is active, which can come after the lock-in of the freeze.
 
 ## The freeze
 
@@ -289,16 +292,19 @@ Asset unlocks, masternode hard-fork signals, quorum commitments and superblocks 
 
 ## InstantSend
 
-**From the lock-in, masternodes sign no lock for a transaction in the mempool that the freeze
-makes invalid**, nor for one that spends from such a transaction there. Such a transaction is
+**From the lock-in of the freeze, masternodes sign no lock for a transaction in the mempool that
+the freeze makes invalid**, nor for one that spends from such a transaction there. This holds for
+the lock itself also where its inputs were signed for before the lock-in. Such a transaction is
 valid until the activation, so a miner takes it after the usual wait for a lock, and ChainLocks
-do not stall. A transaction that is already in a block is locked as before, after the fact.
+do not stall. A transaction that is already in a block is locked as before, after the fact. One
+that was refused a lock and is still in the mempool after a reorganisation to below the lock-in is
+not offered for a lock again; it is locked once it is mined.
 
-A lock signed before the lock-in binds as any lock does and is never forgotten. Its transaction
-stays valid for at least the whole lock-in window, so a locked payment is normally mined within
-blocks. In the remaining case, a locked transaction that no block takes for more than a window,
-the lock holds the transaction's other inputs, which belong to its signer; its frozen input could
-not move anyway. Every node treats the lock alike, so this costs no consensus.
+A lock signed before the lock-in of the freeze binds as any lock does and is never forgotten. Its
+transaction stays valid for at least the whole lock-in window, so a locked payment is normally
+mined within blocks. In the remaining case, a locked transaction that no block takes for more
+than a window, the lock holds the transaction's other inputs, which belong to its signer; its
+frozen input could not move anyway. Every node treats the lock alike, so this costs no consensus.
 
 InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
 
@@ -313,14 +319,19 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
   relaying peer punished: it was valid one block earlier.
 - There is no relay rule against creating an output that the freeze will freeze. Other software
   may create one; it simply freezes.
-- **From the lock-in**, the wallet makes no output of more than 100 DASH whose spend rests on
-  ECDSA alone (P2PKH, P2PK, bare multisig, P2SH), change included, and sends its change to a
-  post-quantum address. Every RPC that builds a transaction, `sendall` included, returns an error instead.
+- **From the lock-in of the freeze**, the wallet makes no output of more than 100 DASH whose spend
+  rests on ECDSA alone (P2PKH, P2PK, bare multisig, P2SH), change included. Every RPC that builds
+  a transaction, `sendall` included, returns an error instead.
+- **Until `pqai2` is active for the next block**, post-quantum outputs are not standard. Change of
+  100 DASH or less may then go to an ordinary address. Where no change of that kind is possible, the
+  wallet returns an error that says so instead of making a transaction that relay refuses.
+- **From the block for which `pqai2` is active**, the wallet sends its change to a post-quantum
+  address. Post-quantum change and payouts are relied on only from then.
 - **From the activation**, it does not offer such coins for a payment and lists them as not
   spendable, and it puts aside the payments it sent that the freeze makes invalid.
 - **From the activation**, a masternode collateral that the freeze exempts is offered only where it
   is chosen, and the wallet builds no transaction that does not pay all of it to its withdrawal
-  address. From the lock-in it prepares no shared registration.
+  address. From the lock-in of the freeze it prepares no shared registration.
 - A governance proposal's collateral transaction may also have post-quantum outputs, such as
   change, when it is mined in a block for which `pqai2` is active. Its other outputs are still
   P2PKH or unspendable, and the burn it must carry is unchanged.
@@ -329,7 +340,8 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
 
 A masternode's payout and collateral scripts may be post-quantum outputs from
 `PQMasternodePayoutHeight`, and, where the chain parameter `PQMasternodePayoutsWithFreeze` is set,
-from the first block at which `ecdsa_freeze` is locked in, so that owners can move in time.
+from the first block for which the freeze is locked in and `pqai2` is active, so that owners can
+move in time.
 `PQMasternodePayoutsWithFreeze` is set on every network, and `PQMasternodePayoutHeight` is unset
 on mainnet and testnet. So Dash Platform must parse post-quantum payout and withdrawal scripts
 before `ecdsa_freeze` is scheduled there: otherwise masternodes could be paid, and withdraw their
@@ -385,7 +397,7 @@ without this DIP. The two-leaf address of type 4 is spent through its ML-DSA-65 
 lock-in of the freeze.
 
 New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. `getpqinfo` reports
-`ecdsa_freeze` with `locked_in`, `active` and the `threshold` of 100 DASH.
+`ecdsa_freeze` with `locked_in` (the lock-in of the freeze), `active` and the `threshold` of 100 DASH.
 
 ## Compatibility
 
@@ -395,7 +407,7 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 - Light clients and explorers: must parse the `OP_2 <32 bytes>` script and its address
   (dashpay/dips#204), and, from the freeze, should not show a large ECDSA-only coin as spendable.
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
-  Platform parses them (`PQMasternodePayoutHeight`), or until `ecdsa_freeze` is locked in, which
+  Platform parses them (`PQMasternodePayoutHeight`), or until the freeze is locked in, which
   is therefore scheduled only after Platform parses them.
 - InstantSend: unchanged until the lock-in of the freeze; see above.
 
