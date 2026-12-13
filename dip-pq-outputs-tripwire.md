@@ -241,7 +241,11 @@ leaf script included), a successful check only:
 
 So an input that checks no signature (a hash lock, a time lock alone, a leaf that succeeds by an
 `OP_SUCCESSx`) is not frozen: ECDSA never protected it. Neither is a hybrid leaf that checks an ECDSA and a post-quantum signature. A check
-with an empty signature that pushes false does not count.
+with an empty signature that pushes false does not count. A signature that matches its key in
+`CHECKMULTISIG` counts, also where the opcode then pushes false because another signature does not.
+
+Dash Core reports a frozen input as
+`mandatory-script-verify-flag-failed (Input of more than 100 DASH rests on ECDSA alone)`.
 
 **Exemption of masternode collaterals.** Where the masternode keys DIP ("Post-Quantum Masternode
 Keys and the Predefined Withdrawal Address", dashpay/dips#200) is active, an input that spends a
@@ -455,7 +459,8 @@ ML-DSA-65 and SLH-DSA-SHA2-192s known answers: NIST ACVP. Strict ML-DSA-65 verif
 vectors of dashpay/dips#203.
 
 The freeze, for an input whose scripts succeed once the freeze is active (the unit tests of
-`src/test/pq_script_tests.cpp` and `test/functional/feature_ecdsa_freeze.py` check them):
+`src/test/pq_script_tests.cpp` and `src/test/pq_chain_tests.cpp` and `test/functional/feature_ecdsa_freeze.py`
+check them):
 
 | Spent output | Value | Signatures checked | Frozen |
 |---|---|---|---|
