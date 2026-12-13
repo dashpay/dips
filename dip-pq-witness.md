@@ -430,7 +430,7 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
    [`dip-pq-witness/gen_mldsa_vectors.py`](dip-pq-witness/gen_mldsa_vectors.py) makes all of them with
    the pure-Python FIPS 204 of `dilithium-py` 1.5.1. OpenSSL 3.5's ML-DSA-65 derives the same key and,
    signing deterministically, the same valid signature; it accepts that signature and refuses the
-   six. NIST ACVP known answers: `src/test/data/pqsig_mldsa65_acvp.json`.
+   six. NIST ACVP known answers: `src/test/data/mldsa65_acvp.json`.
 
 ## Copyright
 
