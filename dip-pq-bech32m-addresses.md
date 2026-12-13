@@ -16,10 +16,11 @@
 This DIP defines the address of a post-quantum output (`OP_2 <32-byte root>`, the output type of
 the post-quantum outputs DIP) in the Bech32m layout of DIP-0018, under the same human-readable
 part as Dash Platform addresses: `dash` on mainnet and `tdash` on testnet, devnets and regtest.
-The payload is the type byte `0x30` followed by the root. It fixes Dash Core's range of DIP-0018
-type bytes, one printed form, the decoding rules and their errors, a governance rule that keeps
-one spelling per proposal, and the records by which `-addressindex` and `-spentindex` answer for
-such addresses. It changes no consensus rule and no network message.
+The payload is the type byte `0x30` followed by the root. The address is defined on every network.
+This DIP fixes Dash Core's range of DIP-0018 type bytes, one printed form, the decoding rules and
+their errors, and the records by which `-addressindex` and `-spentindex` answer for such
+addresses. Governance objects do not accept the address. It changes no consensus rule and no
+network message.
 
 ## Motivation
 
@@ -34,14 +35,15 @@ for the new addresses, without changing what existing indexes hold.
 
 ## Activation
 
-This DIP has no deployment of its own. Its rules follow the deployment that defines post-quantum
-outputs (the v25.1 deployment, `DEPLOYMENT_PQAI2`):
+This DIP has no deployment of its own. The deployment that defines post-quantum outputs (the v25.1
+deployment, `DEPLOYMENT_PQAI2`) decides what may be paid to the address, not whether the address
+exists:
 
-- **On a chain where that deployment is never active** (`NEVER_ACTIVE`; mainnet and testnet until
-  a release schedules it), no string decodes to a post-quantum destination, every RPC answers as
-  before this DIP, and the indexes read and write exactly the records they did.
-- **On a chain where it is scheduled** (devnets and regtest), the address form is defined from the
-  start, so that it can be described and refused with a reason before activation.
+- **The address is defined on every network**, whether or not it schedules the deployment: a
+  string decodes to its script, and RPC shows the address of an output `OP_2 <32 bytes>`. Nothing
+  about the validity or relay of such outputs follows from that.
+- **A wallet does not pay to the address** until the deployment is active for the next block
+  (below); on a network that does not schedule it, never.
 - **Indexes** file an output under its address only from the first block for which the
   deployment is active (below).
 
@@ -93,13 +95,12 @@ checksum can locate them):
 | # | Condition | Error |
 |---|---|---|
 | 1 | not a bech32/bech32m string (characters, mixed case, separator, over 90 characters, checksum) | the message of the error location: "Invalid Bech32m checksum", "Invalid Bech32 checksum", "Invalid character or mixed case", "Invalid Base 32 character", "Bech32 string too long", "Invalid separator position", "Invalid checksum" |
-| 2 | prefix other than the network's | "Invalid or unsupported prefix for Bech32m address (expected dash, got ds)." |
+| 2 | prefix other than the network's | "Invalid or unsupported prefix for Bech32m address (expected dash, got bc)." |
 | 3 | type byte not Core's | the Platform address handling of DIP-0018, unchanged: a valid Platform address is "This is a Dash Platform address, not a Dash Core address"; otherwise its error, such as "Invalid Platform address payload length" or "Unknown DIP-18 type byte" |
 | 4 | Core type byte, bech32 (BIP 173) checksum | "Dash Bech32m addresses require the Bech32m checksum" |
 | 5 | Core type byte, padding of five bits or more, or not zero | "Invalid padding in Bech32m data section" |
 | 6 | Core type byte other than `0x30` | "Reserved Dash Core address type (0x31)" |
 | 7 | `0x30`, payload not 33 bytes | "Invalid payload length for a post-quantum address (N bytes, must be 33)" |
-| 8 | `0x30`, 33 bytes, deployment never active on this network | "Post-quantum addresses are not in use on this chain" |
 
 The type byte is the first eight bits of the data part, so rule 3 is decided before the payload
 is checked.
@@ -107,30 +108,27 @@ is checked.
 ### Case and the printed form
 
 - A node prints lower case, always, through one function (`EncodeDestination`): RPC results,
-  descriptors (`addr(dash1x…)`), the wallet's address book, the GUI, logs. There is no second form;
-  the forms of experimental builds (Base58, and BIP 350 under `ds`, `tds` and `dsrt`) are not
-  decoded on any network.
-- A decoder accepts all lower case or all upper case and refuses mixed case.
-- A `dash:` URI written for a QR code holds the address in upper case; URIs are parsed in either
-  case.
+  descriptors (`addr(dash1x…)`), the wallet's address book, the GUI, logs. There is no second form.
+- A decoder accepts all lower case or all upper case and refuses mixed case. This holds for
+  addresses in `dash:` URIs too.
 
 ### Governance
 
-A proposal's hash covers its text. A proposal whose `payment_address` decodes to a post-quantum
-destination MUST spell it as the node prints it (lower case), or it is invalid: "post-quantum
-payment_address must be in lower case". Every node applies the rule in proposal validation, so
-`gobject check`, `prepare` and `submit` refuse such a proposal and no node relays one. A wallet
-that makes a proposal writes the address in lower case before anything commits to it. Superblock
-triggers are written by masternodes with the printed form; payments are compared as scripts.
+Governance objects do not accept a post-quantum address. A proposal whose `payment_address`
+decodes to one is invalid ("payment_address must be a P2PKH or P2SH address"), so `gobject check`,
+`prepare` and `submit` refuse it and no node relays it; a superblock trigger that names one in
+`payment_addresses` is invalid as well. Superblock validity is thus what it is without this DIP.
+Paying the budget to post-quantum outputs changes the superblock rules and is left to a separate
+change.
 
-A post-quantum address takes 64 or 65 of a proposal's 512 bytes.
+### Before activation
 
-### Before activation, on a chain that schedules the outputs
-
-`validateaddress` reports the address as valid and describes it. Every RPC that pays or mines
-refuses it ("Post-quantum outputs are not active on this chain"): until activation such an output
-can be spent by anyone. `createrawtransaction` builds what it is asked to; the mempool refuses
-the output as non-standard.
+`validateaddress` reports the address as valid and describes it, on every network. A wallet
+refuses to pay to it, as a recipient or as change, until post-quantum outputs are active for the
+next block ("Post-quantum outputs are not active on this chain"): until then such an output can be
+spent by anyone. On a network that does not schedule the deployment, the wallet never pays to it.
+`createrawtransaction` and `createpsbt` build what they are asked to; the mempool refuses the
+output as non-standard until activation.
 
 ### Address index and spent index
 
@@ -149,7 +147,7 @@ This DIP adds type 3, whose records hold 32 bytes where the existing types hold 
 | history (`'a'`) | type (1), bytes (20 or 32), height (4, big-endian), position in block (4, big-endian), txid (32), input or output index (4, little-endian), spent (1) | amount (8) |
 | unspent (`'u'`) | type (1), bytes (20 or 32), txid (32), output index (4) | amount, script, height |
 | spent (`'p'`, spent index) | txid (32), output index (4) | spending txid (32), input index (4), height (4), amount (8), type (1), bytes (20 or 32) |
-| `'Q'` (both, scheduled chains only) | `'Q'` | hash (32) and height (4) of the block the records end at; the height the outputs are active from on its chain, or -1, and -1 for the genesis block (4); the schedule (32: SHA256 of the deployment's bit, start, timeout, minimum activation height, window, thresholds, fall-off and EHF flag) |
+| marker (`'Q'`, both indexes, scheduled chains only) | `'Q'` | `01` |
 
 A record of type 0, 1 or 2 is byte for byte what it was before this DIP. Type 3 keys sort after
 all type 1 and 2 keys; a reader that knows only 20-byte types stops at them.
@@ -169,46 +167,25 @@ relayed, as on regtest).
 **An existing index.**
 
 - On a chain where the deployment is never active, nothing is written or read that was not before:
-  no `'Q'` record, no new work per block or transaction.
-- On a chain that schedules it, the index records `'Q'` with every block it adds or takes back.
-  Only code that files type 3 writes it, so it says where the entries really end. At start, with
-  `R` the block the index resumes from (its locator) and `Q` the recorded block:
-  1. No `'Q'` record: the index is kept if the outputs are not active at `R` (a node upgraded
-     before activation needs no reindex), and refused otherwise.
-  2. The filing differs: with `Q` in the block index, the activation height the node computes at
-     `Q` is not the recorded one (along one chain the outputs stay active once they are, so the
-     same height means the same filing of every block up to `Q`); without it, the recorded schedule
-     is not the node's. Refused if the outputs were active at `Q` as recorded, or are active at `R`
-     or `Q` now.
-  3. `Q` is `R` or above it on its chain: the node takes the blocks from `Q` down to `R` back with
-     this rule before it syncs. That covers entries that a kill left above the locator and type 3
-     records that a start which does not file them left when it took blocks back; taking back what
-     was taken back already changes nothing. If one of those blocks is in the block index without
-     its data, it was connected after the block index was last written and lost in a kill, and no
-     start can have taken it back: the index is kept as it is. If one is pruned, refused.
-  4. `Q` is not in the block index and is higher than `R`: it was lost in a kill before the block
-     index was written; kept.
-  5. Otherwise something that does not file type 3 added blocks: refused if the outputs are active
-     at `R` or `Q`, or were at `Q` under the recorded schedule.
+  no marker, no new work per block or transaction.
+- On a chain that schedules it, a start that files type 3 records writes the marker, before the
+  index syncs, unless it is there already. A start without the marker resumes the index only if
+  post-quantum outputs are not active for the block the index resumes from (its last block), or
+  where the index is new: an index kept from a node that did not file type 3 holds every record
+  it needs if it ends before activation, so a node upgraded before activation needs no rebuild.
+  Otherwise, and where the node cannot tell whether they are active there, the node stops with
+  "`<index>`: this index lacks the post-quantum addresses of blocks it holds. Please restart with
+  -reindex to rebuild it."
+- The marker says only that a node which files type 3 records kept the index from then on. An
+  index that a node without this DIP advances or takes back past activation after the marker was
+  written (a downgrade) can lack type 3 records, or hold some for blocks no longer in the chain,
+  without notice; rebuild it after such a downgrade.
 
-  Where the deployment activates by EHF signals, the activation at a block reads the signals the
-  node kept for its parent, and it keeps none for a block connected after the chain state was last
-  written and lost in a kill. Where it cannot tell at `Q`, the index is refused if the recorded
-  schedule is not the node's, and otherwise the record stands for `Q` in rules 2 and 5, and for the
-  blocks of `Q`'s chain that rule 3 takes back; where it cannot tell at `R`, the outputs count as
-  active there.
-
-  Not seen: a start that does not file type 3 and, after a kill, connects blocks below `Q` again
-  (other blocks: their type 3 records are missing; the same blocks: the spent index's values for
-  them lack the address).
-
-  A refused index stops the node with: "`<index>`: this index was written, for blocks in which
-  post-quantum outputs are active, by a version that does not index them, or on a start without
-  their schedule or with another. What it holds for post-quantum addresses is not right. Rebuild
-  it: delete the directory `<datadir>/indexes/<index>` and start again."
-
-Reorganisations remove and restore type 3 records with the same rule. `-reindex` rebuilds the
-indexes. Neither index runs on a pruned node, as before.
+Taking a block back removes its records by the rule that filed them, so reorganisations remove
+and restore type 3 records alike. Where the deployment activates by masternode signals, filing or
+taking back a block reads the signals the node kept for its parent; a node that lacks them stops
+the index with an error, and a rebuild is needed. `-reindex` rebuilds the indexes. Neither index
+runs on a pruned node, as before.
 
 ### RPC
 
@@ -223,18 +200,20 @@ indexes. Neither index runs on a pruned node, as before.
 
 - **Consensus, P2P, block and transaction formats:** unchanged. An address is a spelling of a
   script. Nodes with and without this DIP share a network.
-- **Nodes where the deployment is never active:** every answer to these RPCs, and every record of
-  both indexes, is what a node without this DIP gives and writes. The only differences are error
-  messages for strings that both refuse: a string with a Core type byte gets the reason from the
-  table above, and a valid bech32 string under another prefix gets rule 2's message, where a node
-  without this DIP says "Invalid or unsupported Bech32m or Base58 encoding." Platform addresses
-  get the messages they got.
+- **Nodes where the deployment is never active:** RPC results show the address of an output
+  `OP_2 <32 bytes>`, and `validateaddress` and the other RPCs that take an address accept the
+  string; a wallet does not pay to it, and the indexes read and write exactly the records they
+  did. Other strings that a node without this DIP refuses are still refused, some with a more
+  specific error: a string with a Core type byte gets the reason from the table above, and a valid
+  bech32 string under another prefix gets rule 2's message, where a node without this DIP says
+  "Invalid or unsupported Bech32m or Base58 encoding." Platform addresses get the messages they
+  got.
 - **Existing indexes** keep working without a reindex, unless they were written past the
   activation by a node that did not index the outputs (above).
 - **Wallets** keep labels, purposes, avoid-reuse marks, receive requests and `addr()` descriptors
-  under the address text. A wallet file that names an address in a form of experimental builds
-  (Base58, or BIP 350 under `ds`, `tds` or `dsrt`) is not loaded, with an error that names the
-  cause, and is not changed.
+  under the address text. A version without this DIP decodes none of them: it loads a legacy
+  wallet that names the address in its address book, with an entry that has no address, and
+  refuses to load a descriptor wallet that holds an `addr()` descriptor of it.
 - **Platform software** that decodes DIP-0018 addresses already refuses type `0x30`, which it does
   not know. Software that reads both kinds dispatches on the type byte.
 - **Outside Core**, before a public network uses the form: a library that turns these strings into
@@ -273,8 +252,7 @@ Invalid on mainnet (root `000102…1f` unless said):
 | `dash1xqqqzQsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p735sl35` (mixed case) | Invalid character or mixed case, at 10 |
 | `dash1xqqqzqsrqszsvpcgpy9qkrqdpq83qygjzv2p29shrqv35xcur50p735sl35` (one substitution) | Invalid Bech32m checksum, at 30 |
 | `tdash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p7w4yukl` (the test networks') | Invalid or unsupported prefix for Bech32m address (expected dash, got tdash). |
-| `ds1zqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0sk4e462` (BIP 350 form of experimental builds) | Invalid or unsupported prefix for Bech32m address (expected dash, got ds). |
-| `dash1xqqqzqsrqszsvpcgpy9qkrqdpc83qygjzv2p29shrqv35xcur50p735sl35` on a network where the deployment is never active | Post-quantum addresses are not in use on this chain |
+| `bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0` (another prefix) | Invalid or unsupported prefix for Bech32m address (expected dash, got bc). |
 
 Address index, the history key of a type 3 output (root `a0a1…bf`, height `0x01020304`, position
 `0x0a0b0c0d`, txid `4041…5f`, output 7, not spent):
