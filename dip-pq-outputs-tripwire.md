@@ -210,10 +210,12 @@ for it. Its nodes accept and count a signal that a later release mines, so that 
 the freeze on every node of this one. Tests and devnets activate it by miner signalling instead
 (`-vbparams` with EHF off).
 
-**After `pqai2`.** The deployment counts signals whatever the state of `pqai2`, but the freeze,
-its lock-in included, applies to a block only where `pqai2` is active for that block as well:
-without post-quantum outputs a frozen coin would have nowhere to go. A chain on which
-`ecdsa_freeze` became active first is frozen from the first block on which `pqai2` is active.
+**After `pqai2`.** The deployment counts signals whatever the state of `pqai2`, but the freeze
+applies to a block only where `pqai2` is active for that block as well: without post-quantum
+outputs a frozen coin would have nowhere to go. In the same way the freeze is locked in for a
+block where `ecdsa_freeze` and `pqai2` are each locked in or active for it. A chain on which
+`ecdsa_freeze` became active first is locked in from the lock-in of `pqai2` and frozen from its
+activation, so in either order the lock-in comes at least one window before the freeze.
 
 **Timing.** The deployment is locked in for at least one window before it is active: about seven
 days on mainnet, 100 blocks on testnet. The lock-in already changes what masternodes and wallets
