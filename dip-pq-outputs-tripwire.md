@@ -38,8 +38,8 @@ The output type and its rules activate with the second post-quantum deployment, 
 devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
 rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
-Activation of `pqai2` is a hard fork: a spend of the new output pushes elements over 520 bytes,
-which a node that has not upgraded rejects. The freeze, taken alone, is a soft fork.
+Activation of `pqai2` is a hard fork: a spend of the new output commits to its witness with a
+`scriptSig` that begins with `OP_RETURN`, which a node that has not upgraded rejects. The freeze, taken alone, is a soft fork.
 
 ## The output type
 
@@ -62,11 +62,14 @@ Bech32m layout under `dash` and `tdash`, with the type byte `0x30` followed by t
 
 ## Spending
 
-The `scriptSig` is push-only, minimally encoded, at most 100 000 bytes, with at least two and
-at most 1000 elements, each at most 16 225 bytes. From the top: the control block
+The spend is the input's witness, and the input's `scriptSig` is the commitment to it, as
+"Witnesses for Post-Quantum Spends" (dashpay/dips#203) specifies; an input without a witness
+does not spend this output type. That DIP limits the witness to 1000 items, each at most 16 225
+bytes, and 100 000 bytes serialized. From the top of the witness: the control block
 (`leaf_version | 1`, then `32 × m` bytes of path, `m ≤ 128`), the leaf script, and the leaf
-script's initial stack. So the initial stack has at most 998 elements; step 5 limits the sizes of
-the leaf script and of the initial stack's elements further.
+script's initial stack. A witness of fewer than two items fails. So the initial stack has at most
+998 elements; step 5 limits the sizes of the leaf script and of the initial stack's elements
+further.
 
 1. Fail if the control block's low bit is 0 or its length is not `1 + 32m`.
 2. Compute the leaf hash, fold in the path, and fail unless the result is `root`.
@@ -79,7 +82,7 @@ the leaf script and of the initial stack's elements further.
 5. Fail if the leaf script has more than 8000 bytes, or an element of the initial stack more
    than 8000 bytes, or more than 16 225 bytes where the leaf script contains `0xbe` or `0xbf`
    (found by the decoding of step 4, in a branch that runs or not; the 100 000-byte limit of the
-   `scriptSig` bounds what this allows).
+   witness bounds what this allows).
 6. Run the leaf script on the initial stack under the rules below. It must end with exactly one
    true element. A one-leaf tree is executed like any other.
 
@@ -117,9 +120,37 @@ Version `0xd0` scripts follow the legacy rules with these changes:
 - The operations (201) and stack depth (1000) limits apply to the leaf script. Its size is
   bounded by the 8000 bytes of step 5, so the script size limit (10 000) is never reached.
 
-**Validation budget.** Each input has `50 + size of its scriptSig` to spend. A check with a
+**Validation budget.** Each input has `50 + size of its serialized witness` to spend. A check with a
 non-empty signature costs what the table above gives; the script fails if the budget goes below
 zero.
+
+**Reject reasons.** Dash Core reports a spend that breaks a rule of this DIP as
+`mandatory-script-verify-flag-failed (<reason>)`:
+
+| Rule | Reason |
+|---|---|
+| no witness | `Post-quantum output spent without a witness` |
+| fewer than two witness items | `Witness has no leaf script and control block` |
+| step 1 | `Invalid control block` |
+| step 2 | `Leaf script and path do not match the Merkle root` |
+| step 4, a push past the end | `Opcode missing or not understood` |
+| step 5, the leaf script | `Script is too big` |
+| step 5, an element; a copy over 520 bytes | `Push value size limit exceeded` |
+| a key of the wrong size or type | `Public key of the wrong size for its signature opcode` |
+| a signature of the wrong size | `Signature of the wrong size for its signature opcode` |
+| an ECDSA signature not strict DER, or with a high S | `Non-canonical DER signature`, `Non-canonical signature: S value is unnecessarily high` |
+| a hash type not defined, or `SINGLE` without its output | `Signature hash type missing or not understood` |
+| a signature that does not verify | `Invalid signature in a leaf script` |
+| the validation budget | `Signature checks exceed the validation budget of the witness` |
+| an opcode that fails wherever it appears | `Opcode not allowed in a leaf script` |
+| a non-minimal `OP_IF`/`OP_NOTIF` argument | `OP_IF/NOTIF argument must be minimal` |
+| a non-minimal push | `Data push larger than necessary` |
+| not exactly one element at the end, or a false one | `Stack size must be exactly one after execution`, `Script evaluated without error but finished with a false/empty top stack element` |
+
+A spend that relay policy alone refuses is reported as `non-mandatory-script-verify-flag (<reason>)`:
+`Leaf version reserved for soft-fork upgrades`, `OP_SUCCESSx reserved for soft-fork upgrades`, or
+`Too many ECDSA signature checks for the size of the witness`. An item over 16 225 bytes breaks a
+rule of the witnesses DIP and is refused as `bad-witness-size`.
 
 ## Signature hash
 
@@ -266,8 +297,9 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
 ## Relay policy and wallet
 
 - After `pqai2` activation, paying to the new output is standard. Spending it is standard if the
-  `scriptSig` is at most 25 000 bytes, the leaf version is `0xd0` and the leaf script contains
-  no `OP_SUCCESSx`.
+  witness is within the relay limits of the witnesses DIP (25 000 bytes, and its density of ECDSA
+  checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. Before
+  activation paying to it and spending it are not standard.
 - The dust threshold assumes a 650-byte spend: 2079 duffs at the default rate (P2PKH: 546).
 - A spend refused only for an upgrade hook, or one that the freeze makes invalid, does not get the
   relaying peer punished: it was valid one block earlier.
