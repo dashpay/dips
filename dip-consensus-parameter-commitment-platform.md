@@ -169,7 +169,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
      and require both witness parameters to be positive on a chain that starts active at
      consensus version 3 ([InitChain](#initchain));
-  1. the rule that every later update of the block group resends both witness parameters
+  1. the rule that every later update of the block group states the intended values of both witness parameters
      ([Block A and later updates](#block-a-and-later-updates)).
 * **Owners.** This DIP owns `ACTIVATION_VERSION`, block `A`, the activation mechanism and every
   rule about the parameter record, the activation parameter file and `InitChain`, including the
@@ -321,8 +321,10 @@ to 19 are contiguous:
   two merge field by field under the rule of presence ([Activation and ordinary
   updates](#activation-and-ordinary-updates)): an absent one keeps the value in force, a stated
   one sets it, a stated zero is rejected, and the merged pair must satisfy the validation above.
-  Conformance vectors MUST cover snapshots whose pair is stated in one field, in both and in
-  neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair.
+  Version 3 conformance vectors MUST encode both effective durations as positive values.
+  Below version 3, tests MUST cover deriving the pair when only the heartbeat, only the silence
+  or neither is set. Node tests cover how partial updates merge at version 3
+  ([Test Vectors](#test-vectors)).
 * Tags 18 and 19 are fields 4 and 5 of the block group.
 * **Freeze.** The `HashedParamsV2` field meanings, tags, wire types and canonical encoding are
   frozen when the first implementation of the schema merges into Tenderdash, and in any case
@@ -606,8 +608,10 @@ Drive keeps the set it returned as its record, written as
 parameters and hashes the complete result. Every update Drive returns states whole groups, and
 Drive applies it to its record as Tenderdash merges it: in a validator group, an absent
 `voting_power_threshold` keeps the value in force, and a stated `0` selects the quorum default.
-A block group replaces all four of its fields, so every later update of the block group resends both witness parameters at their values in force; a block group that
-leaves them out would reset them to zero, which forbids witnesses.
+A block group replaces all four of its fields. Drive MUST state both witness parameters in
+every block group it returns, using the value in force for each parameter it intends to keep
+and the new value for each one it changes. Setting `block.max_witness_bytes` to zero disables
+witnesses. Tenderdash interprets an omitted scalar in a supplied block group as zero.
 
 ### Per-network handling
 
@@ -818,8 +822,8 @@ EncodeV2 = 0803108080c00a18ffffffffffffffffff0120a08d06288080f89492a527308080403
 FullHash = 6d92bc5f771ce3676f7be5490025dbff5954f3ba99047ea7c7eef26f42d78c73
 ```
 
-The vectors file contains valid complete snapshots for: a liveness pair stated in both fields,
-only in the heartbeat, only in the silence and in neither; a zero or positive voting power
+Every valid version 3 snapshot in the conformance vectors MUST state both proposer liveness
+durations with positive values. The vectors also cover a zero or positive voting power
 threshold; `max_gas` at `-1`, zero and positive; `recheck_tx` false;
 a zero evidence `max_bytes`; the order of two and of three public key types; duration and integer
 boundaries; both witness limits set; and key types that are non-ASCII in their two Unicode normal

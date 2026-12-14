@@ -590,14 +590,17 @@ one hard fork, the Parameter Commitment DIP activates no earlier than this preco
 
 A client is anything that builds, signs or submits a state transition.
 
-* **C1.** Before activation a client MUST use the legacy form. After activation it SHOULD use
-  the split form for transitions that have one only while `block.max_witness_bytes` is positive
-  at the intended inclusion height. Otherwise it SHOULD use the legacy form. Verified Platform
-  response metadata reports the protocol version, including at block `A`. To learn the limit,
-  a client can fetch the complete parameters for the intended height from `/consensus_params`
-  and verify their hash against that height's signed `ConsensusHash` or the preceding signed
-  `NextConsensusHash`. An unverified RPC value is unauthenticated. A split transition is
-  refused if the limit in force is zero. See
+* **C1.** Before activation a client MUST use the legacy form. Verified Platform response
+  metadata reports the protocol version, including at block `A`. After activation the client
+  can request the complete parameters at the latest committed height from `/consensus_params`.
+  Under the full commitment it verifies their hash against that header's `ConsensusHash`.
+  The header's `NextConsensusHash` authenticates parameters for the next height. If it matches
+  the hash of the same set, the client can use the verified limit for the next block too.
+  If the hash changed, the client needs a set matching `NextConsensusHash` to authenticate
+  the new limit. The client SHOULD use the split form only for a transition that has one and
+  a verified positive `block.max_witness_bytes`, and SHOULD use the legacy form if the limit
+  is zero or cannot be verified for the next block. A transition built using a stale limit
+  may be refused if the limit changes before inclusion. See
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
   the signed part including the id of the signing key and the declarations.
