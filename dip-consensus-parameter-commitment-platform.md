@@ -188,7 +188,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
 | Effective parameters | A validated, fully resolved set of consensus parameters, after the normal ABCI update and completion rules |
 | Update | A consensus parameter update that Drive returns: `consensus_param_updates` of a block, or `ResponseInitChain.consensus_params` |
 | Activation update | An update that raises the consensus version from below 3 to 3 or higher |
-| Complete set | A parameter set that states all seven groups and every duration field, each valid |
+| Complete set | A parameter set that states all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 |
 | Snapshot | The `HashedParamsV2` message of effective parameters ([The parameter set](#the-parameter-set)) |
 | Parameter record | Drive's copy of the complete consensus parameters in force ([The parameter record](#the-parameter-record)) |
 | Activation parameter file | The mandatory file from which Drive builds its complete set ([The activation parameter file](#the-activation-parameter-file)) |
@@ -265,7 +265,7 @@ the genesis names matter. The seven groups and their fields, by genesis JSON nam
 | --- | --- |
 | `block` | `max_bytes`, `max_gas`, `max_witness_bytes`, `witness_retention` |
 | `evidence` | `max_age_num_blocks`, `max_age_duration`, `max_bytes` |
-| `validator` | `pub_key_types`, `threshold` (optional; Protobuf `voting_power_threshold`) |
+| `validator` | `pub_key_types`, `threshold` (Protobuf `voting_power_threshold`) |
 | `version` | `consensus` (the consensus version; Protobuf `consensus_version`) |
 | `synchrony` | `message_delay`, `precision` |
 | `timeout` | `propose`, `propose_delta`, `vote`, `vote_delta`, `proposer_heartbeat`, `proposer_silence` |
@@ -288,7 +288,7 @@ to 19 are contiguous:
 | 5 | `evidence_max_age_duration_ns` | `int64` | `evidence.max_age_duration` |
 | 6 | `evidence_max_bytes` | `int64` | `evidence.max_bytes` |
 | 7 | `validator_pub_key_types` | repeated `string` | `validator.pub_key_types`, preserving order |
-| 8 | `validator_voting_power_threshold` | optional `uint64` | `validator.threshold`, preserving absence versus explicit zero |
+| 8 | `validator_voting_power_threshold` | `uint64` | `validator.threshold`, zero for the quorum default or a positive override |
 | 9 | `synchrony_message_delay_ns` | `int64` | `synchrony.message_delay` |
 | 10 | `synchrony_precision_ns` | `int64` | `synchrony.precision` |
 | 11 | `timeout_propose_ns` | `int64` | `timeout.propose` |
@@ -335,9 +335,7 @@ to 19 are contiguous:
   its historical bytes remain unchanged. The `V2` names the snapshot schema, not a release: a
   later consensus version may keep this schema or define a new one.
 * Public key types are neither sorted nor deduplicated for the hash: their order is part of the
-  committed value, even if validation treats the list as a membership set. An absent and a zero
-  voting power threshold remain distinct snapshots; resolving a threshold to the quorum
-  default MUST NOT erase the distinction.
+  committed value, even if validation treats the list as a membership set.
 * A duration is converted exactly and MUST be within the range of `int64`; an overflow or an
   invalid effective value is rejected.
 * Nodes MUST use the same effective parameter values for validation and for the commitment.
@@ -359,10 +357,9 @@ FullHash(P) = SHA256(PARAMS_HASH_DOMAIN || 0x00 || EncodeV2(P))
 1. Tags, lengths, unsigned integers and positive signed integers use the minimal unsigned
    varint. A negative `int64` is its two's-complement 64-bit value as a ten-byte varint:
    `block_max_gas = -1` is valid. Zigzag encoding is not used.
-1. A zero scalar that has no presence, a `false` boolean and an absent optional field are
-   omitted. A present optional threshold is encoded even when it is zero. A non-empty repeated
-   list keeps every entry, including an empty string if validation ever permits one; the
-   validation of parameters applies as before.
+1. Zero scalars and `false` booleans are omitted. Field 8 is therefore omitted for the quorum
+   default. A positive threshold is encoded as tag 8 with a varint value. A non-empty repeated
+   list keeps every entry, including an empty string if validation ever permits one.
 1. Strings are valid UTF-8, encoded as their exact bytes without Unicode normalization. The
    snapshot has no maps, no nested messages and no `Duration` encoding.
 1. A decoder rejects an unknown tag, a duplicate singular field, a wrong wire type, a
@@ -393,8 +390,8 @@ On a running chain the parameter hashes around activation are:
 | `H` and later | 3 or higher, `FullHash` of its own parameters | 3 or higher, `FullHash` of the next parameters |
 
 **Presence in an update.** One rule governs every update, the activation update, the
-`InitChain` response and the genesis included. A group or field that the update leaves absent
-keeps the value in force. A value that it states sets that value, a stated zero included. A
+`InitChain` response and the genesis included. A group or field that the update may leave absent
+keeps the value in force when omitted. A value that it states sets that value, a stated zero included. A
 stated value that is not legal for its field, such as a zero where zero is not allowed, is
 rejected after the merge and never reinterpreted. A field without presence on the wire (the
 scalars of the block, evidence and ABCI groups, the key type list and the version) cannot be
@@ -406,42 +403,31 @@ its values are taken as given.
 
 **The activation update.** The update that raises the consensus version to 3 MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
+The validator group MUST state `voting_power_threshold`.
 Every duration field MUST be supplied and positive: a stated zero is rejected, as in every
 update; `evidence.max_age_duration` is not nullable, so it counts as supplied only when it is
 valid (positive). Each supplied group is the complete intended replacement under the rule of
 presence above; a zero scalar is an intentional value where zero is legal.
-An update that omits a group or a duration, requires an inherited value that no signed hash
-covers, or fails the normal validation is rejected before the candidate is accepted, so that an
-unauthenticated legacy value cannot seed the first full snapshot. The proposer and the
-validators MUST derive identical next commitments from the validated candidate before they
-accept it. The one permitted inheritance is an absent voting power threshold, below. The order
-of the checks in Tenderdash is in the Tenderdash commitment specification.
+An update that omits a required group or field or fails normal validation is rejected before
+the candidate is accepted, so that an unauthenticated legacy value cannot seed the first full
+snapshot. The proposer and the validators MUST derive identical next commitments from the
+validated candidate before they accept it. The order of the checks in Tenderdash is in the
+Tenderdash commitment specification.
 
 **The voting power threshold.** Below consensus version 3 an update keeps its current behaviour:
 a present validator group replaces the whole group, so an absent threshold clears the override.
-For every update whose merged result is at consensus version 3 or later, the activation update
-included, a present validator group replaces `pub_key_types` and applies its optional
-`voting_power_threshold` by presence:
-
-* absent keeps the value in force;
-* `0` is kept as an explicit zero and clears the override, so the live threshold follows the
-  quorum type (the canonical threshold of the quorum, or the size-based floor of an unknown
-  type);
-* a positive value sets the override.
+At activation and in later updates, a stated `0` selects the quorum default (the canonical
+threshold of the quorum type, or the size-based floor for an unknown type). A positive value
+sets the override. After activation an update may omit the threshold to keep the value in force.
 
 At consensus version 3 or later the live threshold of the candidate validator set is derived from
-the merged parameters even when membership does not change: a positive value is the live
-threshold, and an unset or zero value gives the quorum-default representation
-(`VotingPowerThreshold = 0`), so a previously copied threshold never survives it. The snapshot
-keeps the merged value, so a never-set threshold and an explicit zero stay distinct while
-selecting the same runtime default. A signed parameter hash MUST NOT coexist with a validator
-set threshold that differs from the merged value. An absent threshold in the activation update
-is permitted because the threshold in force below activation is the locally trusted value of
-the chain's genesis (state sync, where used, pins it to that value), not an unauthenticated one.
+the merged parameters even when membership does not change. A signed parameter hash MUST NOT coexist
+with a validator set threshold that differs from the merged value.
 
 **A chain that starts at consensus version 3.** It MUST supply a complete, validated parameter
-snapshot in its genesis and `InitChain`. A genesis at consensus version 3 or later MUST set
-`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
+snapshot in its genesis and `InitChain`. Both the genesis and
+`RequestInitChain.consensus_params` MUST explicitly state the voting power threshold.
+The genesis MUST also set `timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
 validation rejects an absent or zero value and Tenderdash fills in no value. Every other duration is either required or, when
 its whole group is omitted, filled with defaults when the genesis loads, so
 `RequestInitChain.consensus_params` carries every duration. A genesis below version 3 may leave
@@ -449,9 +435,9 @@ the pair unset.
 
 **`ResponseInitChain.consensus_params`.** It can start a chain at version 3 or later from a
 genesis below version 3 or without a version group. A response that raises the version from
-below 3 to 3 or later is an activation update: it MUST itself name every group and duration as
-above, including both proposer liveness timeouts, and Tenderdash validates the genesis
-parameters merged with it. A response to a genesis already at version 3 or later is an ordinary update of the genesis
+below 3 to 3 or later is an activation update: it MUST itself state the voting power threshold,
+every group and every duration, including both proposer liveness timeouts. Tenderdash validates
+the genesis parameters merged with it. A response to a genesis already at version 3 or later is an ordinary update of the genesis
 snapshot. No response lowers the genesis consensus version.
 
 **Ordinary updates.** After activation an update may be partial. Tenderdash merges it into the
@@ -538,9 +524,9 @@ that the node tooling writes are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTIO
 Segregated Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)) unless a
 network sets others.
 
-Where a voting power threshold override is in force on the chain, the file MUST state it
-(`validator.threshold`). An activation update that leaves the threshold absent keeps the value in
-force in Tenderdash, and Drive's record, which is the set Drive returned, would then not state it.
+The file MUST state `validator.threshold` as zero for the quorum default or as the positive
+override in force on the chain. Every current Dashmate network uses the quorum default, so its
+file states `"threshold": 0`.
 
 Drive reads the file only to build the activation update, but every node that ever executes
 block `A`, at activation or when it syncs or replays the chain later, needs the same file.
@@ -553,17 +539,16 @@ the file, and again at block `A`. It parses the file by deserializing the genesi
 consensus parameters, with Tenderdash's JSON names: 64-bit integers, the consensus version and
 durations (in nanoseconds) are decimal strings, `validator.threshold` is a JSON number of up to
 64 bits, which a parser MUST NOT read as a floating-point value, `pub_key_types` is a list of
-strings and `abci.recheck_tx` a boolean; a missing file, a parse error or a file that does not
-state both `block.max_witness_bytes` and `block.witness_retention` with positive values makes
+strings and `abci.recheck_tx` a boolean. A missing file, a parse error, an absent
+`validator.threshold` or a file that does not state both `block.max_witness_bytes` and `block.witness_retention` with positive values makes
 Drive refuse to start, or stop at block `A`, with an error that names the file. Drive then
 computes the hash of the resulting set as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
 reports it in its status. The **expected hash** is also a setting of Drive's configuration,
 which the node tooling sets per network together with the software it selects; when an expected
 hash is set and the hash differs, Drive refuses to start, or stops at block `A`, so that an
 operator learns of it when upgrading rather than at block `A`. Without an expected hash, as on
-a devnet or a local network, Drive only parses the file and logs the hash. Drive does not check
-the file in any other way at run time, the two witness parameters excepted; tests during development check that Tenderdash accepts
-each file the node tooling ships or generates. A node whose update is refused at block `A`
+a devnet or a local network, Drive only parses the file and logs the hash. In addition to the threshold and witness checks at run time, tests
+during development check that Tenderdash accepts each file the node tooling ships or generates. A node whose update is refused at block `A`
 stops with an error that names the activation parameter file.
 
 ### InitChain
@@ -579,10 +564,10 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
 1. **A chain that starts with this DIP active and a genesis at consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and
    `RequestInitChain.consensus_params` has consensus version 3. Tenderdash has completed the
-   genesis parameters in memory. The genesis states both proposer liveness durations, as the
-   commitment requires of such a genesis. Drive MUST refuse to start, with an error that says
-   why, unless both witness parameters are positive and both proposer liveness durations are
-   positive. It then takes the parameters as its record and returns no parameter update.
+   genesis parameters in memory. The genesis states the voting power threshold and both proposer liveness
+   durations. Drive MUST refuse to start, with an error that says why, if the request omits the
+   threshold or if either witness parameter or either proposer liveness duration is not positive.
+   It then takes the parameters as its record and returns no parameter update.
 1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
    request is below 3, as the node tooling writes the genesis today, with no version group.
@@ -590,11 +575,9 @@ Tenderdash merges any update. Drive's `InitChain` handles three cases, in this o
    file, the same mandatory file as on a running chain, refuses to start if it is missing, does
    not parse or, with an expected hash configured, yields another hash, as at block `A`, and
    returns its complete set as its `InitChain` response. The response raises the consensus
-   version to 3 and states every group and every duration as the file states them, the witness
-   parameters included. Tenderdash
-   treats that response as an activation update and validates the genesis merged with it. Drive
-   keeps the set it returned as its record, with the voting power threshold of
-   `RequestInitChain.consensus_params` where the file leaves it absent.
+   version to 3 and states every group, every duration, the witness parameters and the voting
+   power threshold as the file states them. Tenderdash treats that response as an activation
+   update and validates the genesis merged with it. Drive keeps the set it returned as its record.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3. On such a chain no block is an
@@ -607,16 +590,15 @@ block `A` apply to a running chain only.
 activation parameter file: it sets the consensus version to 3 and both witness parameters
 as the file states them, and states every other parameter. As the update that raises the
 consensus version to 3 it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
-it supplies all seven groups and every duration field, and an incomplete update is rejected.
+it supplies all seven groups, every duration field and the voting power threshold.
 Drive keeps the set it returned as its record, written as
 [The parameter record](#the-parameter-record) states.
 
 **Later updates.** Later updates may be partial: Tenderdash merges them into the last complete
 parameters and hashes the complete result. Every update Drive returns states whole groups, and
 Drive applies it to its record as Tenderdash merges it: in a validator group, an absent
-`voting_power_threshold` keeps the value in force, and an explicit `0` is kept as such and
-selects the quorum default. A block group replaces all four of its fields, so every later update
-of the block group resends both witness parameters at their values in force; a block group that
+`voting_power_threshold` keeps the value in force, and a stated `0` selects the quorum default.
+A block group replaces all four of its fields, so every later update of the block group resends both witness parameters at their values in force; a block group that
 leaves them out would reset them to zero, which forbids witnesses.
 
 ### Per-network handling
@@ -726,9 +708,8 @@ parameters are verified.
 
 A partial activation update would take the values it leaves out from parameters that no signed
 hash covers, and an unauthenticated earlier value could seed the first full snapshot. Requiring
-every group and every duration, and checking completeness before any completion routine runs,
-rules that out. The voting power threshold is the one permitted inheritance, because the value
-in force before activation is the locally trusted genesis value.
+every group, every duration and the voting power threshold before any completion routine runs
+ensures that the activation update supplies the entire first snapshot.
 
 ### Why the application version leaves the parameters
 
@@ -777,12 +758,11 @@ submit another set.
   it for full nodes and light clients, and Platform has no state sync that would take
   parameters from a provider.
 * **Substituted snapshot.** Any change of an effective parameter changes the hash, including an
-  evidence limit, a timeout or the presence of a voting power threshold. A parameter answer
+  evidence limit, a timeout or the voting power threshold. A parameter answer
   whose snapshot does not reproduce the signed hash is rejected.
 * **Voting power threshold.** A low threshold lets a small minority create polkas that unlock
-  honest validators. The commitment makes the threshold, and whether it was explicitly set,
-  part of what is signed, and the live threshold of a validator set is derived from the merged
-  parameters, so that a copied threshold never survives an update. The commitment does not
+  honest validators. The commitment makes the threshold value part of what is signed. The live
+  threshold of a validator set is derived from the merged parameters, so that a copied threshold never survives an update. The commitment does not
   attest how many validators signed.
 * **A record that differs.** Drive's parameter record is not authenticated by the header. A node
   with a different record builds updates that Tenderdash refuses, and a node that applies other
@@ -816,7 +796,7 @@ group sets the two witness limits to illustrative values:
 {
   "block": {"max_bytes": "22020096", "max_gas": "-1", "max_witness_bytes": "1048576", "witness_retention": "100000"},
   "evidence": {"max_age_num_blocks": "100000", "max_age_duration": "172800000000000", "max_bytes": "1048576"},
-  "validator": {"pub_key_types": ["bls12381"]},
+  "validator": {"pub_key_types": ["bls12381"], "threshold": 0},
   "version": {"consensus": "3"},
   "synchrony": {"precision": "505000000", "message_delay": "12000000000"},
   "timeout": {"propose": "3000000000", "propose_delta": "500000000", "vote": "1000000000", "vote_delta": "500000000", "proposer_heartbeat": "2000000000", "proposer_silence": "10000000000"},
@@ -830,19 +810,19 @@ FullHash = 6d92bc5f771ce3676f7be5490025dbff5954f3ba99047ea7c7eef26f42d78c73
 ```
 
 The vectors file contains valid complete snapshots for: a liveness pair stated in both fields,
-only in the heartbeat, only in the silence and in neither; a voting power threshold that is
-absent, present with zero and positive; `max_gas` at `-1`, zero and positive; `recheck_tx` false;
+only in the heartbeat, only in the silence and in neither; a zero or positive voting power
+threshold; `max_gas` at `-1`, zero and positive; `recheck_tx` false;
 a zero evidence `max_bytes`; the order of two and of three public key types; duration and integer
 boundaries; both witness limits set; and key types that are non-ASCII in their two Unicode normal
 forms or empty. It contains invalid encodings with the reason each is refused: empty, a consensus
 version below 3 or unknown, a duplicate singular field, an unknown tag, descending tags, a
-non-minimal varint, an explicit zero scalar or `false`, a wrong wire type, a truncated length and
-invalid UTF-8.
+non-minimal varint, an explicit zero scalar (including field 8) or `false`, a wrong wire type, a
+truncated length and invalid UTF-8.
 
 An implementation additionally tests:
 
-* every mapped scalar and each list element and its order mutated, and a nil, a present zero and
-  a positive threshold: every effective change changes the hash, which the file alone does not
+* every mapped scalar and each list element and its order mutated, including a change from the quorum
+  default to a positive threshold: every effective change changes the hash, which the file alone does not
   exercise for every field;
 * the application version: field 1 from an old application, and in genesis JSON, ignored, with
   legacy hashes unchanged;
@@ -857,15 +837,15 @@ To be added with the reference implementation, for Drive:
   not JSON, which Drive refuses, and an empty one;
 * a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
   parameter file, and the complete `InitChain` response that raises it to consensus version 3;
-* a genesis at consensus version 3 with both witness parameters positive and both proposer
-  liveness durations, which Drive takes as its record with no update, and ones that Drive
-  refuses: with a witness parameter that is not positive, without a positive proposer liveness duration,
-  and a start below `ACTIVATION_VERSION` whose request has consensus version 3 or a positive
-  witness parameter;
+* a genesis at consensus version 3 with a voting power threshold, both witness parameters
+  positive and both proposer liveness durations, which Drive takes as its record with no update.
+  Drive refuses a request missing the threshold or a positive witness parameter or proposer
+  liveness duration. It also refuses a start below `ACTIVATION_VERSION` whose request has
+  consensus version 3 or a positive witness parameter;
 * an activation parameter file of a running chain with the hash of its set, one that
   states both witness parameters, and files that Drive refuses: one that leaves a witness
-  parameter out or states it as zero, one that does not parse and, with an expected hash
-  configured, one whose set has another hash.
+  parameter out or states it as zero, one that omits the voting power threshold, one that does
+  not parse and, with an expected hash configured, one whose set has another hash.
 
 ## Copyright
 
