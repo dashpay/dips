@@ -118,7 +118,10 @@ id. A secret share is 52 bytes.
 **Members' signature of a commitment** is the plain sum of the signers' signatures, verified under the plain sum of
 their operator keys. There is no weighted aggregate on this curve; a verifier refuses one.
 
-**Share encryption (DKG).** The key is `SHA256(0x09 ‖ "BLS24-IES" ‖ encode(sk_a * pk_b))`.
+**Share encryption (DKG).** The key is `SHA256(0x09 ‖ "BLS24-IES" ‖ encode(sk_a * pk_b))`. The ephemeral key is a
+256-byte key of this curve; cipher, IV seed and per-recipient IV are DIP-6's (AES-256-CBC without padding). The
+plaintext is the 52-byte share followed by 12 zero bytes, so each encrypted share is 64 bytes; a decryption whose
+last 12 bytes are not all zero is refused.
 
 ## Encodings
 
@@ -160,10 +163,15 @@ All integers big-endian; a coordinate is 64 bytes.
 **Members.** Candidates for a type on BLS24-509 are the masternodes that are selectable (not PoSe-banned and not
 otherwise excluded: the predicate that the simplified list entry's `isValid` reports) and hold an operator key on
 the curve; Evo masternodes only for the Platform role. Below `S` a type takes members at all only while
-`registered * 100 >= selectable * 80`. Scores, the modifier and rotation are as for BLS12-381.
+`registered * 100 >= selectable * 80`, where `selectable` counts the selectable masternodes of the list the members
+are drawn from (the quorum's work block) and `registered` those of them that hold an operator key on the curve. Scores,
+the modifier and rotation are as for BLS12-381. A rotating cycle in which the type takes no members has empty new
+quarters, and later cycles build on them as on any quarter.
 
 **Commitments.** Versions 5 (not rotating) and 6 (rotating) of the final commitment are of BLS24-509: a 256-byte
-quorum key, 64-byte `quorumSig` and `membersSig`. Other versions of a type of this curve are refused.
+quorum key, 64-byte `quorumSig` and `membersSig`. Other versions of a type of this curve are refused, for null
+commitments too. Version 5 or 6 of a BLS12-381 type means what it meant before this DIP (a null commitment of such a
+type is valid at any version), so a decoder takes the sizes from the type and the version together.
 
 ## The switch
 
