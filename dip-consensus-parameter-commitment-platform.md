@@ -164,7 +164,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
   `block.max_witness_bytes` and `block.witness_retention` as two ordinary integer fields of the
   block group. Its content depends on the two witness parameters at three places only:
   1. the requirement of the Segregated Witness DIP that the activation parameter file states both
-     witness parameters with positive values, which Drive checks when it reads the file
+     witness parameters with positive values, which Drive verifies before using the set
      ([The activation parameter file](#the-activation-parameter-file));
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
      and require both witness parameters to be positive on a chain that starts active at
@@ -509,7 +509,7 @@ The Segregated Witness DIP reads the two witness parameters from the record
 
 ### The activation parameter file
 
-At activation Drive reads the **activation parameter file**, which is mandatory: a Tenderdash
+The **activation parameter file** is mandatory. It is a Tenderdash
 genesis document, the same document as the chain's genesis file, with every default value
 filled in. It carries the chain id; the node tooling ensures that it matches the chain, and
 Drive does not check it. Its JSON names are those of Tenderdash, the witness parameters
@@ -518,7 +518,7 @@ Drive does not check it. Its JSON names are those of Tenderdash, the witness par
 is taken as given under the rule of presence: a stated block group replaces all four of its
 fields, and a field it leaves out is zero. The Segregated Witness DIP requires both witness
 parameters to be stated with positive values, Tenderdash enforces that requirement when it
-validates the activation update, and Drive checks it when it reads the file, below. The values
+validates the activation update, and Drive verifies both values before using the set. The values
 that the node tooling writes are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the
 Segregated Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)) unless a
 network sets others.
@@ -527,14 +527,13 @@ The file MUST state `validator.threshold` as zero for the quorum default or as t
 override in force on the chain. Every current Dashmate network uses the quorum default, so its
 file states `"threshold": 0`.
 
-Drive reads the file only to build the activation update, but every node that ever executes
-block `A`, at activation or when it syncs or replays the chain later, needs the same file.
+At block `A`, Drive MUST use the verified parameter set from this file for the activation update,
+including during sync or replay. The same requirement applies when `InitChain` raises the
+consensus version to 3. The implementation chooses when to read and parse the file. Drive MAY
+read it only at start-up and retain the verified set for activation.
 
 Drive takes the path of the file from its configuration, which the node tooling sets when it
-provides the chain's file. A Drive release that contains `ACTIVATION_VERSION` reads the file
-when it starts with a current protocol version below `ACTIVATION_VERSION`, in `InitChain` on an
-empty state whenever the initial protocol version is below `ACTIVATION_VERSION` or the start needs
-the file, and again at block `A`. It parses the file by deserializing the genesis JSON into the
+provides the chain's file. Drive parses the file by deserializing the genesis JSON into the
 consensus parameters, with Tenderdash's JSON names: 64-bit integers, the consensus version and
 durations (in nanoseconds) are decimal strings, `validator.threshold` is a JSON number of up to
 64 bits, which a parser MUST NOT read as a floating-point value, `pub_key_types` is a list of
@@ -544,9 +543,9 @@ Drive refuse to start, or stop at block `A`, with an error that names the file. 
 computes the hash of the resulting set as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
 reports it in its status. The **expected hash** is also a setting of Drive's configuration,
 which the node tooling sets per network together with the software it selects; when an expected
-hash is set and the hash differs, Drive refuses to start, or stops at block `A`, so that an
-operator learns of it when upgrading rather than at block `A`. Without an expected hash, as on
-a devnet or a local network, Drive only parses the file and logs the hash. In addition to the threshold and witness checks at run time, tests
+hash is set and the hash differs, Drive refuses to start, or stops at block `A`, with an error
+that names the file. Without an expected hash, as on a devnet or a local network, Drive still
+checks the parameters and reports the computed hash. In addition to the threshold and witness checks at run time, tests
 during development check that Tenderdash accepts each file the node tooling ships or generates. A node whose update is refused at block `A`
 stops with an error that names the activation parameter file.
 
@@ -574,10 +573,10 @@ Tenderdash merges any update. Drive's `InitChain` handles four cases, in this or
 1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
    request is below 3, as the node tooling writes the genesis today, with no version group.
-   The protocol version forces the upgrade in `InitChain`: Drive reads the activation parameter
-   file, the same mandatory file as on a running chain, refuses to start if it is missing, does
-   not parse or, with an expected hash configured, yields another hash, as at block `A`, and
-   returns its complete set as its `InitChain` response. The response raises the consensus
+   Drive MUST return the complete, verified set from the activation parameter file in its
+   `InitChain` response. Drive refuses to start if the file is missing, its parameters fail
+   verification or its computed hash differs from the configured expected hash.
+   The response raises the consensus
    version to 3 and states every group, every duration, the witness parameters and the voting
    power threshold as the file states them. Tenderdash treats that response as an activation
    update and validates the genesis merged with it. Drive keeps the set it returned as its record.
@@ -734,8 +733,7 @@ reviewed file per chain makes the set at block `A` a property of the chain. Ever
 executes block `A` needs it, including a node that joins after activation, which is why the node
 tooling keeps it in every later release. The file has the format of a Tenderdash genesis
 document, so it needs no format of its own. The expected hash is a check by the operator, not a
-consensus rule: it tells an operator at upgrade time, not at block `A`, that a node would
-submit another set.
+consensus rule. It lets Drive detect a different set before using it for activation.
 
 ## Backwards Compatibility
 

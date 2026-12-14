@@ -202,8 +202,8 @@ version 3, and in a genesis at consensus version 3 or higher. The consensus para
 special case for them: an absent or zero value is taken as given, never replaced by a default.
 Tenderdash enforces it in the validation of the update that raises the consensus version to 3
 (the update of block `A` and an `InitChain` response that raises it) and of a genesis at
-consensus version 3 or higher. Drive checks the file when it reads it, so that an operator learns of it
-when upgrading, and refuses to start, or stops at block `A`, with an error that names the file
+consensus version 3 or higher. Drive verifies both witness parameters before using the set.
+If either is absent or not positive, Drive refuses to start, or stops at block `A`, with an error that names the file
 ([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
 The node tooling writes the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` into the
 file unless a network sets others.
