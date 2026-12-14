@@ -159,6 +159,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `WITNESS_BYTE_FEE` | 0 credits per byte (working value) | Protocol fee per billable witness byte. Set before deployment at a lower rate than the same bytes in the legacy form |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
 
@@ -498,7 +499,10 @@ The fee of a state transition in the split form MUST be computed from the transa
 * where the legacy form charges for hashing the signed bytes, the split form charges for
   hashing the transaction, by the length of the transaction;
 * a key to be stored (slot kind 7) is charged as it is in the legacy form;
-* there is no fee per byte of witness.
+* for each slot other than P2SH (kind 4), multiply `WITNESS_BYTE_FEE` by the encoded length
+  of its witness entry, including length prefixes. Compute that length from the declarations
+  and the types of the keys they name. Charge a flat byte fee per P2SH entry, independent of
+  its script or signatures. This charge is in addition to the verification fee.
 
 A node that holds the witness checks it against the declarations
 ([Validity](#validity), rule 2). A node that executes a committed block without its witnesses
@@ -631,11 +635,9 @@ A client is anything that builds, signs or submits a state transition.
 
 ### Out of scope
 
-* **Pricing witness bytes and a verification budget per block.** This DIP charges per check
-  only, and bounds the witnesses of a block by `BLOCK_MAX_WITNESS_BYTES`. A price per witness
-  byte and a budget of signature verifications per block are a follow-up. The Core witness DIP
-  is the reference: there a witness byte counts one unit of weight and a base byte four, and
-  witness signature operations count against the block's limit.
+* **Fee amounts and a verification budget per block.** The protocol fee schedule MUST set the
+  deployment value of `WITNESS_BYTE_FEE` and the flat P2SH amount before deployment. This DIP
+  uses zero as the working byte rate. A per-block signature verification budget is a separate decision.
 * **Asset lock proofs of post-quantum spends.** This DIP does not change asset lock proofs, and
   it activates independently of the Core witness DIP. Once the Core witness DIP is active, an
   asset lock transaction that spends a post-quantum output has a base and an extended form.
@@ -673,7 +675,7 @@ so a signer keeps the hedged signing that FIPS 204 names the default.
 | Second identifier | None | None |
 | Copies | Complete, stripped, malformed | The same terms, and an invalid witness for one that passes the envelope check |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
-| Fee | By `max(vsize, 20 × sigops)`, `vsize = ceil(weight / 4)` | By check, none by byte |
+| Fee | By `max(vsize, 20 × sigops)`, `vsize = ceil(weight / 4)` | By verification and by declared witness size, with a flat byte fee for P2SH |
 | Deleting witnesses | With the block only, in this first version | Alone, once the block is older than the retention window |
 | ML-DSA verification | Strict, with an empty context | The same decoding and bounds; message and context from [Signatures](#signatures) |
 
@@ -746,18 +748,13 @@ A 65-byte compact signature starts with a byte that encodes a recovery id and wh
 is compressed. Where the key is known, a verifier does not need that byte, and one that ignores
 it accepts eight encodings of one signature. Fixing the byte leaves one.
 
-### Why there is no fee per witness byte
+### Why witness bytes carry a fee
 
-Platform charges no fee per byte of a state transition today: stored bytes are paid for when
-they are stored, and each signature is paid for per check. Witness bytes are not stored in
-state, and in the target state only archive nodes keep them beyond the retention window. The
-limit per block bounds what a block can carry. While every node keeps every witness, the
-transitional default of the first release, a full witness space is disk on every node; that
-growth is an input of the choice of `BLOCK_MAX_WITNESS_BYTES`. A later protocol version can add a
-price per byte. With the types of the keys they name, the declarations fix the length of every
-entry but a P2SH one, so a node without the witness can price those; pricing P2SH entries needs
-their length in the transaction, a change of the format. See [Out of scope](#out-of-scope) and
-[Security Considerations](#security-considerations).
+Every node receives witness bytes, and the first release retains them on disk. A per-byte fee
+charges for that use even when a large signature is cheap to verify. The lower rate gives
+clients a reason to use the split form. A node replaying a pruned block can calculate the
+same fee from the signed declarations and key types. The flat P2SH amount lets it do so
+without the redeem script.
 
 ### Why the witness parameters are committed in the block header
 
@@ -825,12 +822,11 @@ that carries a bundle.
   after that. What bounds it is what bounds it today: whatever limits a node
   applies to the peers it accepts transactions from. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
-* **Filling the witness space.** There is no fee per witness byte, and the largest signature
-  is not the dearest to check, so the witness space of a block can be filled at a lower cost
-  per byte than its transaction space. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
+* **Filling the witness space.** The cost of filling a sidecar depends on the witness byte rate,
+  the flat P2SH amount and the verification fees. At the working byte rate of zero, large
+  fixed-length signatures add no byte charge. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
   other transitions with large witnesses and, while every node keeps every witness, to that
-  much disk per block on every node. Pricing witness bytes is a follow-up
-  ([Out of scope](#out-of-scope)).
+  much disk per block on every node.
 * **History.** The network relies on archive nodes to keep every witness. If every copy of a
   witness is lost anyway, the authorization of its transition can no longer be shown
   independently. See [What is proven](#what-is-proven).
