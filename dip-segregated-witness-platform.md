@@ -616,7 +616,12 @@ A client is anything that builds, signs or submits a state transition.
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
   the signed part including the id of the signing key and the declarations.
 * **C3.** A client MUST produce only signatures a strict verifier accepts
-  ([The witness](#the-witness)).
+  ([The witness](#the-witness)). Before assembling the witness, the client normalizes an
+  ECDSA signature on secp256k1 or P-384 to low-S. If `s` exceeds half the curve order `n`,
+  it replaces `s` with `n - s`. For a 65-byte compact secp256k1 signature it also flips the
+  parity bit of the recovery id (`recid ^ 1`) and re-encodes the first byte with the same
+  compression flag. For P-384 only `s` changes. Platform already requires low-S on key-recovery
+  paths from protocol version 15. See [Platform #5899](https://github.com/dashpay/platform/pull/5899).
 * **C4.** A client MUST take the transition id from the bytes it submits, in the form it submits them:
   for the split form, the transaction with its witness hash, once the witness is complete.
 * **C5.** A client MUST submit the transaction and the witness together. A gateway MUST carry them as
