@@ -346,15 +346,15 @@ number Platform gives the type, as `u8`.
 | `5` | Address, P2PQKH, carried key | `u8(key type)` | `bytes(public key)`, `bytes(signature)` |
 | `6` | Address, P2PQKH, stored key | `u8(key type)` | `bytes(signature)` |
 | `7` | Address, P2PQKH, key to be stored | `u8(key type)`, `bytes(public key)` | `bytes(signature)` |
-| `8` | Address, P2PQSH | `u8(threshold)`, `varint(k)`, then for each of the `k` keys of the set, in the order the address commits to them, `u8(key type)` and `bool(signs)` | For each key of the set in the same order: `bytes(public key)` and `bytes(signature)` if it signs, `hash32(key hash)` otherwise |
+| `8` | Address, P2PQSH | `u8(threshold)`, `varint(k)`, then `k` key types as `u8` in address order, followed by one `varint(signer count)` for each distinct type in ascending numeric order | For each key in address order, `bool(signs)` followed by `bytes(public key)` and `bytes(signature)` if true, or `hash32(key hash)` if false |
 
 Every other slot kind is invalid until a later version of this DIP defines it.
 
 **Slot kind 4.** The redeem script is a multi-signature script of `m` signatures out of `n`
 keys, as the legacy form accepts it. The entry holds exactly `m` signatures, the signature at
 position `i` made by the key at position `p(i)` of the script, with
-`p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is `p(m)`,
-counting positions from 1: the number of keys a verifier walks to match the last signature.
+`p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is a signed upper bound. Counting positions from 1, the entry MUST satisfy
+`p(m) <= checks <= n`. The verifier need never try a key beyond position `checks`.
 The positions are those of that walk: the verifier tries the keys in script order and matches
 each signature to the first key, after the previous match, under which it verifies. This
 settles `p` for a script that lists a key twice.
@@ -363,7 +363,10 @@ settles `p` for a script that lists a key twice.
 effect of the state transition, also when the transition fails after it was authorized and
 pays a penalty, as it is when a witness asks for it in the legacy form.
 
-**Slot kind 8.** Exactly `threshold` keys have `signs` set. The key hash of a key is the hash
+**Slot kind 8.** The declaration MUST include a count for every key type present, including zero
+when no key of that type signs. Each count MUST be at most the number of keys of that type,
+and the counts MUST sum to `threshold`. For each type, exactly its declared number of keys
+MUST have `signs` set in the witness. The key hash of a key is the hash
 by which a P2PQSH address commits to that key, as Platform protocol version 16 defines it: the
 tagged hash, under the tag `DASH_PLATFORM_P2PQSH_KEY`, of the key type as one byte followed by
 the public key.
@@ -374,11 +377,6 @@ by rule 5 of [Validity](#validity). The rules of a key set of Platform protocol 
 unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may hold, no key
 twice, and a largest witness of the set, as the legacy form encodes it, that fits in a state
 transition.
-
-Slot kind 8 names the keys that sign. Slot kind 4 fixes the last of them; the others may be
-any `m - 1` of the keys before it. The signers of a multi-signature spend therefore agree
-before the first of them signs: on all signers for slot kind 8, on the last one for slot
-kind 4.
 
 ### The witness
 
@@ -452,7 +450,8 @@ A state transition in the split form is authorized when its pair is complete and
 1. the witness hash of the transaction is the SHA-256 hash of the witness, which Tenderdash
    checks before Drive receives the pair;
 1. every entry matches its declaration: the slot kind, the key type (of a key of slot kind 8
-   that does not sign, by rule 5), `checks`, the keys that sign;
+   that does not sign, by rule 5), the bound `p(m) <= checks <= n` for slot kind 4, and
+   the number of signing keys of each type for slot kind 8;
 1. every signature verifies strictly over the signed part, with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
@@ -495,7 +494,10 @@ The fee of a state transition in the split form MUST be computed from the transa
 
 * each slot is charged the verification fee of its declaration: the fee the same check has in
   the legacy form for the same key type and the same form of address witness;
-* slot kind 4 is charged `checks` ECDSA verifications;
+* slot kind 4 is charged `checks` ECDSA verifications even when the last signature matches earlier;
+* slot kind 8 is charged the verification fee for each key type times its declared signer
+  count, summed over the types. These counts also fix the encoded entry length, including
+  one flag per key and a 32-byte hash for each non-signer;
 * where the legacy form charges for hashing the signed bytes, the split form charges for
   hashing the transaction, by the length of the transaction;
 * a key to be stored (slot kind 7) is charged as it is in the legacy form;
@@ -725,11 +727,10 @@ declaration together with the type of the key it names fixes the length of its e
 
 For a P2SH input the legacy form charges one ECDSA verification for each key the verifier
 tries, which depends on which keys signed: two of three keys cost two verifications when the
-first two sign and three when the last two do. `checks` declares that number, and the entry is
-pinned to exactly the signatures that give it. The cost of this, and of the `signs` flags of a
-P2PQSH input, is that the last signer of a P2SH input, and every signer of a P2PQSH input, is
-fixed before anyone signs. Charging every spend for all
-`n` keys would avoid that and overcharge most spends.
+first two sign and three when the last two do. In the split form the signers can declare
+`checks = 2` to pay for two verifications when the first two keys will sign, or `checks = 3`
+to allow any two keys to sign and pay for three. For P2PQSH, the counts by key type fix the
+verification fee and witness size. Any subset with those counts can sign the same declaration.
 
 ### Why a key to be stored is in the transaction
 
@@ -868,8 +869,12 @@ For witnesses:
   witness, an envelope beside an empty witness,
   a transaction shorter than its envelope and one with an unknown `ENVELOPE_VERSION`, each of
   which Tenderdash drops;
-* P2SH spends of two of three keys signed by the first two keys and by the last two, with their
-  `checks`;
+* P2SH two-of-three spends with `checks = 2` and `checks = 3`: the first two keys may sign
+  either and pay for two or three checks respectively. The last two keys require `checks = 3`.
+  Reject a bound greater than three;
+* P2PQSH spends with different signer subsets meeting the same counts, yielding the same fee
+  and witness length. Reject counts exceeding the available keys of a type, totals unequal to
+  the threshold, and witness flags with the right total but the wrong counts by type;
 * witnesses that a strict verifier refuses: a high-S signature, a compact signature with each
   of the seven other first bytes, a longer `varint`, bytes after the last entry, a P2SH entry
   with a placeholder or with a signature that matches no key, an entry that does not match its
