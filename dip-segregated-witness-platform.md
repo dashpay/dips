@@ -157,7 +157,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `ENVELOPE_VERSION` | `0x01` | Second byte of a transaction in the split form: the envelope version of the Tenderdash specification |
 | `SPLIT_FORM_VERSION` | `0x00` | First byte of the body: the version of the split form of Platform |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
-| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Without it a witness is bounded by the total alone |
+| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
@@ -165,7 +165,8 @@ A stripped copy has the transition id of the complete pair and is not that state
 `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` are defaults of the protocol version. Where a
 rule of this DIP applies a limit to a block or a node, it means the value in force,
 `Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a genesis or an activation parameter
-file may set otherwise; the minimum below applies to any such value.
+file may set otherwise. The 65,539-byte minimum applies to every positive
+`Block.MaxWitnessBytes`. After activation, zero disables witnesses.
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
@@ -211,7 +212,9 @@ If the chain starts at consensus version 3 or higher, both witness parameters MU
 positive after Tenderdash merges the genesis parameters with the application's
 `ResponseInitChain.consensus_params`. Tenderdash refuses to initialize the chain if either
 value is zero or negative. A later block parameter update may disable witnesses by setting
-`block.max_witness_bytes` to zero.
+`block.max_witness_bytes` to zero. While zero is in force, a block MUST contain no witness
+envelope and MUST omit `WitnessPartSetHeader`. It carries no sidecar. See
+[Block validity in the Tenderdash specification](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#block-validity).
 
 ### Encoding
 
@@ -523,7 +526,8 @@ DIP](#relation-to-the-parameter-commitment-dip)). Consensus version 3 comprises 
 sidecar of the Tenderdash specification, so that software requirement covers it. The rules that
 concern witnesses:
 
-* A state transition in the split form is valid in a block of height greater than `A`. At a
+* A state transition in the split form is valid in a block of height greater than `A` only
+  while `block.max_witness_bytes` is positive. At a
   lower height, and at `A`, it MUST be refused without a fee as not active. Block `A` itself has
   no witness sidecar.
 * The legacy form stays fully valid after activation, for every kind and every key type,
@@ -586,12 +590,15 @@ one hard fork, the Parameter Commitment DIP activates no earlier than this preco
 
 A client is anything that builds, signs or submits a state transition.
 
-* **C1.** Before activation on the network it talks to, a client MUST use the legacy form. After
-  activation it SHOULD use the split form for every state transition that has one. A client
-  observes activation through the Platform protocol version of a verified response's metadata:
-  the definition of that protocol version enables this DIP and sets a positive default
-  `BLOCK_MAX_WITNESS_BYTES`. A response from block `A` already reports that version, and the
-  split form is valid from the next block.
+* **C1.** Before activation a client MUST use the legacy form. After activation it SHOULD use
+  the split form for transitions that have one only while `block.max_witness_bytes` is positive
+  at the intended inclusion height. Otherwise it SHOULD use the legacy form. Verified Platform
+  response metadata reports the protocol version, including at block `A`. To learn the limit,
+  a client can fetch the complete parameters for the intended height from `/consensus_params`
+  and verify their hash against that height's signed `ConsensusHash` or the preceding signed
+  `NextConsensusHash`. An unverified RPC value is unauthenticated. A split transition is
+  refused if the limit in force is zero. See
+  [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
   the signed part including the id of the signing key and the declarations.
 * **C3.** A client MUST produce only signatures a strict verifier accepts

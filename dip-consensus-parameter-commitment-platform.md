@@ -311,8 +311,8 @@ to 19 are contiguous:
     the largest `int64` where 5 times the heartbeat would overflow;
   * both are stated: as stated.
 
-  From consensus version 3 on both durations are stated and positive in every update, in the
-  activation update and in the genesis, and a stated zero is rejected.
+  The activation update and a genesis at consensus version 3 or later MUST state both durations
+  with positive values.
 
   The validation of parameters requires the derived heartbeat to be positive and the derived
   silence to be longer than the derived heartbeat. Below consensus version 3 the rule of consensus
@@ -322,9 +322,7 @@ to 19 are contiguous:
   updates](#activation-and-ordinary-updates)): an absent one keeps the value in force, a stated
   one sets it, a stated zero is rejected, and the merged pair must satisfy the validation above.
   Conformance vectors MUST cover snapshots whose pair is stated in one field, in both and in
-  neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair. Every
-  set that Drive produces states both
-  ([Proposer liveness durations](#proposer-liveness-durations)).
+  neither ([Test Vectors](#test-vectors)); node tests cover how an update sets the pair.
 * Tags 18 and 19 are fields 4 and 5 of the block group.
 * **Freeze.** The `HashedParamsV2` field meanings, tags, wire types and canonical encoding are
   frozen when the first implementation of the schema merges into Tenderdash, and in any case
@@ -404,9 +402,9 @@ its values are taken as given.
 **The activation update.** The update that raises the consensus version to 3 MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
 The validator group MUST state `voting_power_threshold`.
-Every duration field MUST be supplied and positive: a stated zero is rejected, as in every
-update; `evidence.max_age_duration` is not nullable, so it counts as supplied only when it is
-valid (positive). Each supplied group is the complete intended replacement under the rule of
+Every duration field MUST be supplied and positive. The non-nullable
+`evidence.max_age_duration` counts as supplied only when it is positive.
+Each supplied group is the complete intended replacement under the rule of
 presence above; a zero scalar is an intentional value where zero is legal.
 An update that omits a required group or field or fails normal validation is rejected before
 the candidate is accepted, so that an unauthenticated legacy value cannot seed the first full
@@ -494,8 +492,9 @@ software. The node tooling always writes the number.
 
 ### The parameter record
 
-Drive keeps a **parameter record**: the complete consensus parameters in force, every group with
-every duration. The record is kept outside the app hash. Under consensus version 3 every block
+Drive first stores its **parameter record** at block `A`, or in `InitChain` if the chain starts
+active. It contains the complete consensus parameters in force, every group with every duration.
+The record is kept outside the app hash. Under consensus version 3 every block
 header commits to the complete parameters that Tenderdash holds (`ConsensusHash`, the snapshot
 of [The parameter set](#the-parameter-set)). The header does not authenticate Drive's record
 itself: a record that differs shows only when Drive returns an update built from it, and that
@@ -555,12 +554,16 @@ stops with an error that names the activation parameter file.
 
 The consensus parameters of a chain at its initial height are layered, as Tenderdash layers them: Tenderdash's defaults,
 then the genesis parameters, then the update Drive returns in `InitChain`, if any, merged as
-Tenderdash merges any update. Drive's `InitChain` handles three cases, in this order:
+Tenderdash merges any update. Drive's `InitChain` handles four cases, in this order:
 
 1. **A start that cannot be active.** If the initial protocol version is lower than
    `ACTIVATION_VERSION` and `RequestInitChain.consensus_params` has consensus version 3 or
    higher, or a positive witness parameter, Drive MUST refuse to start, before it builds a
    response. The rule that a consensus version never decreases is a backstop, not this check.
+1. **A pre-activation start.** If the initial protocol version is below `ACTIVATION_VERSION`,
+   the request's consensus version is below 3 and neither witness parameter is positive,
+   Drive returns the same `InitChain` response it would have returned before this DIP,
+   including any ordinary parameter update. It keeps no parameter record until block `A`.
 1. **A chain that starts with this DIP active and a genesis at consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and
    `RequestInitChain.consensus_params` has consensus version 3. Tenderdash has completed the
@@ -627,10 +630,12 @@ version 2 introduced: `proposer_heartbeat`, how often the proposer of a round th
 transactions sends a heartbeat, and `proposer_silence`, how long a validator waits without a
 heartbeat before it votes to skip the round.
 
-The durations are explicit everywhere and positive: a stated zero is rejected in every update, in the activation update and in the genesis. The activation parameter file states them, with the values in effect (1 s and 5 s
-on mainnet today, as `/consensus_params` reports them). A genesis document at consensus version
-3 states them, since the commitment requires them from consensus version 3 on; for a chain that
-starts active with a genesis below it, they come from the activation parameter file.
+At consensus version 3 or later, the activation update and a genesis starting at that version
+MUST state both durations with positive values. The activation parameter file supplies the pair
+in force (1 s and 5 s on mainnet today, as `/consensus_params` reports them), including when
+`InitChain` raises the consensus version to 3. An ordinary update merges the durations
+individually. Omitting either keeps its value in force, and stating zero is invalid.
+Below version 3 the existing [rules for the pair](#the-parameter-set) apply.
 
 ### Node requirements
 
