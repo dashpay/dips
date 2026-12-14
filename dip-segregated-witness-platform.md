@@ -357,7 +357,9 @@ position `i` made by the key at position `p(i)` of the script, with
 `p(m) <= checks <= n`. The verifier need never try a key beyond position `checks`.
 The positions are those of that walk: the verifier tries the keys in script order and matches
 each signature to the first key, after the previous match, under which it verifies. This
-settles `p` for a script that lists a key twice.
+settles `p` for a script that lists a key more than once. If multiple matched positions
+contain the same public key, their signature bytes MUST be identical. This rule allows a
+redeem script to give one key multiple positions.
 
 **Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
 effect of the state transition, also when the transition fails after it was authorized and
@@ -455,7 +457,8 @@ A state transition in the split form is authorized when its pair is complete and
 1. every signature verifies strictly over the signed part, with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
-1. for slot kind 4, the redeem script hashes to the address;
+1. for slot kind 4, the redeem script hashes to the address and all signatures matched to
+   repeated occurrences of the same key are byte-identical;
 1. for slot kinds 5 and 7, the public key hashes to the address, and for slot kind 8 the
    threshold and the keys, each by its public key or its hash, hash to the address;
 1. for slot kind 6, a public key is stored for the address and has the declared type.
@@ -668,8 +671,8 @@ in the envelope of the transaction:
 
 * a `DataHash` proof of a transaction, together with the witness bytes, proves which witness
   was committed with it, also after nodes deleted the sidecar ([What is proven](#what-is-proven));
-* a block hash names the witnesses of its valid sidecar, and a relay that holds one complete
-  pair cannot give the transition another id by replacing its witness;
+* a block hash names the witnesses of its valid sidecar. A replacement witness with different
+  bytes fails the hash check against the committed transaction;
 * the id of a Core transaction and of a Platform state transition mean the same to the tools
   and wallets that handle both.
 
@@ -815,9 +818,12 @@ that carries a bundle.
   without checking them. A rule that let an unauthorized
   transition into a block with an error result would make such a node apply it.
 * **Malleability.** The signatures do not cover the witness hash. A third party that could
-  turn a valid witness into another valid one could therefore set the matching witness hash and
-  give the same authorization another id and size. The one encoding and the strict verification
-  in [The witness](#the-witness) are what prevent it. The signers can make another valid
+  turn a valid witness into another valid one could therefore give the same authorization
+  another id. Canonical encoding and strict verification exclude alternate encodings of the
+  same entry. For P2SH, byte equality across matched occurrences of a repeated key also
+  excludes a witness carrying different signatures for those occurrences. A declaration may
+  admit several signer subsets, so these checks do not guarantee a unique witness for an
+  intent. The signers can make another valid
   witness, and so can anyone who has seen two witnesses for the same signed part, by combining
   their entries; the nonce lets at most one of those state transitions execute.
 * **Refused pairs.** Anyone can submit a known transaction with a broken witness. Tenderdash
@@ -882,6 +888,10 @@ For witnesses:
 * P2SH two-of-three spends with `checks = 2` and `checks = 3`: the first two keys may sign
   either and pay for two or three checks respectively. The last two keys require `checks = 3`.
   Reject a bound greater than three;
+* A two-of-two P2SH script with keys `[K, K]` and `checks = 2`. Let `A` and `B` be distinct,
+  individually valid signatures by `K` over the same signed part. Reject entries `[A, B]` and
+  accept `[A, A]`. The same equality rule applies to matched occurrences of `K` in a weighted
+  two-of-four script with keys `[K, K, L, M]`;
 * P2PQSH spends with different signer subsets meeting the same counts, yielding the same fee
   and witness length. Reject counts exceeding the available keys of a type, totals unequal to
   the threshold, and witness flags with the right total but the wrong counts by type;
