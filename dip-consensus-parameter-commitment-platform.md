@@ -802,7 +802,10 @@ consensus rule. It lets Drive detect a different set before using it for activat
 Cross-language conformance vectors of the Tenderdash commitment specification are in
 [`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/feat/consensus-params-v3-hash/spec/consensus/consensus-params-commitment-vectors.json):
 valid complete snapshots with their encodings and hashes, and invalid encodings with the reason
-each is refused. An implementation MUST reproduce them. One of the valid vectors, whose block
+each is refused. An implementation MUST reproduce the encodings and hashes of valid complete
+snapshots and reject invalid inputs. A version 3 input that omits either liveness duration or
+states it as zero MUST be rejected even if a fixture labels the snapshot valid.
+One of the valid vectors, whose block
 group sets the two witness limits to illustrative values:
 
 ```json
