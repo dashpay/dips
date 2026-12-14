@@ -155,7 +155,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | --- | --- | --- |
 | `ENVELOPE_MARKER` | `0xff` | First byte of a transaction in the split form: the envelope marker of the Tenderdash specification |
 | `ENVELOPE_VERSION` | `0x01` | Second byte of a transaction in the split form: the envelope version of the Tenderdash specification |
-| `SPLIT_FORM_VERSION` | `0x00` | First byte of the body: the version of the split form of Platform |
+| `SPLIT_FORM_VERSION` | `0x00` | Version of the Platform split form, encoded as one fixed-width `u8` at the start of the body |
 | `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
@@ -301,7 +301,7 @@ split form for those.
 
 ```text
 transaction  = ENVELOPE_MARKER || ENVELOPE_VERSION || witness hash || body
-body         = SPLIT_FORM_VERSION || content || declarations
+body         = u8(SPLIT_FORM_VERSION) || content || declarations
 witness hash = SHA256(witness)
 ```
 
