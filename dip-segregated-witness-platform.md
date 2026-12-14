@@ -438,7 +438,7 @@ The transition id is a property of the bytes that were submitted. It is the `TxI
 Tenderdash specification. For the split form it commits to the witness through the witness
 hash, as a Core transaction id commits to its witnesses, so it is known only once every
 signature is in the witness. A transition signed again keeps its id only if the witness comes
-out byte for byte the same; a retry resends the same bytes (C6).
+out byte for byte the same. A same-form retry resends the same bytes (C6).
 
 There is no second identifier, for clients or for nodes: the Tenderdash specification
 identifies a pair by its `TxID` alone.
@@ -606,7 +606,12 @@ A client is anything that builds, signs or submits a state transition.
   the new limit. The client SHOULD use the split form only for a transition that has one and
   a verified positive `block.max_witness_bytes`, and SHOULD use the legacy form if the limit
   is zero or cannot be verified for the next block. A transition built using a stale limit
-  may be refused if the limit changes before inclusion. See
+  may be refused if the limit changes before inclusion. If `block.max_witness_bytes` is zero,
+  the node MUST return a distinct refusal for a submitted pair with a witness. Tenderdash RPC
+  calls it `WitnessesForbidden` (`-32008`), and a gateway MUST preserve that distinction.
+  On that refusal the client MAY sign and submit the same intent once in the legacy form,
+  using the same nonce or asset-lock outpoint. The forms have different ids, but at most one
+  can execute. See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
 * **C2.** A client MUST sign the whole signed part. A signing device MUST be given, and SHOULD show,
   the signed part including the id of the signing key and the declarations.
@@ -616,7 +621,7 @@ A client is anything that builds, signs or submits a state transition.
   for the split form, the transaction with its witness hash, once the witness is complete.
 * **C5.** A client MUST submit the transaction and the witness together. A gateway MUST carry them as
   two fields and MUST NOT split or join them.
-* **C6.** A client that retries MUST submit the same bytes again, the transaction and the witness,
+* **C6.** Except for the one legacy submission allowed by C1, a client that retries MUST submit the same bytes again, the transaction and the witness,
   which have the same transition id. A transaction signed again is another state transition
   with another id unless the witness comes out byte for byte the same. A client MAY sign
   deterministically, but MUST NOT rely on signing again to reproduce an id. Of two state transitions of the same intent,
@@ -664,7 +669,7 @@ in the envelope of the transaction:
   and wallets that handle both.
 
 The cost is 32 bytes per transaction in the block, and an id that is known only after signing
-and changes when a transition is signed again with fresh randomness. A client therefore retries
+and changes when a transition is signed again with fresh randomness. A client therefore retries a submission in the same form
 with the bytes it sent and does not rely on signing again to reproduce an id
 ([Client obligations](#client-obligations)). Deterministic signing is allowed, not required,
 so a signer keeps the hedged signing that FIPS 204 names the default.
