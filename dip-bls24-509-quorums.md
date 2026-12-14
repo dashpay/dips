@@ -163,8 +163,9 @@ All integers big-endian; a coordinate is 64 bytes.
 **Members.** Candidates for a type on BLS24-509 are the masternodes that are selectable (not PoSe-banned and not
 otherwise excluded: the predicate that the simplified list entry's `isValid` reports) and hold an operator key on
 the curve; Evo masternodes only for the Platform role. Below `S` a type takes members at all only while
-`registered * 100 >= selectable * 80`, where `selectable` counts the selectable masternodes of the list the members
-are drawn from (the quorum's work block) and `registered` those of them that hold an operator key on the curve. Scores,
+`registered * 100 >= selectable * 80`, where `selectable` counts the selectable masternodes of the class the type
+draws from (all masternodes, or the Evo masternodes for the Platform role) in the list the members are drawn from (the
+quorum's work block), and `registered` those of them that hold an operator key on the curve. Scores,
 the modifier and rotation are as for BLS12-381. A rotating cycle in which the type takes no members has empty new
 quarters, and later cycles build on them as on any quarter.
 
