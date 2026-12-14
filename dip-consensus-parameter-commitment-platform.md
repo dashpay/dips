@@ -529,8 +529,14 @@ file states `"threshold": 0`.
 
 At block `A`, Drive MUST use the verified parameter set from this file for the activation update,
 including during sync or replay. The same requirement applies when `InitChain` raises the
-consensus version to 3. The implementation chooses when to read and parse the file. Drive MAY
-read it only at start-up and retain the verified set for activation.
+consensus version to 3.
+
+A Drive release that implements `ACTIVATION_VERSION` MUST read and verify the file at start-up
+when the current protocol version is below `ACTIVATION_VERSION`. On an empty state this
+requirement applies when the initial protocol version is below `ACTIVATION_VERSION` or
+`InitChain` needs the file to activate version 3. Drive MUST refuse to start if this check
+fails. It MAY retain the verified set or read the file again at any time. Before using a set
+from a later read, Drive MUST apply the same checks to it.
 
 Drive takes the path of the file from its configuration, which the node tooling sets when it
 provides the chain's file. Drive parses the file by deserializing the genesis JSON into the
