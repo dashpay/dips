@@ -109,9 +109,8 @@ where `ser(w)` is the witness as serialized above.
 - **Limits:** at most 1,000 items, each at most 16,225 bytes, at most 100,000 bytes serialized
   (`bad-witness-size`). A witness is judged against them only once it is known to match its
   commitment, so a transaction that fails them is invalid by its txid.
-  The post-quantum outputs DIP limits the leaf script and the initial stack further (8,000 bytes,
-  or 16,225 for the initial stack of a leaf that contains `0xbe` or `0xbf`), after its upgrade
-  hooks.
+  The post-quantum outputs DIP limits the leaf script and the initial stack further (8,000 bytes),
+  after its upgrade hooks.
 - **Validation budget:** the budget of the post-quantum outputs DIP is, for a witness input,
   `50 + size of ser(w)`.
 
@@ -186,10 +185,11 @@ sigops(w) = number of signature-check opcodes in the leaf (0xac, 0xad and 0xbc t
    apply to the count.
 3. Nothing is added for an input that spends any other output.
 
-This bounds the verification work of witnesses in a block by today's limit: a leaf has no
+This holds the verification work of witnesses in a block to about today's limit: a leaf has no
 loops and no multi-signature opcodes, and every non-ECDSA signature is longer than the 520
-bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-192s, the dearest
-per byte, needs one ECDSA verification's work per 590 bytes; ML-DSA-65 per 751).
+bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-128s, the dearest
+per byte, needs one ECDSA verification's work per about 400 bytes, the same 400 that count as one
+signature operation; ML-DSA-65 per 751).
 
 ## Policy
 
@@ -323,32 +323,31 @@ from the stored block.
   read such a transaction refuse to load. A wallet that holds such a transaction without the
   flag gets it when it is loaded.
 
-## ML-DSA-65 and SLH-DSA-SHA2-192s in a witness
+## ML-DSA-65 and SLH-DSA-SHA2-128s in a witness
 
 The post-quantum outputs DIP gives each scheme of a leaf its own opcodes on raw public keys:
 `OP_CHECKSIG(VERIFY)` for secp256k1 ECDSA, `OP_CHECKMLDSA65SIG(VERIFY)` (`0xbc`, `0xbd`) for
-ML-DSA-65 and `OP_CHECKSLHDSA192SSIG(VERIFY)` (`0xbe`, `0xbf`) for SLH-DSA-SHA2-192s. A witness
+ML-DSA-65 and `OP_CHECKSLHDSA128SSIG(VERIFY)` (`0xbe`, `0xbf`) for SLH-DSA-SHA2-128s. A witness
 carries their keys and signatures:
 
 | Scheme | Key in the leaf | Signature item | Cost of a check |
 |---|---|---|---|
 | ML-DSA-65 | 1,952 bytes | 3,309 bytes plus 1 hash-type byte | 400 |
-| SLH-DSA-SHA2-192s | 48 bytes | 16,224 bytes plus 1 hash-type byte | 1,500 |
+| SLH-DSA-SHA2-128s | 32 bytes | 7,856 bytes plus 1 hash-type byte | 1,000 |
 
 An ML-DSA-65 signature is verified with an empty context by FIPS 204 `ML-DSA.Verify`, strictly:
 the hint decoded by `HintBitUnpack` (indices of each polynomial strictly increasing, unused index
 bytes zero, running counts non-decreasing and at most ω = 55), `‖z‖∞ < γ1 − β` (524,092), and
 exact lengths. Signers use 32 fresh random bytes (hedged signing). The cost against the validation
-budget follows the work of a verification: 1.94 million instructions for ML-DSA-65 and 12.09
-million for SLH-DSA-SHA2-192s, against 0.44 million for an ECDSA check at 50.
+budget follows the work of a verification: 1.94 million instructions for ML-DSA-65 and about 8.6
+million for SLH-DSA-SHA2-128s, against 0.44 million for an ECDSA check at 50.
 
-A signature item of SLH-DSA-SHA2-192s has 16,225 bytes. It is allowed only in a leaf that contains
-an SLH-DSA opcode (see the limits of a witness input); a spend through such a leaf has a witness of
-about 16.3 kB, within the relay limit of 25,000 bytes, and a budget of about 16,350 against a
-check's 1,500.
+A signature item of SLH-DSA-SHA2-128s has 7,857 bytes, within the 8,000 bytes of an element of a
+leaf's initial stack; a spend through such a leaf has a witness of about 7.9 kB, within the relay
+limit of 25,000 bytes, and a budget of about 7,950 against a check's 1,000.
 
 Dash Core's wallet makes ML-DSA-65 keys: an address of one ML-DSA-65 leaf, or of an ML-DSA-65 leaf
-and an SLH-DSA-SHA2-192s leaf, the second spent only when the owner chooses not to rely on
+and an SLH-DSA-SHA2-128s leaf, the second spent only when the owner chooses not to rely on
 ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, Dash Platform's
 `ML_DSA_65`.
 
