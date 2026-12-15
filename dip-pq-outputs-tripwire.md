@@ -16,7 +16,7 @@
 This DIP, which is in planning, adds an output type whose security does not rest on secp256k1,
 and a deployment that freezes large coins that only ECDSA protects. The output commits to the
 Merkle root of a tree of scripts. A script checks signatures with one opcode per scheme: ML-DSA-65,
-SLH-DSA-SHA2-192s or secp256k1 ECDSA, alone or together. Once the deployment `ecdsa_freeze` is active, an input that
+SLH-DSA-SHA2-128s or secp256k1 ECDSA, alone or together. Once the deployment `ecdsa_freeze` is active, an input that
 spends an output of more than 100 DASH is invalid if its scripts checked an ECDSA signature and no
 post-quantum one. Nothing happens to existing coins before that deployment activates, and the
 release that defines it does not activate it.
@@ -80,9 +80,7 @@ further.
    fail. No other rule applies in this step: minimal pushes, disabled opcodes and the opcodes
    that fail wherever they appear are rules of step 6, which an `OP_SUCCESSx` pre-empts.
 5. Fail if the leaf script has more than 8000 bytes, or an element of the initial stack more
-   than 8000 bytes, or more than 16 225 bytes where the leaf script contains `0xbe` or `0xbf`
-   (found by the decoding of step 4, in a branch that runs or not; the 100 000-byte limit of the
-   witness bounds what this allows).
+   than 8000 bytes.
 6. Run the leaf script on the initial stack under the rules below. It must end with exactly one
    true element. A one-leaf tree is executed like any other.
 
@@ -99,7 +97,7 @@ Version `0xd0` scripts follow the legacy rules with these changes:
   |---|---|---|---|---|---|
   | `OP_CHECKSIG` (`0xac`), `OP_CHECKSIGVERIFY` (`0xad`) | secp256k1 ECDSA | 33 bytes, compressed (`0x02` or `0x03` first) | strict DER, low S, plus 1 hash-type byte | 50 | `0x00` |
   | `OP_CHECKMLDSA65SIG` (`0xbc`), `OP_CHECKMLDSA65SIGVERIFY` (`0xbd`) | ML-DSA-65 | 1952 bytes | 3309 bytes plus 1 hash-type byte | 400 | `0x01` |
-  | `OP_CHECKSLHDSA192SSIG` (`0xbe`), `OP_CHECKSLHDSA192SSIGVERIFY` (`0xbf`) | SLH-DSA-SHA2-192s | 48 bytes | 16 224 bytes plus 1 hash-type byte | 1500 | `0x02` |
+  | `OP_CHECKSLHDSA128SSIG` (`0xbe`), `OP_CHECKSLHDSA128SSIGVERIFY` (`0xbf`) | SLH-DSA-SHA2-128s | 32 bytes | 7856 bytes plus 1 hash-type byte | 1000 | `0x02` |
 
   Keys are the raw public keys of FIPS 204 and FIPS 205 and the compressed secp256k1 encoding,
   with no type prefix. The key is checked first: a key of another size, or a secp256k1 key that is
@@ -165,7 +163,7 @@ sighash = SHA256(SHA256("TapSighash") || SHA256("TapSighash") || 0x00 || SigMsg(
   and `nType` (two little-endian 16-bit integers, the transaction's first 4 bytes). There is no
   annex, so `spend_type` is 2.
 - `ext` is BIP 342's: `tapleaf_hash` (the leaf hash), `key_version` (from the table of the opcode:
-  `0x00` ECDSA, `0x01` ML-DSA-65, `0x02` SLH-DSA-SHA2-192s) and `codesep_pos` `0xffffffff`.
+  `0x00` ECDSA, `0x01` ML-DSA-65, `0x02` SLH-DSA-SHA2-128s) and `codesep_pos` `0xffffffff`.
 - `sha_payload` is the SHA-256 of the special-transaction payload as serialised (compact-size
   length and bytes; `0x00` for none). It is always present.
 
@@ -181,12 +179,12 @@ context, strictly as "Witnesses for Post-Quantum Spends" (dashpay/dips#203) spec
 decoded by `HintBitUnpack` with every check of FIPS 204, `‖z‖∞ < γ1 − β`, and exact lengths. Signers
 use 32 fresh random bytes (hedged signing).
 
-**SLH-DSA-SHA2-192s** (FIPS 205): key 48 bytes, signature 16 224 bytes, `slh_verify` with an
+**SLH-DSA-SHA2-128s** (FIPS 205): key 32 bytes, signature 7856 bytes, `slh_verify` with an
 empty context.
 
 **Every scheme is a leaf, and choosing one is a wallet's choice.** Consensus accepts ML-DSA-65 and
-SLH-DSA-SHA2-192s. A wallet commits to a primary leaf and any fallback leaf in one output. The
-Core wallet's default is one ML-DSA-65 leaf, or an ML-DSA-65 leaf with an SLH-DSA-SHA2-192s leaf
+SLH-DSA-SHA2-128s. A wallet commits to a primary leaf and any fallback leaf in one output. The
+Core wallet's default is one ML-DSA-65 leaf, or an ML-DSA-65 leaf with an SLH-DSA-SHA2-128s leaf
 that is spent only when the owner chooses not to rely on ML-DSA.
 
 **Hybrids** need no mechanism. Both keys in one leaf
@@ -244,7 +242,7 @@ leaf script included), a successful check only:
 | bare and P2SH multisig | ECDSA, one per signature that matches a key in `CHECKMULTISIG(VERIFY)` |
 | `CHECKDATASIG(VERIFY)` | ECDSA |
 | leaf `OP_CHECKSIG(VERIFY)` | ECDSA |
-| leaf `OP_CHECKMLDSA65SIG(VERIFY)`, `OP_CHECKSLHDSA192SSIG(VERIFY)` | post-quantum |
+| leaf `OP_CHECKMLDSA65SIG(VERIFY)`, `OP_CHECKSLHDSA128SSIG(VERIFY)` | post-quantum |
 
 So an input that checks no signature (a hash lock, a time lock alone, a leaf that succeeds by an
 `OP_SUCCESSx`) is not frozen: ECDSA never protected it. Neither is a hybrid leaf that checks an ECDSA and a post-quantum signature. A check
@@ -362,7 +360,7 @@ the scheme (SHRINCS, SLH-DSA-SHA2-128s, ML-DSA-44, ML-DSA-65 or ECDSA), and acce
 signature for a key type not defined yet. They tagged the tree and the signature hash with tags of
 their own and limited every element to 8000 bytes. Each scheme now has its own opcodes, unknown
 opcodes are `OP_SUCCESSx`, the tags and the signature message are those of BIP 341 and BIP 342, and
-SHRINCS, SLH-DSA-SHA2-128s and ML-DSA-44 are not defined.
+SHRINCS and ML-DSA-44 are not defined.
 
 ## Wallet keys
 
@@ -378,16 +376,16 @@ key(n, type) = HKDF-SHA256(salt = empty, ikm = secret(n), info = "Dash hardened 
 path         = m/9'/coin'/F'/account'/shape'/change'/key_type'/index'
 ```
 
-The 32-byte key is ML-DSA-65's seed `ξ`. For SLH-DSA-SHA2-192s it is expanded with HKDF-SHA256,
-info `"SLH-DSA-SHA2-192s"`, into 72 bytes: `SK.seed`, `SK.prf` and `PK.seed`, 24 bytes each. A
+The 32-byte key is ML-DSA-65's seed `ξ`. For SLH-DSA-SHA2-128s it is expanded with HKDF-SHA256,
+info `"SLH-DSA-SHA2-128s"`, into 48 bytes: `SK.seed`, `SK.prf` and `PK.seed`, 16 bytes each. A
 secp256k1 key in a leaf is the 32 bytes themselves. It is derived in this tree, not
 by BIP 32, because a descriptor wallet stores its BIP 32 master public key unencrypted. The
-wallet has one account and no change chain. The shape is the address type: 1 ML-DSA-65, 2 SLH-DSA-SHA2-192s,
+wallet has one account and no change chain. The shape is the address type: 1 ML-DSA-65, 2 SLH-DSA-SHA2-128s,
 3 hybrid (ECDSA and ML-DSA-65 in one leaf), 4 either of ECDSA and ML-DSA-65, 5 either of ML-DSA-65
-and SLH-DSA-SHA2-192s (`address_type` `mldsa65-slhdsa192s`). Its level keeps one key out of several addresses. **F (`64'`), the shape level
-and the key types of SLH-DSA-SHA2-192s (`15`, type name `SLH_DSA_SHA2_192S`) and of a secp256k1 key in a leaf (`0`) are placeholders**
+and SLH-DSA-SHA2-128s (`address_type` `mldsa65-slhdsa128s`). Its level keeps one key out of several addresses. **F (`64'`), the shape level
+and the key type of a secp256k1 key in a leaf (`0`) are placeholders**
 until `key-wallet` defines them. Platform's numbers are used where
-`key-wallet` has them: ML-DSA-65 `5`. The derivation follows the hardened key derivation DIP
+`key-wallet` has them: ML-DSA-65 `5`, SLH-DSA-SHA2-128s `8` (type name `SLH_DSA_SHA2_128S`). The derivation follows the hardened key derivation DIP
 (dashpay/dips#206) and changes with it.
 
 A wallet without its mnemonic has no post-quantum addresses: the tree starts from the seed, and a
@@ -432,9 +430,9 @@ the vectors of dashpay/dips#204.
 ```
 Root 000102…1f        script   5220000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
 
-Leaf A  script        300102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30be
-                      (SLH-DSA-SHA2-192s key 0102…30, OP_CHECKSLHDSA192SSIG)
-        leaf hash     7afa108ceba89642bbb00f9f8e316450966be8c8a84307b2045fa102aa17f4ae
+Leaf A  script        200102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20be
+                      (SLH-DSA-SHA2-128s key 0102…20, OP_CHECKSLHDSA128SSIG)
+        leaf hash     3f8180dc28dbfc8ff9995b8052ba808c3a85b9f8e3053fb8e011ac3c83290749
         one-leaf tree control  d1
 Leaf B  script        4da007 || key || bc, key the 1952 bytes 01 02 … ff 00 01 … (byte i is (i + 1) mod 256)
                       (ML-DSA-65 key, OP_CHECKMLDSA65SIG); SHA-256 of the script
@@ -443,7 +441,7 @@ Leaf B  script        4da007 || key || bc, key the 1952 bytes 01 02 … ff 00 01
 Leaf C  script        210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ac
                       (ECDSA key: the generator point, OP_CHECKSIG)
         leaf hash     0e2116d8b22a2e0680da863531caf1fdcb91a76ace824e779d75f02273f49086
-Tree of A and B       root     3553636fd09dfe83709bb60ffdf4c84f71e3185316fcea50f225f38e7627949d
+Tree of A and B       root     e359b5d92990b29500572cad9b78541064b4ba656c89673d728c7b8b8c909fa0
                       control for A   d1 || leaf hash of B
                       control for B   d1 || leaf hash of A
 ```
@@ -454,25 +452,25 @@ to `527551`. Input 0 spends 50.00000000 at the one-leaf tree of leaf C, input 1 
 at the tree of A and B.
 
 ```
-input 0, leaf C, OP_CHECKSIG, ALL                       4310b93b5f25a936430b5afa6f6305f2329151b47b9175e73ea44d4e5fa7dd7e
-input 1, leaf A, OP_CHECKSLHDSA192SSIG, ALL             5fcbf7b9a92fe8de4d8d59ccb64ae5944c0531472444ba225bab28856ee841f0
-input 1, leaf B, OP_CHECKMLDSA65SIG, ALL                efe39a7927815efd195f77f8c77edbfd637f83a98493aff8011833b731d89860
-input 1, leaf B, OP_CHECKMLDSA65SIG, NONE               2ae2ba86d374017b4c45e23746ea6aadf2daf73570a61fd6ef900cf7ce33e48d
-input 1, leaf B, OP_CHECKMLDSA65SIG, SINGLE             1de01d434cb410cb55ebea9d20316eb957d48e8544acef7e9066e3b26351a4c0
-input 1, leaf B, OP_CHECKMLDSA65SIG, ALL|ANYONECANPAY    3a5e1edc94899c805c50e412d72f7ff117c49cedbe8a74ba1644296eb0fab3dc
-input 1, leaf B, OP_CHECKMLDSA65SIG, NONE|ANYONECANPAY   9f7eabb2c01f5ae73af1897cddff1051153cdc4daeade63312e133db142f735d
-input 1, leaf B, OP_CHECKMLDSA65SIG, SINGLE|ANYONECANPAY 620c3d74d72b1bd3fc5fa29ccbbe73bfc1ad0a79d01f8473fe9d5a03d5391acb
+input 0, leaf C, OP_CHECKSIG, ALL                       85232e7778b68e4c25ecadeef70a553e1cba92c0a040f1f1955f1376e36d5141
+input 1, leaf A, OP_CHECKSLHDSA128SSIG, ALL             49d85400fa1b9472baa8f33182373ccd0c17804ef0e560b9b54b2afcf6790f0d
+input 1, leaf B, OP_CHECKMLDSA65SIG, ALL                bd5ac0e36f21405152bb564c757f50f5bfe5389de31134d8c5c2b0cb0f23bd8e
+input 1, leaf B, OP_CHECKMLDSA65SIG, NONE               0273fc2408f4f408df92abdda21b6a3e8776db492e73d0853fa904c2f282cb22
+input 1, leaf B, OP_CHECKMLDSA65SIG, SINGLE             b6600b56779682395ad1994bcd779da49f719c0e07b8f0da4caaa9701f154312
+input 1, leaf B, OP_CHECKMLDSA65SIG, ALL|ANYONECANPAY    d8ddb9988fcd51cf353ccd0e86e06be654755cef8e86771731dfb6a46a48f0c9
+input 1, leaf B, OP_CHECKMLDSA65SIG, NONE|ANYONECANPAY   da3407a3b352931b313180c73e73caabfdd3262d69a7c321334a7d0450beb3e8
+input 1, leaf B, OP_CHECKMLDSA65SIG, SINGLE|ANYONECANPAY fa558fa7fb64949b384065074ddcbfbca1621431a256363e513cf80ec817d10a
 ```
 
 The same transaction with version 3, type 8 and the 16-byte payload `a0a1…af`:
 
 ```
-input 0, leaf C, OP_CHECKSIG, ALL                       577b0f0d269f57872c1ea19a7eead525e50634a1b6d52de00ddbce95d4c765a9
-input 1, leaf A, OP_CHECKSLHDSA192SSIG, ALL             1487645ee1e39c6ae908e1944ec7e95c9ced3b634840b8ebe6816411f1ebf361
-input 1, leaf B, OP_CHECKMLDSA65SIG, ALL                eaa0a60f74d034bca32d3b679c9a75ad7044dbf15d19a0cdf2de695129b8f602
+input 0, leaf C, OP_CHECKSIG, ALL                       584378c1299b46bad2f96e23d25f2dd3b7e7e41c6f759279ddf6a567e3e7c912
+input 1, leaf A, OP_CHECKSLHDSA128SSIG, ALL             b873735687ba7d2bd1bbe8c05c1cc742ec13ded6e7371956d3f2454aed3c5d87
+input 1, leaf B, OP_CHECKMLDSA65SIG, ALL                67152944e649a921e1b2abdb4ba4856666fb225f09599dea63ebdb147a619e88
 ```
 
-ML-DSA-65 and SLH-DSA-SHA2-192s known answers: NIST ACVP. Strict ML-DSA-65 verification: the
+ML-DSA-65 and SLH-DSA-SHA2-128s known answers: NIST ACVP. Strict ML-DSA-65 verification: the
 vectors of dashpay/dips#203.
 
 The freeze, for an input whose scripts succeed once the freeze is active (the unit tests of
@@ -488,7 +486,7 @@ check them):
 | P2SH of `OP_TRUE` | 150 | none | no |
 | leaf `<ecdsa key> OP_CHECKSIGVERIFY <ML-DSA-65 key> OP_CHECKMLDSA65SIG` | 150 | ECDSA and post-quantum | no |
 | leaf with a secp256k1 key alone | 150 | ECDSA | yes |
-| leaf with `OP_CHECKMLDSA65SIG` or `OP_CHECKSLHDSA192SSIG` | 150 | post-quantum | no |
+| leaf with `OP_CHECKMLDSA65SIG` or `OP_CHECKSLHDSA128SSIG` | 150 | post-quantum | no |
 | leaf `<ecdsa key> OP_CHECKSIGVERIFY OP_SUCCESS192` (`0xc0`) | 150 | none (the leaf does not run) | no |
 | leaf `<key> OP_CHECKSIG OP_NOT` with an empty signature | 150 | none (a failed check) | no |
 | collateral with a withdrawal address in force (dashpay/dips#200) | 1000 | ECDSA | no |

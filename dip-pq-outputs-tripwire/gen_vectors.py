@@ -12,8 +12,8 @@ import struct
 LEAF_VERSION = 0xd0
 OP_CHECKSIG = 0xac
 OP_CHECKMLDSA65SIG = 0xbc
-OP_CHECKSLHDSA192SSIG = 0xbe
-KEY_VERSION = {OP_CHECKSIG: 0x00, OP_CHECKMLDSA65SIG: 0x01, OP_CHECKSLHDSA192SSIG: 0x02}
+OP_CHECKSLHDSA128SSIG = 0xbe
+KEY_VERSION = {OP_CHECKSIG: 0x00, OP_CHECKMLDSA65SIG: 0x01, OP_CHECKSLHDSA128SSIG: 0x02}
 
 
 def sha256(data):
@@ -138,7 +138,7 @@ def signature_hash(tx, in_pos, hash_type, leaf, opcode):
     return tagged("TapSighash", msg)
 
 
-SLHDSA_KEY = bytes(range(1, 49))
+SLHDSA_KEY = bytes(range(1, 33))
 MLDSA_KEY = bytes((i + 1) % 256 for i in range(1952))
 ECDSA_KEY = bytes.fromhex("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
 
@@ -148,7 +148,7 @@ def vectors():
     counting = bytes(range(32))
     out["counting_script"] = output_script(counting).hex()
     leaves = {
-        "a": (leaf_script(SLHDSA_KEY, OP_CHECKSLHDSA192SSIG), OP_CHECKSLHDSA192SSIG),
+        "a": (leaf_script(SLHDSA_KEY, OP_CHECKSLHDSA128SSIG), OP_CHECKSLHDSA128SSIG),
         "b": (leaf_script(MLDSA_KEY, OP_CHECKMLDSA65SIG), OP_CHECKMLDSA65SIG),
         "c": (leaf_script(ECDSA_KEY, OP_CHECKSIG), OP_CHECKSIG),
     }
