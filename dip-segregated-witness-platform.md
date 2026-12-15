@@ -362,8 +362,9 @@ contain the same public key, their signature bytes MUST be identical. This rule 
 redeem script to give one key multiple positions.
 
 **Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
-effect of the state transition, also when the transition fails after it was authorized and
-pays a penalty, as it is when a witness asks for it in the legacy form.
+effect of the state transition, applied when the transition executes successfully, as when a
+witness asks for it in the legacy form. A transition that fails after it was authorized and
+pays a penalty stores no key.
 
 **Slot kind 8.** The declaration MUST include a count for every key type present, including zero
 when no key of that type signs. Each count MUST be at most the number of keys of that type,
