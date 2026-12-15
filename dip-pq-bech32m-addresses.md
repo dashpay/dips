@@ -231,10 +231,10 @@ Root 00…00            mainnet  dash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq
                       test     tdash1xqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq07ccep
 Root ff…ff            mainnet  dash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7y4cvuf
                       test     tdash1xrllllllllllllllllllllllllllllllllllllllllllllllllll7m5v0mz
-One-leaf tree of A    mainnet  dash1xpa05yyvaw5fvs4mkq8elr33v3gfv6lgez5yxpajq306zq42zl62uzzrs6t
-(root 7afa…f4ae)      test     tdash1xpa05yyvaw5fvs4mkq8elr33v3gfv6lgez5yxpajq306zq42zl62uarhnaq
-Tree of A and B       mainnet  dash1xq64xcm06zwlaqmsnwmqll05ep8hrccc2vt0e6js7gjl8rnky72f6jahy8c
-(root 3553…949d)      test     tdash1xq64xcm06zwlaqmsnwmqll05ep8hrccc2vt0e6js7gjl8rnky72f6dur8qn
+One-leaf tree of A    mainnet  dash1xqlcrqxu9rdlerlen9dcq546szxr4pdelr3s20acuqg6c0yr9yr5jj0jd38
+(root 3f81…0749)      test     tdash1xqlcrqxu9rdlerlen9dcq546szxr4pdelr3s20acuqg6c0yr9yr5jdwxwkv
+Tree of A and B       mainnet  dash1xr34ndwe9xgt99gq2uk2mxmc2sgxfd96v4kgjeeaw2x8hzuvjz06qzed3gd
+(root e359…9fa0)      test     tdash1xr34ndwe9xgt99gq2uk2mxmc2sgxfd96v4kgjeeaw2x8hzuvjz06qacej0x
 ```
 
 "test" is testnet, devnets and regtest. The trees of leaves A and B are those of the post-quantum
