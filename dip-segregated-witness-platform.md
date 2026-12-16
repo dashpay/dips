@@ -388,9 +388,30 @@ unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may 
 twice, and a largest witness of the set, as the legacy form encodes it, that fits in a state
 transition.
 
-**Slot kind 9.** The declaration puts the hash of the proof into the signed part, so every
-signature of the transaction covers the proof. The content states the actions of the bundle,
-and their number `n` fixes the length of the entry: `2788 + 2337 * n` bytes.
+**Slot kind 9.** The declaration puts the hash of the proof into the signed part. Every
+signature made over the signed part therefore covers every proof of the transaction, and so
+does every bundle signature made over the split sighash; the bundle signatures of a group
+action cover the hash of their own proof only ([Shielded bundles](#shielded-bundles)). The
+content states the actions of the bundle, and their number `n` fixes the length of the entry:
+
+```text
+entry length = 3 + (2720 + 2272 * n) + 65 * n + 65 = 2788 + 2337 * n bytes
+```
+
+* `2720 + 2272 * n` is the length of the proof of a bundle of `n` actions;
+* 3 is the `varint` in front of the proof, its length. The proof of one action has 4,992
+  bytes and a state transition has at most `MAX_STATE_TRANSITION_BYTES`, so that length is
+  always above 250 and below 65,536, which a `varint` encodes in 3 bytes;
+* 65 is one signature as `bytes`: one byte of length and the 64 bytes of a RedPallas
+  signature. There is one spend authorization signature for each action and one binding
+  signature for the bundle.
+
+So `2788 = 3 + 2720 + 65` and `2337 = 2272 + 65`. Slot kind 9 is the bundle of Platform's
+shielded pools as they are today, an Orchard bundle: its proof system and its signature
+scheme are fixed by the exact lengths of [The witness](#the-witness), and so is this
+length. A bundle with another proof system or another signature scheme, a post-quantum one
+included, needs a slot kind of its own with its own entry length. Slot kind 9 does not
+change.
 
 ### The witness
 
@@ -479,11 +500,13 @@ proof of possession field, as the legacy form has it.
 signature of a bundle sign the split sighash:
 
 ```text
-split sighash = SHA256("DashPlatformSplitSighash" || u8(bundle index) || SHA256(signed part))
+split sighash = SHA256("DashPlatformSplitSighashV0" || u8(bundle index) || SHA256(signed part))
 ```
 
 `bundle index` is the position of the bundle among the shielded bundle slots of the
-transaction, counted from 0. A quoted string, here and below, stands for its ASCII bytes. The digest that the legacy form signs, with its fields per kind, is not used. The signed part
+transaction, counted from 0. A quoted string, here and below, stands for its ASCII bytes.
+The two tags of this section end in a version, `V0`: a digest that hashes other inputs takes
+another tag. The digest that the legacy form signs, with its fields per kind, is not used. The signed part
 contains every input of it but one, and the hash of the proof as well. The exception: in the
 legacy form the fee bundle of kinds 26 to 28 also signs the spend authorization signatures of
 the token bundle. A bundle signed for one signed part verifies under no other, so under no
@@ -521,7 +544,7 @@ can sign. For such a sub-transition, whether its sender is the proposer or not:
 bundle digest = the bundle commitment (below)
 action id     = the action id of the legacy form, with the bundle digest in the place
                 of the digest of the actions
-group sighash = SHA256("DashPlatformSplitGroupSighash" || bundle digest || action id
+group sighash = SHA256("DashPlatformSplitGroupSighashV0" || bundle digest || action id
                        || SHA256(proof))
 ```
 
@@ -543,6 +566,15 @@ group sighash = SHA256("DashPlatformSplitGroupSighash" || bundle digest || actio
   proposer, the proposer's nonce, the token, the amount and the bundle. The group sighash
   covers the signed part of no transaction: what binds the entry to a signer's transaction is
   the hash of the proof in the declaration, which that signer's identity key signs.
+* A confirmation can carry the entry of the proposal, and need not. A holder of the signing
+  keys of the bundle, which is its proposer, can sign the group sighash again over the hash
+  of another proof for the same bundle. Such an entry is valid in the transaction of any
+  signer whose declaration states that hash. Nobody without those keys can make one: the
+  bundle signatures cover the hash of the proof, so another proof has no signatures that
+  verify beside it. These checks show who controls the keys of the bundle, not who created
+  the bytes of a proof. No state records the hash of a proof, and a node that executes
+  without witnesses compares the bundle digest only, so a confirmation has the same result
+  with every valid entry.
 * The group action stores the bundle digest, and a confirmation is compared with it. No state
   is derived from a signature. An action proposed in the legacy form stores the legacy
   digest: the SHA-256 hash of the actions of the bundle, in order and without length
@@ -565,7 +597,9 @@ minus the claimed amount, which version 0 of that transition does not state: a n
 it from state. Version 1 adds the field `amount`, a `varint`, after `claim_up_to` and before
 the actions. Version 1 is a rule of `ACTIVATION_VERSION`: it is valid in the legacy form from
 block `A` on and in the split form from the block after it, and is refused without a fee
-before block `A`. A `ClaimToPool` in a split-form transaction MUST be version 1.
+before block `A`. On a chain that starts with this DIP active it is valid in both forms from
+the initial height ([Activation](#activation)). A `ClaimToPool` in a split-form transaction
+MUST be version 1.
 
 * An `amount` of zero or above `2^63 - 1` is refused without a fee.
 * The bundle is verified with a value balance of minus `amount`.
@@ -642,6 +676,21 @@ bundle are part of the content. Where the legacy form names a state transition f
 asset lock by the double SHA-256 hash of its signed bytes, to record a use of the lock and to
 recognize it again, the split form takes the double SHA-256 hash of the signed part.
 
+The two forms of one intent therefore have two names. Before the attempt limit, a paid
+failure records its name with the lock. Further use requires sufficient remaining credit.
+The existing rules for the fee source, address input nonces and attempt limit apply.
+Address funding can charge its address inputs first. At the attempt limit the remaining
+credit is consumed and the recorded names are cleared. For a lock that still holds the
+required balance, a recorded name keeps a state transition with the same
+signed bytes, or the same signed part, from being charged again. It does not by itself stop
+the other form, which can still succeed, or fail with a penalty of its own, where those
+rules let it. So of the two signed transactions at most one succeeds, because a success
+consumes the lock, and each pays a penalty at most once. A state transition signed again
+with another signed part has another name, in either form. With the failures of
+`ACTIVATION_VERSION` both forms can pay for kinds 3 and 13; kind 4 has no failure with a
+penalty and kind 18 has one in the legacy form only. C1 says when a client may sign the
+second form.
+
 ### Execution and fees
 
 With every other input of the block fixed, the result of executing a block is a function of its
@@ -666,20 +715,42 @@ The fee of a state transition in the split form MUST be computed from the transa
 * where the legacy form charges for hashing the signed bytes, the split form charges for
   hashing the transaction, by the length of the transaction;
 * a key to be stored (slot kind 7) is charged as it is in the legacy form;
-* a shielded bundle slot (kind 9) has no verification fee of its own: the proof and the
-  signatures of a bundle are charged as in the legacy form, from the content, which states
-  the number of actions;
+* a shielded bundle slot (kind 9) has no verification fee of its own. The verification fee
+  of a bundle, for its proof and its signatures, is the amount the legacy form charges for
+  a bundle of the same number of actions, taken from the content, which states that number.
+  A state transition that succeeds is charged it as in the legacy form; a refusal with a
+  fee is charged it by the rule below;
 * for each slot other than P2SH (kind 4), multiply `WITNESS_BYTE_FEE` by the encoded length
   of its witness entry, including length prefixes. Compute that length from the declarations
   and the types of the keys they name, and for a shielded bundle slot from the number `n` of
-  actions in the content: `2788 + 2337 * n` bytes. Charge a flat byte fee per P2SH entry,
-  independent of its script or signatures. This charge is in addition to the verification fee.
+  actions in the content: `2788 + 2337 * n` bytes, as
+  [Authorization slots](#authorization-slots) derives it. Charge a flat byte fee per P2SH
+  entry, independent of its script or signatures. This charge is in addition to the
+  verification fee.
+
+A refusal with a fee pays for the verification. Every slot of a split-form transition is
+authorized before any result of it that charges a fee is decided ([Validity](#validity)),
+so the validators have verified every bundle of a transition by the time it pays. A result
+that charges a fee therefore charges the verification fee of every bundle of the transition,
+once for each bundle, also when the transition is refused: where a refusal is decided before
+the step that charges the fee for a success, the refusal charges it. The amount depends on
+the form and the content alone, so a node that executes without witnesses charges the same.
+A fee increase applies to a bundle charge included in processing fees before the increase.
+A fixed charge added afterwards is unchanged. A refusal with a fee MUST NOT charge less for
+a bundle than a success of the same transition with the same fee increase does, and no
+result charges it twice. A refusal without a fee charges nothing. The legacy form is not
+changed: a refusal there that is reached before the step that charges the verification fee
+does not charge it. In a batch that step is the building of the action, before the proof is
+verified, so a later refusal of a legacy-form batch holds it already. The fee of a refusal
+may therefore differ between the two forms.
 
 Where the shielded pool pays the fee (kinds 16, 17, 19, 20, 22 and 26 to 29), no account
 outside the pool pays, so the witness byte charge is part of the fee that the value leaving
-the pool has to cover. Where the legacy form requires the fee a bundle provides to be exact,
-the split form requires it to be exact with this charge included. The fee of such a
-transition may therefore differ between the two forms (C9).
+the pool has to cover. Where the fee schedule charges for the bytes of the transaction, that
+charge is part of the fee the bundle provides as well, in both forms. Where the legacy form
+requires the fee a bundle provides to be exact, the split form requires it to be exact with
+these charges included. The fee of such a transition may therefore differ between the two
+forms (C9).
 
 A node that holds the witness checks it against the declarations
 ([Validity](#validity), rule 2). A node that executes a committed block without its witnesses
@@ -786,7 +857,15 @@ A client is anything that builds, signs or submits a state transition.
   calls it `WitnessesForbidden` (`-32008`), and a gateway MUST preserve that distinction.
   On that refusal the client MAY sign and submit the same intent once in the legacy form,
   using the same nonce or asset-lock outpoint or, where neither protects the transition, the
-  same notes (C9). The forms have different ids, but at most one can execute. See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
+  same notes (C9). The forms have different ids, but at most one can succeed. Where an asset
+  lock funds the state transition, each of the two can still pay a penalty
+  ([Validity](#validity)), and the refusal of one node is no proof that witnesses are
+  forbidden: another node may still include the pair. A client that has signed the split
+  form of such a state transition MUST NOT sign the legacy form of the same intent before
+  it has also verified, as above, that `block.max_witness_bytes` is zero for the next block.
+  A verified zero holds for that block only. The pair the client sent can be included later,
+  if witnesses are allowed again and it is still valid, so the client learns the outcome by
+  proofs (C6). See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
 * **C2.** Each signature a client makes MUST be over the whole signed part, or, for a signature of
   a shielded bundle, over the digest that [Shielded bundles](#shielded-bundles) defines. A signing device MUST be given, and SHOULD show,
@@ -806,14 +885,16 @@ A client is anything that builds, signs or submits a state transition.
   which have the same transition id. A transaction signed again is another state transition
   with another id unless the witness comes out byte for byte the same. A client MAY sign
   deterministically, but MUST NOT rely on signing again to reproduce an id. Of two state transitions of the same intent,
-  the nonce, the outpoint of an asset lock, or a nullifier they share, lets at most one execute. A node may answer that
+  the nonce, or a nullifier they share, lets at most one execute. The outpoint of an asset
+  lock lets at most one succeed; each of the two can still pay a penalty once
+  ([Validity](#validity)). A node may answer that
   the id is cached with no refusal stored (the transition is held, being checked, or was
   dropped after its check), with the stored refusal of
   a transition with that id, or that it was committed at a height. No such answer is evidence: a held transition may still be dropped, and a node's answer
   proves nothing. The client MUST confirm the outcome only by proofs: a proof of state for the
   spent nonce, outpoint or nullifier and the effect of the transition, and, to learn which of two versions
-  of the same intent was committed, a proof that the transaction with its id is included in an
-  authenticated block. A result a node returns for an id is likewise a hint unless it is
+  of the same intent were committed, if any, a proof for each that the transaction with its id is
+  included in an authenticated block. A result a node returns for an id is likewise a hint unless it is
   proven.
 * **C7.** A client that changes anything in the transaction, the nonce and the fee increase included,
   has built another state transition with another id.
@@ -980,9 +1061,22 @@ only in the fee bundle of kinds 26 to 28, so moving them to the witness changes 
 what it covers. But in the legacy form the other
 signatures of a transition (of an identity key, an asset lock key, an address, a new key) do
 cover the proof, and a state transition without such a signature has nothing that does. With
-the hash of the proof in the signed part, every signature of every kind covers the proof, the
-bundle signatures included. Nobody but the signers can then replace a proof, with a valid one
-or an invalid one. It costs 32 bytes per bundle in the block.
+the hash of the proof in the signed part, a proof is covered in one of two ways:
+
+* a signature made over the signed part (of an identity key, an asset lock key, an address,
+  a new key) and a bundle signature made over the split sighash cover the declaration of
+  every bundle of the transaction, and so every proof;
+* the bundle signatures of a group action cover the hash of their own proof and no other
+  declaration.
+
+Nobody but the signers can then replace a proof, with a valid one or an invalid one. An
+example of what is signed again, for a protocol version whose batches hold more than one
+sub-transition: a batch carries the bundle of a group action and a second bundle that is
+not of a group action. A new proof for the second bundle changes its declaration and so the
+signed part: the identity key signs again and the second bundle is signed again, and the
+signatures of the group bundle stay as they are. A new proof for the group bundle needs all
+three: the proposer signs the group bundle again, and the identity key and the second
+bundle sign the new signed part. It costs 32 bytes per bundle in the block.
 
 ### Why the proof and the signatures of a bundle are absent from the content
 
@@ -993,10 +1087,39 @@ of this DIP.
 
 ### Why a shielded bundle that fails is refused without a fee
 
-In the legacy form a failed proof costs the sender a fee for kinds 18 and 21 and for a batch. In the split form that result would depend on witness bytes: a node that executes
-without witnesses could not reach it, and anyone who copies a transaction and breaks its
-witness could make its sender pay. The failure is therefore a failed authorization like any
-other.
+In the legacy form a failed proof costs the sender a fee for kinds 18 and 21 and for a batch,
+when it is found in a block. For the other ten kinds with a bundle it is refused without a
+fee there as well. In the split form no such result can be paid:
+
+* it would depend on witness bytes. A node that executes a block without witnesses cannot
+  know that a proof or a bundle signature failed, so it could not reach the same result
+  ([Execution and fees](#execution-and-fees));
+* anyone who copies a transaction can break a signature in its witness, and would make the
+  sender pay. A third party cannot replace the proof, whose hash is signed, so a proof that
+  fails beside valid signatures comes from the signers alone; the first reason still
+  applies to it.
+
+The failure is therefore a failed authorization like any other.
+
+Admission to a mempool already charges no fee: the fee of the legacy form is charged only
+for a failure that is found in a block. The split form changes which proofs can be checked
+at admission, and what a failure in a block is. A bundle that fails makes a proposed block
+invalid, as an invalid signature does, instead of giving a failure with a fee. And
+admission can verify two proofs that it skips in the legacy form because their inputs come
+from state. One is that of a `ClaimToPool` of version 0: the split form requires version 1,
+which states its amount and which admission verifies in the legacy form as well. The other
+is that of a confirming signer of a group action, whose bundle signs the action id that the
+content states. Verifying it is work at admission, without a fee, that the legacy form does
+not have.
+
+What bounds the work of admission is in
+[Security Considerations](#security-considerations). A node MUST apply, before it verifies
+a proof, every rule that refuses without a fee, does not read the witness and is checked
+before the transition is executed. It SHOULD verify every signature of a pair before any of
+its proofs and SHOULD limit the proofs it verifies at a time, and it MAY hold one pair for
+a replay key. And a transition that pays, pays for the verification: every result with a
+fee charges the verification fee of its bundles, a refusal included
+([Execution and fees](#execution-and-fees)).
 
 ### Why a group action signs its action id
 
@@ -1033,9 +1156,11 @@ amount, and execution compares it with state.
 * A group action proposed in the legacy form, before or after activation, is confirmed in the
   legacy form.
 * Version 0 of the `ClaimToPool` token transition stays valid in the legacy form.
-* The same intent sent in both forms is two state transitions with two ids. What makes one of
-  them execute is what prevents a replay today: the nonce, for a transition funded by an
-  asset lock the outpoint it consumes, or the nullifiers of a shielded bundle.
+* The same intent sent in both forms is two state transitions with two ids. What lets at
+  most one of them succeed is what prevents a replay today: the nonce, for a transition
+  funded by an asset lock the outpoint it consumes, or the nullifiers of a shielded bundle.
+  Where an asset lock funds the transition, each of the two can still pay a penalty once
+  ([Validity](#validity)).
 * This DIP does not change asset lock proofs. Their interaction with the Core witness DIP is
   [out of scope](#out-of-scope).
 
@@ -1081,18 +1206,35 @@ amount, and execution compares it with state.
   other transitions with large witnesses and, while every node keeps every witness, to that
   much disk per block on every node.
 * **Proofs of shielded bundles.** Verifying a proof is the most expensive check of a pair, and
-  in the split form no failure of it is paid for. A node MUST apply every rule that refuses
-  without a fee and does not read the witness before it verifies a proof. It SHOULD verify
+  in the split form no failure of it is paid for. Before it verifies a proof, a node MUST
+  apply every rule that refuses without a fee, does not read the witness and is checked
+  before the transition is executed: the nonce, the structure and the balance checks, and
+  at admission its fee and nullifier checks as well. A refusal without a fee that only the
+  execution of the transition finds may follow the proof. A node SHOULD verify
   every signature of a pair before any of its proofs, and SHOULD limit the proofs it verifies at a time.
   Anyone can copy a transaction and break a signature in its witness, so a node that remembers
   a split-form pair that failed before every signature of it verified MUST remember it by its
-  id only: remembered by the identity and the nonce, the copy would block the original. A pair
+  id only: remembered by its replay key (below), the copy would block the original. A pair
   whose signatures all verify and whose proof has the declared hash but does not verify comes
-  from its signers alone, so a node MAY remember that failure by the nonce or the outpoint as
-  well, for a bounded time. A node that cannot tell a failed signature from a failed proof
-  remembers by the id only. A node MAY refuse further pairs for an identity and a nonce while it holds a pair for
-  them that it has authorized, since only the signers, and for a group action its proposer,
-  can make such a pair.
+  from its signers alone, so a node MAY remember that failure by the replay key or the
+  outpoint as well, for a bounded time. A node that cannot tell a failed signature from a
+  failed proof remembers by the id only.
+* **Reservations at admission.** A node MAY refuse further pairs for a replay key while it
+  holds a pair for that key that it has authorized, since only the signers, and for a group
+  action its proposer, can make such a pair. The replay key is the one Drive's replay
+  protection checks for that state transition, with every part of it: for kind 21 the
+  identity and its nonce, for a batch the identity, the data contract and the nonce the
+  identity has for that contract. A key with fewer parts would let a batch for one contract
+  hold back a batch of the same owner for another. Three limits apply:
+  * a pair with the id of the pair the node holds is not refused: the node reuses the result
+    of its proof verification and verifies no proof again. Every other check of a recheck
+    still applies (N2);
+  * a reservation is a policy of admission to the mempool of one node. It is never a rule of
+    validity: no proposal and no block is checked against it;
+  * a reservation SHOULD expire after a bounded time or a bounded number of blocks, also when
+    the nonce has not moved. Tenderdash can drop a pair from its mempool without telling
+    Drive, and a reservation without a bound would then refuse every other pair for that key
+    on that node.
 * **History.** The network relies on archive nodes to keep every witness. If every copy of a
   witness is lost anyway, the authorization of its transition can no longer be shown
   independently. See [What is proven](#what-is-proven). For a shielded bundle this includes the
@@ -1155,11 +1297,30 @@ For witnesses:
 * a transaction with a longer `varint` in its declarations, one with an unknown
   `SPLIT_FORM_VERSION`, and one whose declarations give zero slots;
 * a legacy-form and a split-form transition of the same intent, with their two ids;
+* a state transition funded by an asset lock in both forms of the same intent, in both
+  orders, on a lock with enough credit and enough attempts left: an address funding without
+  address inputs, whose outputs exceed its funds, fails with a penalty in the first form
+  and with a penalty of its own in the second; the form that failed, sent again, is refused
+  without a fee; after a success of one form the other is refused without a fee; and a
+  failure at the attempt limit, which consumes the remaining credit and clears the recorded
+  names;
 * a state transition with one shielded bundle and one with two, each with its content, the
   hash of each proof, the split sighash of each bundle, the witness and the id;
 * a group action with a shielded bundle, proposed and confirmed in the split form, with the
   bundle digest, the action id, the group sighash and the two pairs;
-* a `ClaimToPool` of version 1 in each form;
+* two more confirmations of that action: one whose entry holds a second proof for the same
+  bundle and signatures the proposer made over its hash, which is accepted, and one whose
+  entry holds the proposer's signatures beside another proof, with the hash of that proof
+  in the declaration, which is refused;
+* for a protocol version whose batches hold more than one sub-transition, a batch with the
+  bundle of a group action and a second bundle, and the same batch with a new proof for the
+  second bundle: the signatures that change and those that stay;
+* a `ClaimToPool` of version 1 in each form, with the result of each form at blocks `A - 1`,
+  `A` and `A + 1` of a running chain and at the initial height of a chain that starts with
+  this DIP active;
+* a refusal with a fee of a split-form state transition with a bundle, decided before the
+  step that charges the verification fee of the bundle for a success: the fee holds that
+  amount once, and is the same with and without the witness;
 * shielded bundle entries that are refused: a proof of another length, a proof with another
   hash, a signature in a non-canonical encoding, a bundle signed for the legacy form, a
   bundle whose binding verification key is the identity point.
