@@ -29,8 +29,9 @@ A post-quantum signature is 3.3 to 7.9 kB where an ECDSA input is 148 bytes. In 
 it is paid for at the full rate, counts in full against the block size, and is kept for as
 long as the block. A witness lets signatures be discounted, and lets a block be sent and kept
 without them: the signatures of a block are several times its other bytes, and a node that
-does not check them, or has checked them, need not carry them. Signing devices, wallets and libraries that handle Dash handle it as a parameter
-set on code written for Bitcoin, and that code knows one form of witness: an empty `scriptSig`,
+does not check them, or has checked them, need not carry them. Signing devices, wallets and
+libraries that handle Dash handle it as a parameter set on code written for Bitcoin, and that
+code knows one form of witness: an empty `scriptSig`,
 a transaction id computed without the witness, and the serialization of BIP 144. This DIP takes
 that form unchanged and departs from Bitcoin only where Dash has something Bitcoin does not:
 the special transaction payload, the coinbase payload, and transactions that have no inputs. It
@@ -129,7 +130,7 @@ Base size is the size of the base form; total size is the size of the extended f
 transaction has a witness, and the base size otherwise. A byte of a witness counts as `1 / F`
 of a byte, where **the witness discount `F` is 16**:
 
-```
+```text
 weight = (F − 1) × base size + total size = 15 × base size + total size
 vsize  = ceil(weight / F)
 ```
@@ -170,8 +171,8 @@ same effect. A copy can be invalid for its witness while another is valid, so:
 - nothing that a copy fails for its witness is held against the txid;
 - a copy that lacks the witness of an input that spends `OP_2 <32 bytes>` is not valid and says
   nothing about the transaction: the transactions of a block arrive as such copies, and a
-  peer that was asked without the flag sends them. A node tells such a copy as soon as it has looked up the outputs that the copy spends, before
-  it runs a script;
+  peer that was asked without the flag sends them. A node tells such a copy as soon as it has
+  looked up the outputs that the copy spends, before it runs a script;
 - a node keeps the first valid copy that it sees and does not replace it with another. Where a
   leaf leaves room for a larger witness, a copy with one that arrives first holds the
   transaction at the lower fee rate until a block has it;
@@ -279,13 +280,13 @@ has about `0.29 × S` bytes of block and `11.3 × S` bytes of witnesses. The wei
 transaction is the weight of a transaction of 100,000 bytes that has no witness, so every
 transaction that is valid by its size without this DIP stays valid.
 
-`blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / F)` each,
-of the block's transactions other than the coinbase. Each is rounded up on its own and the block's
-virtual size once, so the sum can exceed the block's virtual size, and `S`, by up to fifteen
-sixteenths of a byte for each transaction with a witness. Nothing bounds it by `S`: the state transition of the
-adaptive block size limit counts a size above the limit as the limit (`x = min(counted × 256,
-control + buffer)`), so such a block is valid and the block after it is held to the state that
-follows a full block.
+`blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / F)` each, of the block's
+transactions other than the coinbase. Each is rounded up on its own and the block's virtual
+size once, so the sum can exceed the block's virtual size, and `S`, by up to fifteen
+sixteenths of a byte for each transaction with a witness. Nothing bounds it by `S`: the state
+transition of the adaptive block size limit counts a size above the limit as the limit
+(`x = min(counted × 256, control + buffer)`), so such a block is valid and the block after it
+is held to the state that follows a full block.
 
 A block or transaction that breaks more than one of these limits is refused for either.
 
