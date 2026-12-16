@@ -303,8 +303,9 @@ signature operation; ML-DSA-65 per 751).
 
 ## Peer-to-peer
 
-Everything in this section but the protocol version applies on a chain that schedules the
-deployment; on any other chain peers exchange what they exchange without this DIP.
+Everything in this section but the protocol version and the rule for a message that does not
+fit one packet of the v2 transport applies on a chain that schedules the deployment; on any
+other chain peers exchange what they exchange without this DIP.
 
 - **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version on a chain that
   schedules the deployment reads and sends witnesses.
@@ -379,10 +380,17 @@ deployment; on any other chain peers exchange what they exchange without this DI
   not answered. A request that the node no longer needs, because the block has come from
   elsewhere, stays on the count for the rest of that time, so the answer that is on its way is
   still accepted; an answer that begins later is not. A longer message from a peer whose count
-  is zero disconnects the peer without a penalty. Both transports give the length of a message
-  before its body, and buffer a message as its bytes arrive.
+  is zero disconnects the peer without a penalty. So does a longer message that does not
+  answer an outstanding request for its block by its type and the block's hash: a `block`
+  answers a request for that block, whole or compact, or for its transactions, and a
+  `blocktxn` answers a request for its transactions. A longer `cmpctblock` answers nothing. A
+  longer packet of the v2 transport that is a decoy, and a longer message that the transport
+  cannot deliver, disconnect the peer as well. A node may stop counting the requests to one
+  peer beyond a bound well above what an exchange with an honest peer needs. Both transports
+  give the length of a message before its body, and buffer a message as its bytes arrive.
   Over the v2 transport a message whose contents do not fit one packet of BIP 324 (16,777,215
-  bytes) is not sent: the connection is closed.
+  bytes) is not sent: the connection is closed. A sender applies this on every chain; no
+  message that a node sends without this DIP comes near that length.
 - **Witness bytes of a message:** a node may stop reading a `block`, `cmpctblock` or `blocktxn`
   message once the witnesses in it come to more than `4 × S_max` bytes (32,000,000), the weight
   of the largest block, and a `tx` message once they come to more than 400,000 bytes,
