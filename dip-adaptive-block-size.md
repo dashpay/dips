@@ -103,7 +103,7 @@ While the rules are not in force (when judged from a connected parent), blocks a
 
 ### With Witnesses
 
-Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active, every size in this DIP is a virtual size, `vsize = ceil(weight / 4)` as that DIP defines it: rule 4 bounds the block's virtual size by `limit(expected)` (`S` in that DIP), and `blockSizeCounted` (rule 3) is the sum of the virtual sizes of transactions `1..n`. The state transition, the parameters and the ceiling are unchanged and are read in virtual bytes. Before the witness rules are active, the virtual size of every block and transaction equals its serialized size, so nothing changes.
+Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active, every size in this DIP is a virtual size, `vsize = ceil(weight / 16)` as that DIP defines it: rule 4 bounds the block's virtual size by `limit(expected)` (`S` in that DIP), and `blockSizeCounted` (rule 3) is the sum of the virtual sizes of transactions `1..n`. The state transition, the parameters and the ceiling are unchanged and are read in virtual bytes. Before the witness rules are active, the virtual size of every block and transaction equals its serialized size, so nothing changes. A block is sent and stored without its witnesses, so its serialized size stays within `limit(expected)` under the witness rules as well.
 
 ## Compatibility
 
@@ -124,7 +124,7 @@ Once the witness rules of the DIP *Witnesses for Post-Quantum Spends* are active
 
 **InstantSend.** At the rate of payments that fills an 8 MB block (35,200 one-input payments per 2.5 minutes, about 235 a second), InstantSend falls behind today: on a 16-masternode devnet with mainnet's `SPORK_21_QUORUM_ALL_CONNECTED` setting, 80% to 93% of the payments were locked within 7.5 minutes, the same with and without this DIP, while every payment was locked at the rate of a 6 MB block. The limit cannot reach the ceiling before about 361 days of full blocks at the parameters above, and batched verification of recovered signatures and InstantSend locks has to close that gap before it does.
 
-**The witness discount.** If a witness section allows up to `2.5 × limit` total block bytes, a block at the 8 MB ceiling can reach 20 MB. That is above `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) and above the P2P message limit (`9 MiB`, 9,437,184 bytes), so the witness deployment must either raise both to fit the largest total block size it allows or cap the total size below them. Sizes are then counted in virtual bytes ("With Witnesses" above), so witness bytes raise the limit at their discounted weight.
+**The witness discount.** Under the DIP *Witnesses for Post-Quantum Spends* a block is sent and stored without the witnesses of its transactions, so a block stays within `limit` bytes, 8,000,000 at the ceiling, and neither the P2P message limit (`9 MiB`, 9,437,184 bytes) nor `submitblock`'s body limit (32 MiB of hex, 16,777,216 bytes of block) has to rise. The witnesses of a block are fetched apart, in messages of at most 4,000,000 bytes, by the nodes that check them. They come to less than `16 × limit` bytes: 32,000,000 at the 2 MB floor and 128,000,000 at the ceiling. Sizes are then counted in virtual bytes ("With Witnesses" above), so a witness byte counts a sixteenth towards the limit.
 
 ## Test Vectors
 
