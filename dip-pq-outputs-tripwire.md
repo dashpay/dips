@@ -38,8 +38,9 @@ The output type and its rules activate with the second post-quantum deployment, 
 devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
 rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
-Activation of `pqai2` is a hard fork: a spend of the new output commits to its witness with a
-`scriptSig` that begins with `OP_RETURN`, which a node that has not upgraded rejects. The freeze, taken alone, is a soft fork.
+Activation of `pqai2` is a hard fork: the coinbase payload takes a new version with it
+("Witnesses for Post-Quantum Spends", dashpay/dips#203), which a node that has not upgraded
+rejects. The freeze, taken alone, is a soft fork.
 
 ## The output type
 
@@ -62,14 +63,15 @@ Bech32m layout under `dash` and `tdash`, with the type byte `0x30` followed by t
 
 ## Spending
 
-The spend is the input's witness, and the input's `scriptSig` is the commitment to it, as
-"Witnesses for Post-Quantum Spends" (dashpay/dips#203) specifies; an input without a witness
-does not spend this output type. That DIP limits the witness to 1000 items, each at most 16 225
-bytes, and 100 000 bytes serialized. From the top of the witness: the control block
-(`leaf_version | 1`, then `32 × m` bytes of path, `m ≤ 128`), the leaf script, and the leaf
-script's initial stack. A witness of fewer than two items fails. So the initial stack has at most
-998 elements; step 5 limits the sizes of the leaf script and of the initial stack's elements
-further.
+The spend is the input's witness, in the form of BIP 141, as "Witnesses for Post-Quantum
+Spends" (dashpay/dips#203) specifies: the input's `scriptSig` is empty, the transaction id does
+not cover the witness, and a block commits to the witnesses of its transactions in its coinbase
+payload. An input without a witness does not spend this output type. That DIP limits the
+witness to 100 items, each at most 16 225 bytes, and 100 000 bytes serialized. From the top of
+the witness: the control block (`leaf_version | 1`, then `32 × m` bytes of path, `m ≤ 128`), the
+leaf script, and the leaf script's initial stack. A witness of fewer than two items fails. So
+the initial stack has at most 98 elements; step 5 limits the sizes of the leaf script and of the
+initial stack's elements further.
 
 1. Fail if the control block's low bit is 0 or its length is not `1 + 32m`.
 2. Compute the leaf hash, fold in the path, and fail unless the result is `root`.
@@ -312,7 +314,8 @@ InstantSend locks keep the format of version 1; this DIP defines no lock epoch.
   witness is within the relay limits of the witnesses DIP (25 000 bytes, and its density of ECDSA
   checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. Before
   activation paying to it and spending it are not standard.
-- The dust threshold assumes a 650-byte spend: 2079 duffs at the default rate (P2PKH: 546).
+- The dust threshold assumes a spend of 371 virtual bytes (41 bytes and a witness of 5275 at the
+  witness discount of 16): 1242 duffs at the default rate (P2PKH: 546).
 - A spend refused only for an upgrade hook, or one that the freeze makes invalid, does not get the
   relaying peer punished: it was valid one block earlier.
 - There is no relay rule against creating an output that the freeze will freeze. Other software
