@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Transaction test vectors 1 and 2 of the DIP "Witnesses for Post-Quantum Spends".
+"""Transaction and witness Merkle root test vectors of the DIP "Witnesses for Post-Quantum Spends".
 
-Builds both transactions from their description with nothing but hashlib and prints
+Builds the transactions from their description with nothing but hashlib and prints
 tx-vectors.json.
 """
 import hashlib
@@ -11,6 +11,10 @@ import struct
 
 def sha256(b):
     return hashlib.sha256(b).digest()
+
+
+def sha256d(b):
+    return sha256(sha256(b))
 
 
 def compact_size(n):
@@ -36,15 +40,6 @@ def ser_witness(stack):
     return compact_size(len(stack)) + b"".join(var_bytes(item) for item in stack)
 
 
-def witness_hash(stack):
-    tag = sha256(b"Dash/witness")
-    return sha256(tag + tag + ser_witness(stack))
-
-
-def commitment(stack):
-    return b"\x6a\x20" + witness_hash(stack)
-
-
 def serialize(tx, with_witness):
     extended = with_witness and any(w for _, _, _, w in tx["vin"])
     out = struct.pack("<hH", tx["version"], tx["type"])
@@ -62,6 +57,29 @@ def serialize(tx, with_witness):
     return out + struct.pack("<I", tx["locktime"])
 
 
+def txid(tx):
+    return sha256d(serialize(tx, False))
+
+
+def wtxid(tx):
+    return sha256d(serialize(tx, True))
+
+
+def merkle_root(leaves):
+    """The Merkle root of block headers: pairs hashed with SHA256d, an odd last node paired with itself."""
+    level = list(leaves)
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        level = [sha256d(level[i] + level[i + 1]) for i in range(0, len(level), 2)]
+    return level[0]
+
+
+def witness_merkle_root(txs):
+    """Over the wtxids of a block's transactions; txs are those after the coinbase, whose leaf is zero."""
+    return merkle_root([bytes(32)] + [wtxid(tx) for tx in txs])
+
+
 P2PKH = b"\x76\xa9" + push(bytes(range(20))) + b"\x88\xac"
 
 
@@ -71,7 +89,7 @@ def vector_1():
         "version": 3, "type": 0, "locktime": 0,
         "vin": [
             (sha256(b"b"), 0, push(b"\x30" * 71) + push(b"\x02" * 33), []),
-            (sha256(b"c"), 5, commitment(witness), witness),
+            (sha256(b"c"), 5, b"", witness),
         ],
         "vout": [(1, P2PKH), (2, b"\x52" + push(sha256(b"root")))],
     }
@@ -81,8 +99,16 @@ def vector_2():
     witness = [b"\x11" * 5778, b"\x21\x01" + b"\x33" * 48 + b"\xac", b"\xd1"]
     return {
         "version": 3, "type": 0, "locktime": 777,
-        "vin": [(sha256(b"a"), 1, commitment(witness), witness)],
+        "vin": [(sha256(b"a"), 1, b"", witness)],
         "vout": [(12345678, P2PKH)],
+    }
+
+
+def vector_3():
+    return {
+        "version": 3, "type": 0, "locktime": 0,
+        "vin": [(sha256(b"d"), 2, push(b"\x30" * 71) + push(b"\x02" * 33), [])],
+        "vout": [(3, P2PKH)],
     }
 
 
@@ -92,19 +118,30 @@ def describe(name, tx):
     weight = 3 * len(base) + len(extended)
     return {
         "name": name,
-        "txid": sha256(sha256(base))[::-1].hex(),
+        "txid": txid(tx)[::-1].hex(),
+        "wtxid": wtxid(tx)[::-1].hex(),
         "base_size": len(base),
         "total_size": len(extended),
         "weight": weight,
         "vsize": (weight + 3) // 4,
-        "commitments": [script_sig.hex() for _, _, script_sig, witness in tx["vin"] if witness],
-        "extended_sha256": sha256(extended).hex(),
         "base_hex": base.hex(),
         "extended_hex": extended.hex(),
     }
 
 
 if __name__ == "__main__":
-    vectors = [describe("one legacy input and one witness input", vector_1()),
-               describe("one witness input", vector_2())]
+    txs = [vector_1(), vector_2(), vector_3()]
+    vectors = {
+        "transactions": [
+            describe("one legacy input and one witness input", txs[0]),
+            describe("one witness input", txs[1]),
+            describe("no witness", txs[2]),
+        ],
+        "witness_merkle_roots": [
+            {"name": "coinbase alone", "root": witness_merkle_root([])[::-1].hex()},
+            {"name": "coinbase and transaction 1", "root": witness_merkle_root(txs[:1])[::-1].hex()},
+            {"name": "coinbase and transactions 1 and 2", "root": witness_merkle_root(txs[:2])[::-1].hex()},
+            {"name": "coinbase and transactions 1, 2 and 3", "root": witness_merkle_root(txs)[::-1].hex()},
+        ],
+    }
     print(json.dumps(vectors, indent=1))
