@@ -8,6 +8,11 @@ import hashlib
 import json
 import struct
 
+# The witness discount: a byte of a witness counts 1 / F of a byte.
+F = 16
+# Witness bytes that count as one signature operation.
+WITNESS_BYTES_PER_SIGOP = 100 * F
+
 
 def sha256(b):
     return hashlib.sha256(b).digest()
@@ -80,6 +85,64 @@ def witness_merkle_root(txs):
     return merkle_root([bytes(32)] + [wtxid(tx) for tx in txs])
 
 
+def leaf_sig_checks(stack):
+    """Signature-check opcodes of the leaf, the item before the last; reading stops at an opcode that does not decode."""
+    if len(stack) < 2:
+        return 0
+    leaf, pos, checks = stack[-2], 0, 0
+    while pos < len(leaf):
+        opcode = leaf[pos]
+        pos += 1
+        if opcode <= 0x4e:
+            if opcode < 0x4c:
+                size = opcode
+            else:
+                width = {0x4c: 1, 0x4d: 2, 0x4e: 4}[opcode]
+                if pos + width > len(leaf):
+                    break
+                size = int.from_bytes(leaf[pos:pos + width], "little")
+                pos += width
+            if pos + size > len(leaf):
+                break
+            pos += size
+        elif opcode in (0xac, 0xad) or 0xbc <= opcode <= 0xbf:
+            checks += 1
+    return checks
+
+
+def witness_sigops(stack):
+    return leaf_sig_checks(stack) + len(ser_witness(stack)) // WITNESS_BYTES_PER_SIGOP
+
+
+def sigop_rows():
+    h = bytes.fromhex
+    stacks = [
+        [],
+        [h("acacac")],
+        [h("acacad"), h("d1")],
+        [h("acacad"), h("c1")],
+        [h("acacad"), b""],
+        [h("00"), h("ac4c05acac"), h("d1")],
+        [h("02acadac"), h("d1")],
+        [h("63ac67ad68"), h("d1")],
+        [h("aeafbabb"), h("d1")],
+        [h("bcbdbebf"), h("d1")],
+        [h("c0ac"), h("d1")],
+        [bytes(1591), h("51"), h("d1")],
+        [bytes(1592), h("51"), h("d1")],
+        [bytes(3191), h("ac"), h("d1")],
+        [bytes(3192), h("ac"), h("d1")],
+        [h("ac") * 396],
+        [h("ac") * 1596],
+    ]
+    return [{
+        "stack": [item.hex() for item in stack],
+        "size": len(ser_witness(stack)),
+        "opcodes": leaf_sig_checks(stack),
+        "sigops": witness_sigops(stack),
+    } for stack in stacks]
+
+
 P2PKH = b"\x76\xa9" + push(bytes(range(20))) + b"\x88\xac"
 
 
@@ -115,7 +178,7 @@ def vector_3():
 def describe(name, tx):
     base = serialize(tx, False)
     extended = serialize(tx, True)
-    weight = 3 * len(base) + len(extended)
+    weight = (F - 1) * len(base) + len(extended)
     return {
         "name": name,
         "txid": txid(tx)[::-1].hex(),
@@ -123,7 +186,7 @@ def describe(name, tx):
         "base_size": len(base),
         "total_size": len(extended),
         "weight": weight,
-        "vsize": (weight + 3) // 4,
+        "vsize": (weight + F - 1) // F,
         "base_hex": base.hex(),
         "extended_hex": extended.hex(),
     }
@@ -143,5 +206,6 @@ if __name__ == "__main__":
             {"name": "coinbase and transactions 1 and 2", "root": witness_merkle_root(txs[:2])[::-1].hex()},
             {"name": "coinbase and transactions 1, 2 and 3", "root": witness_merkle_root(txs)[::-1].hex()},
         ],
+        "witness_sigops": sigop_rows(),
     }
     print(json.dumps(vectors, indent=1))

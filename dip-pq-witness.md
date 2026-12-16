@@ -517,7 +517,7 @@ Hashes are shown as RPC shows a txid, byte-reversed.
 1. One legacy input and one witness input: txid
    `7c33fd164fb4fff5aee5c48cb4eeb778e85a85e429432bbde3641ca4bfbc3477`, wtxid
    `4f8ea74850915291eb9fe8217cde3d41323e582da7c29761d679acf4e970e18e`, base size 275, total
-   size 917, weight 1,742, vsize 436.
+   size 917, weight 5,042, vsize 316.
    Version 3, type 0, lock time 0. Input 1 spends output 0 of the transaction whose hash is
    serialized as `SHA256("b")`, with a `scriptSig` of a push of 71 bytes `0x30` and a push of 33
    bytes `0x02`, and has no witness. Input 2 spends output 5 of `SHA256("c")` with an empty
@@ -527,14 +527,14 @@ Hashes are shown as RPC shows a txid, byte-reversed.
 2. One witness input: txid
    `4c4033f16ce8bb93a5d9343a02e4c2f73827582b6fddcdfd9f05d958d3705ba5`, wtxid
    `cbd081c468cc5ce3450bd3f9a9414e5f77c8606a27014329e22649da5418eb3a`, base size 85, total
-   size 5,923, weight 6,178, vsize 1,545.
+   size 5,923, weight 7,198, vsize 450.
    Version 3, type 0, lock time 777. The input spends output 1 of `SHA256("a")`, sequence
    `0xfffffffe`, with an empty `scriptSig` and the witness (5,778 bytes `0x11`; `0x21 0x01`,
    48 bytes `0x33`, `0xac`; `0xd1`). The output pays 12,345,678 duffs to the script of vector
    1's first output.
 3. No witness: txid and wtxid
    `9edce9dc0565f98ba68092b92c653467431accbeca64bd9578f0eca60fbc81e5`, base size and total size
-   191, weight 764, vsize 191. Version 3, type 0, lock time 0; one input that spends output 2 of
+   191, weight 3,056, vsize 191. Version 3, type 0, lock time 0; one input that spends output 2 of
    `SHA256("d")` with the `scriptSig` of vector 1's first input and sequence `0xfffffffe`; one
    output of 3 duffs to the script of vector 1's first output.
 
@@ -566,11 +566,14 @@ Hashes are shown as RPC shows a txid, byte-reversed.
 | `aeafbabb`, `d1` | 8 | 0 | 0 |
 | `bcbdbebf`, `d1` | 8 | 4 | 4 |
 | `c0ac`, `d1` | 6 | 1 | 1 |
-| 391 zero bytes, `51`, `d1` | 399 | 0 | 0 |
-| 392 zero bytes, `51`, `d1` | 400 | 0 | 1 |
-| 791 zero bytes, `ac`, `d1` | 799 | 1 | 2 |
-| 792 zero bytes, `ac`, `d1` | 800 | 1 | 3 |
-| 396 bytes `ac` (one item) | 400 | 0 | 1 |
+| 1,591 zero bytes, `51`, `d1` | 1,599 | 0 | 0 |
+| 1,592 zero bytes, `51`, `d1` | 1,600 | 0 | 1 |
+| 3,191 zero bytes, `ac`, `d1` | 3,199 | 1 | 2 |
+| 3,192 zero bytes, `ac`, `d1` | 3,200 | 1 | 3 |
+| 396 bytes `ac` (one item) | 400 | 0 | 0 |
+| 1,596 bytes `ac` (one item) | 1,600 | 0 | 1 |
+
+   The same rows are in `tx-vectors.json`, from the same generator.
 
 5. ML-DSA-65 strict verification. Key `ML-DSA.KeyGen_internal(00 01 … 1f)` (SHA-256 of the
    public key `d666806e11cee19a7c989f7445f90dd419cf4d2d51db8c0fdb4c0f0a542238c9`), message
