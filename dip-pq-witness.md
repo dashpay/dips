@@ -62,9 +62,10 @@ and on nothing else. What the DIP changes outside consensus (how a transaction i
 relayed and held, the messages between peers, the interfaces) is the same on every chain, and
 does not depend on whether, or for when, the chain's parameters schedule the deployment.
 Before `pqai2` is in force for the block after a node's tip, the node refuses a transaction
-with a witness (`no-witness-yet`, see [Policy](#policy)) and no block has witnesses. Nothing
-of this DIP is then seen between peers but the protocol version and what peers of that version
-say at the start of a connection.
+with a witness (`no-witness-yet`, see [Policy](#policy)) and no block has witnesses. What is
+then seen of this DIP between peers is the protocol version, and that peers of that version
+announce and request transactions by wtxid, which for every transaction but an asset unlock is
+then its txid.
 
 Whether an EHF deployment is active for a block is known only once the block's parent is
 connected. No rule about a block that arrives needs the answer earlier: a block arrives without
