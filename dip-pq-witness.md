@@ -305,6 +305,107 @@ limit whose witnesses are all SLH-DSA-SHA2-128s signatures therefore takes about
 work of a block of `S / 50` ECDSA checks, and about 2.4 times with the ECDSA checks that its
 count still leaves room for.
 
+## The witnesses of a block
+
+The **witnesses of a block** are, for each of its transactions in block order, the witnesses of
+that transaction's inputs. They are not in the block as it is sent and stored (see
+[Blocks](#blocks)). The coinbase payload commits to them, so a node that has them can check
+them without trusting where they came from.
+
+### `getwitnesses` and `witnesses`
+
+Two messages, between peers of protocol version 70243 or later, on every chain.
+
+`getwitnesses` asks for the witnesses of a run of transactions of one block. It has 40 bytes:
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `blockHash` | `uint256` | 32 B | The block |
+| `first` | `uint32` | 4 B | Index in the block of the first transaction asked for; the coinbase is 0 |
+| `count` | `uint32` | 4 B | Number of transactions asked for, at least 1 |
+
+`witnesses` answers it:
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `blockHash` | `uint256` | 32 B | As in the request |
+| `first` | `uint32` | 4 B | As in the request |
+| `entries` | compact size, then that many entries | at most 4,000,005 B | One entry for each transaction from `first` on, in block order |
+
+An **entry** is a compact size `n` followed by `n` witnesses, each serialized as in a
+transaction. `n` is 0 for a transaction that has no witness. For a transaction that has one,
+`n` is the number of its inputs, the witnesses are in the order of the inputs, and at least one
+of them has an item. A `witnesses` message with an entry of another `n`, or with one whose `n`
+witnesses are all empty, is treated as a message that does not decode. So the entry of a
+transaction with a witness is, after `n`, the bytes that its extended form has between the
+outputs and the lock time, and the entry of any other transaction, the coinbase included, is
+the byte `0x00`.
+
+- **Parts.** The entries of one message come to at most 4,000,000 bytes. An answer has the
+  entries of as many of the transactions asked for as fit, in order from `first`, and at
+  least one. The requester asks for the rest with a new request, whose `first` is the old one
+  plus the number of entries that it got. An entry always fits: the witnesses of a transaction
+  come to less than its weight limit of 1,600,000.
+- **Who answers.** A peer answers with entries only where it has the witnesses of the block,
+  checked as [below](#the-check-of-a-set), and would send the block itself. Where it does not
+  (it does not have the block, never had its witnesses or has dropped them, or the block's
+  coinbase payload has no `merkleRootWitnesses`) it answers with a `witnesses` message that
+  has the request's `blockHash` and `first` and no entries. A peer that has the block
+  penalises a request with a `count` of 0, or with a run that is not within the block's
+  transactions, as it does a `getblocktxn` with an index out of range.
+- **An answer that was not asked for.** A node reads the entries of a `witnesses` message only
+  where the message answers a request that it has open with that peer, by `blockHash` and
+  `first`, and has no more entries than were asked for. Any other is dropped unread and is not
+  held against the peer: the answer to a request that the node gave up may still be on its
+  way.
+- **Time.** A peer that was asked and sends nothing within the time that a node allows a peer
+  for a block is treated as a peer that does not deliver a block. The time runs for each
+  request, so a whole set is never held to the time of one message.
+
+### The check of a set
+
+A node has a **set** for a block when it has an entry for each of the block's transactions. A
+set is checked only as a whole: each transaction is given the witnesses of its entry, the
+wtxids are computed, and the root over them is compared with `merkleRootWitnesses` of the
+block's coinbase payload (`bad-witness-merkle-match`). No part of a set can be checked alone:
+the commitment is one root, and a node that has the block knows the txid of each transaction
+and not its wtxid.
+
+- A set that passes is the witnesses of the block, byte for byte. Whatever fails after that,
+  the script of an input or a limit of [Block limits](#block-limits), is a property of the
+  block hash and is the same on every node. The limits that need nothing but a transaction and
+  its witnesses (its weight, the size of a witness and of an item) are checked at once.
+- A set that fails is not the witnesses of the block and says nothing about the block. The
+  block is not marked invalid. The set is dropped whole, since the node cannot tell which
+  entry is wrong.
+
+**Where the entries come from.** From the node's own mempool and from peers.
+
+- The mempool holds transactions with their witnesses. A transaction that a node finds there
+  by its wtxid, as a compact block lets it (see [Peer-to-peer](#peer-to-peer)), comes with the
+  block's witness. A copy that it finds by the txid alone, for a block that arrived whole, may
+  have another witness than the block's (see [Witness inputs](#witness-inputs)).
+- A transaction all of whose inputs have a `scriptSig` that is not empty has no witness in a
+  valid block, and its entry is `0x00` without asking.
+- The rest is asked of a peer, with one `getwitnesses` for each run of consecutive
+  transactions.
+- A block none of whose transactions has a witness has the set of entries `0x00`; it passes,
+  and nothing is asked.
+
+**A set that fails.**
+
+- Where its entries did not all come from one peer (some came from the mempool, or from more
+  than one peer), nobody is penalised, and the node asks one peer for the whole set.
+- Where all of them came from one peer, that peer is penalised as for a block whose bytes do
+  not match its header, and the set is asked of another peer.
+- A node stops collecting a set once its entries come to more than `F × S_max` bytes, with
+  `S_max` the ceiling of the adaptive block size limit (128,000,000 bytes): the entries of a
+  valid block come to less than its weight. Such a set counts as one that fails.
+
+So a peer can make a node take the witnesses of one block that turn out not to be the
+block's, once, as a peer can send a block that does not match its header. A node need not
+collect more than one set at a time from one peer, and takes nothing that it did not ask for.
+
 ## Policy
 
 - Fee rates and package limits use `vsize`; a transaction's size for fees is
