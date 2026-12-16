@@ -39,6 +39,19 @@ This DIP activates together with post-quantum outputs on the v25.1 Enhanced Hard
 deployment `pqai2` (`Consensus::DEPLOYMENT_PQAI2`; `useEHF = true`). It has no deployment of its
 own.
 
+**In force.** `pqai2` is in force for a block only if the state of the deployment is active
+for that block **and** the deployment `pqai` of the DIP *Adaptive Block Size Limit* is active
+for it: coinbase payload version 6 extends version 5, which `pqai` brings. Each of the two
+stays active along a chain once it is, so `pqai2`, once in force, is in force for every later
+block. **The height from which it is in force** is the first block for which both hold, the
+larger of the two activation heights; every rule that counts from the activation of `pqai2`
+counts from that height. Wherever this DIP says that the deployment is active, or that
+witnesses are active, for a block, it means that `pqai2` is in force for it.
+`getblockchaininfo` gives `active` and `height` of the deployment in this sense, and
+`getblocktemplate` its rule; the deployment's own state stays in the object that describes its
+signalling. A node refuses to start with chain parameters under which `pqai2` is scheduled
+and `pqai` can never be active.
+
 - On a chain whose parameters do not schedule the deployment, nothing in this DIP applies, a
   transaction is never read in the extended form, and a node differs from one without this
   DIP only in its protocol version (70243) and in the memory an input takes (an empty
@@ -48,7 +61,7 @@ own.
   from the first block for which the deployment is active.
 
 Whether an EHF deployment is active for a block is known only once the block's parent is
-connected. Nothing in this DIP needs the answer earlier. A block says with the version of its
+connected. No rule about a block that arrives needs the answer earlier. A block says with the version of its
 coinbase payload whether it commits to witnesses; a copy of the block is checked against that
 commitment as it arrives; and the version itself is checked against the deployment when the
 block is connected (`bad-cbtx-version`).
@@ -71,7 +84,10 @@ byte after it, the flags, is not zero, and refuses flags other than `0x01` and a
 in which no input has a witness, except that **a transaction of type 5, 6, 7 or 9 is never read or
 written in the extended form, at any version** (these types have no spending inputs; an asset
 unlock with one output is otherwise byte for byte a marker and a flag). A parser refuses a
-witness of more than 1,000 items at its count, before reading the items.
+witness of more than 1,000 items at its count, before reading the items. This is where that
+limit is enforced: a transaction with such a witness does not decode, so it is no transaction
+to a node, and a block that contains one is no block: the message does not decode, and no
+block is marked invalid for it.
 
 A transaction has two ids:
 
@@ -102,8 +118,9 @@ spent through a witness. No other output is.
   (`Witness provided for non-witness script` otherwise). A coinbase input has no witness, and no
   input of a transaction of type 5, 6, 7 or 9 has one. So a third party cannot attach a witness
   to an input that does not need one.
-- **Limits:** a witness has at most 1,000 items, each at most 16,225 bytes, and at most 100,000
-  bytes serialized (`bad-witness-size`). The post-quantum outputs DIP limits the leaf script and
+- **Limits:** an item of a witness has at most 16,225 bytes, and a witness at most 100,000
+  bytes serialized (`bad-witness-size`); it has at most 1,000 items, which the parser enforces
+  (see Serialization). The post-quantum outputs DIP limits the leaf script and
   the initial stack further (8,000 bytes), after its upgrade hooks.
 - **Validation budget:** the budget of the post-quantum outputs DIP is, for an input with a
   witness `w`, `50 + size of ser(w)`, where `ser(w)` is the witness as serialized above.
@@ -118,7 +135,12 @@ same effect. A copy can be invalid for its witness while another is valid, so:
 
 - nothing that a copy fails for its witness is held against the txid;
 - a copy that lacks the witness of an input that spends `OP_2 <32 bytes>` is not valid and says
-  nothing about the transaction: a peer that was not asked for witnesses sends such copies;
+  nothing about the transaction: a peer that was not asked for witnesses sends such copies. A
+  node tells such a copy as soon as it has looked up the outputs that the copy spends, before
+  it runs a script;
+- a node keeps the first valid copy that it sees and does not replace it with another. Where a
+  leaf leaves room for a larger witness, a copy with one that arrives first holds the
+  transaction at the lower fee rate until a block has it;
 - what a third party can change in the witness of someone else's valid transaction is limited
   to what the leaf script leaves open: the post-quantum outputs DIP makes minimal pushes, minimal
   `OP_IF` arguments and a clean stack consensus, so for the leaves that wallets make (a key and
@@ -128,16 +150,20 @@ same effect. A copy can be invalid for its witness while another is valid, so:
 
 ## Block commitment
 
-While the deployment is active the coinbase payload version MUST be 6 (`bad-cbtx-version`
-otherwise). Version 6 is version 5 (the block size state of the adaptive block size limit)
-followed by:
+While this DIP is in force the coinbase payload version MUST be 6 (`bad-cbtx-version`
+otherwise). Version 6 is version 5 (the block size state of the adaptive block size limit),
+whose fields are checked as they are for version 5, followed by:
 
 | Field | Type | Size | Description |
 |---|---|---|---|
 | `merkleRootWitnesses` | `uint256` | 32 B | Merkle root over the wtxids of the block's transactions |
 
 and by the fields that the DIP *Long-Living Masternode Quorums on BLS24-509* gives version 6,
-after this one.
+after this one: `bestCLScheme`, `bestCLProof` and `bls24SwitchHeight`.
+
+A payload **has `merkleRootWitnesses`** when its version is 6 or later and, read with the
+fields of version 6, it ends with no bytes left over. The version is the first two bytes of
+the payload of a coinbase of type 5; a payload shorter than that has no version.
 
 `merkleRootWitnesses` is computed as the Merkle root of the block header is (pairs hashed with
 `SHA256d`, an odd last node paired with itself), over one leaf for each transaction of the
@@ -155,8 +181,15 @@ is looked at, and say nothing about the block:
 |---|---|
 | the header's Merkle root is that of the txids | `bad-txnmrklroot` |
 | no node of that tree is a duplicate of its sibling | `bad-txns-duplicate` |
+| where the coinbase payload has `merkleRootAssetUnlocks` (version 4 or later), it equals the root over the instance hashes of the copy's asset unlocks (DIP-0027) | `bad-cbtx-assetunlockmerkleroot` |
 | where the coinbase payload has `merkleRootWitnesses`, it equals the root computed from the copy | `bad-witness-merkle-match` |
-| where it has not (a version below 6, or no payload that can be read), no transaction of the copy has a witness | `unexpected-witness` |
+| where the version of the payload is below 6, or the coinbase has no payload with a version, no transaction of the copy has a witness | `unexpected-witness` |
+
+The last two are the witness checks. Neither is made of a copy whose payload has version 6 or
+later and does not read in full: such a block is invalid for its payload on every node when it
+is connected (`bad-cbtx-payload`), and no copy of it is valid, since the header fixes the
+coinbase. From version 6 on `merkleRootAssetUnlocks` repeats what `merkleRootWitnesses`
+covers; it keeps its place in the payload and is still checked.
 
 A copy that fails one of them is not the block: it is refused, the block is not marked
 invalid, and it is fetched again. The peer that sent it is penalised as for any block whose
@@ -165,15 +198,19 @@ exceptions: a peer whose compact block could not be completed into such a copy, 
 that this node asked for the block without `MSG_WITNESS_FLAG` and whose copy fails only the
 witness checks. In both cases the block is requested whole, with the flag, from a peer of
 protocol version 70243 or later. A copy that passes is the block byte for byte,
-so every other failure, of this DIP or any other, is a property of the block hash.
+so every other failure, of this DIP or any other, is a property of the block hash. The one
+exception is a copy whose payload has version 6 or later and does not read in full: it passes
+with whatever witnesses it has, and the block is invalid on every node.
 
 The witness tree has one leaf for each transaction, in the order of the tree of txids. A copy
 in which a run of transactions is repeated, the weakness of this Merkle construction
 (CVE-2012-2459), therefore repeats them in both trees and is refused by the second check before
-the third is made.
+the witness checks are made. Where a node treats a transaction of 64 bytes as a possible inner
+node of the tree of txids, the size it measures is that of the base form, which is what that
+tree hashes.
 
-A copy without its witnesses (the base form of every transaction) fails the third check as
-soon as the block has one witness. A node gets such a copy when it asks a peer without
+A copy without its witnesses (the base form of every transaction) fails
+`bad-witness-merkle-match` as soon as the block has one witness. A node gets such a copy when it asks a peer without
 `MSG_WITNESS_FLAG`, and from a peer that does not send witnesses.
 
 ## Block limits
@@ -404,10 +441,11 @@ the stored block.
 
 ## RPC, REST and ZMQ
 
-- Every interface that names a transaction names it by its txid, as today. Decoded transactions
+- Every interface that names a transaction names it by its txid, as today. Only where the
+  chain schedules the deployment, decoded transactions
   also show `hash` (the wtxid), `txinwitness` (hex items), `vsize` and `weight`, and their `size`
-  is the total size; mempool entries show `wtxid`. `getblock` shows `strippedsize` and `weight`
-  beside `size`. `getblockstats` gives its fee rates by `vsize`. The ZMQ topics `hashtx` and
+  is the total size; mempool entries show `wtxid`; and `getblock` shows `strippedsize` and
+  `weight` beside `size`. `getblockstats` gives its fee rates by `vsize`. The ZMQ topics `hashtx` and
   `hashtxlock` carry txids.
 - Wherever an interface gives a transaction or a block serialized, it gives it with its
   witnesses: the hex and the binary of RPC and REST, and the raw ZMQ topics (`rawtx`,
@@ -416,9 +454,11 @@ the stored block.
   witness is serialized as it always was, so nothing changes for it, and nothing changes on a
   chain that does not schedule the deployment. A parser of `rawtxlocksig` or `rawchainlocksig`
   has to read the extended form to find the lock that follows the transaction or the block.
-- A caller gives a transaction or a block with its witnesses. Hex that reads both as the
-  extended form and as a transaction without inputs is taken for whichever has valid scripts,
-  and for the extended form where both or neither have.
+- A caller gives a transaction or a block with its witnesses. Hex is read as the extended
+  form and as the base form, and a reading counts where it uses up the whole input. Where both
+  count, the one is taken whose scripts pass a sanity check that needs no other data (every
+  opcode decodes, and no script is longer than 10,000 bytes), and the extended form where both
+  or neither pass.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
   deployment's rule name; `data` is then the extended form, `txid` the txid and `hash` the
   wtxid, as in BIP 145. A template that has such a transaction lists the rule with a leading
