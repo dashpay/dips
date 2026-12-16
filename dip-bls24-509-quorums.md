@@ -42,6 +42,17 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
   - the coinbase payload is version 6 (below);
   - a block may decide the switch height `S`.
 - From `S` the roles pass to the quorums on BLS24-509 (below).
+- A message that names a quorum type of this DIP (a final commitment, a DKG message, a quorum data request, a
+  signature share, a recovered signature, a session announcement) is judged against the node's own tip:
+  - if the network's parameters do not have the type (every type of this DIP on a network that has none), the message
+    gets the verdict of a quorum type the node does not know, as before this DIP;
+  - if the network has the type but it is not enabled for the block after the node's tip (`DEPLOYMENT_PQAI2` is not
+    active there yet, or not any more after a reorganisation), the message is dropped without penalising its sender.
+    Its sender may be ahead of the node, and a node that is behind must not penalise the peers that are ahead of it,
+    or it would cut itself off from them once it has caught up.
+
+  A block is different: one that carries a commitment of a type of this DIP that is not enabled at its parent is
+  invalid, null commitment or not.
 
 ## Curve and scheme
 
@@ -316,7 +327,8 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 - Light clients, Platform and SDKs need: the new type numbers, the 64-byte and 256-byte encodings, `clsigbls24`,
   `isdlock` version 3, commitment versions 5 and 6, coinbase version 6, `mnlistdiff` version 2 and the list entry
   above.
-- Until `A` every message and payload is as before; a version 3 lock or a `clsigbls24` is treated as unknown.
+- Until `A` every message and payload is as before; a version 3 lock or a `clsigbls24` is treated as unknown. A
+  message that names a quorum type of this DIP is judged as Activation says.
 
 ## Test vectors
 
