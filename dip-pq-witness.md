@@ -52,23 +52,37 @@ witnesses are active, for a block, it means that `pqai2` is in force for it.
 signalling. A node refuses to start with chain parameters under which `pqai2` is scheduled
 and `pqai` can never be active.
 
-- On a chain whose parameters do not schedule the deployment, a transaction is never read in
-  the extended form and no rule of this DIP refuses a valid block. A node differs from one
-  without this DIP in its protocol version (70243), in the memory a transaction takes (an
-  empty witness for each input, 24 bytes on a 64-bit machine, and the wtxid, 32 bytes), and
-  in how it refuses one kind of block that is invalid there on every node: a block whose
-  coinbase payload has `merkleRootWitnesses` is checked against that root as it arrives (see
-  [Block commitment](#block-commitment)), and a copy that fails is refused as a mutated copy
-  before the block is refused for its payload version.
-- On a chain that schedules it, the parser reads the extended form from start-up and peers
-  negotiate the relay described under [Peer-to-peer](#peer-to-peer); the consensus rules apply
-  from the first block for which the deployment is active.
+**Every chain.** The consensus rules of this DIP depend on `pqai2` being in force for a block,
+and on nothing else. What the DIP changes outside consensus (how a transaction is read,
+relayed and held, the messages between peers, the interfaces) is the same on every chain, and
+does not depend on whether, or for when, the chain's parameters schedule the deployment.
+Before `pqai2` is in force for the block after a node's tip, the node refuses a transaction
+with a witness (`no-witness-yet`, see [Policy](#policy)) and no block has witnesses. Nothing
+of this DIP is then seen between peers but the protocol version and what peers of that version
+say at the start of a connection.
 
 Whether an EHF deployment is active for a block is known only once the block's parent is
 connected. No rule about a block that arrives needs the answer earlier: a block arrives without
 witnesses (see [Blocks](#blocks)), and nothing of this DIP is checked of it before it is
 connected. The version of its coinbase payload is checked against the deployment when the block
 is connected (`bad-cbtx-version`).
+
+**A node of an earlier version** follows the chain up to the first block for which `pqai2` is
+in force, and refuses that block: to it the coinbase payload, of version 6, has bytes left
+over (`bad-cbtx-payload`). Up to there it has every block, byte for byte as a node of this
+version has it, since a block did not change its form. It is sent no transaction with a
+witness. So before the activation it checks everything that it is sent, and after it nothing:
+it does not follow the chain. A node of this version needs nothing from it that it did not
+need before. It takes blocks from before the activation from it as from any peer. It cannot
+get from it a block for which `pqai2` is in force, which that node refused, nor a witness: a
+peer below 70243 does not know `getwitnesses` and is not asked.
+
+**A node that is upgraded after the activation** holds the first block of the deployment as
+invalid, and its stored copy is the block. It reconsiders the blocks that it holds as invalid
+when it starts, as Dash Core does today, finds that `pqai2` is in force for that block, asks
+peers for its witnesses and goes on. It needs no `-reindex`. Nothing at start looks at stored
+blocks for their witnesses but under rule 3 of [Who needs them](#who-needs-them): only at
+blocks for which `pqai2` is in force.
 
 ## Serialization
 
@@ -592,18 +606,15 @@ witnesses to have a tip at all, and would save nothing.
 
 ## Peer-to-peer
 
-Everything in this section but the protocol version and the rule for a message that does not
-fit one packet of the v2 transport applies on a chain that schedules the deployment; on any
-other chain peers exchange what they exchange without this DIP.
+Everything in this section applies on every chain (see [Activation](#activation)).
 
-- **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version on a chain that
-  schedules the deployment reads and sends witnesses.
+- **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version reads and sends
+  transactions with witnesses, relays by wtxid and knows `getwitnesses` and `witnesses`.
 - **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, as in BIP 144, on `MSG_TX` (1) and
   `MSG_DSTX` (16). A request with the flag is answered in the extended form; without it, in
-  the base form. On a chain that schedules the deployment a node sets the flag towards every
-  peer of version 70243 or later. From a peer below 70243, on any other chain, and on any
-  other inventory type, a block's included, the flag makes an unknown inventory type, which is
-  ignored: there is no extended form of a block to ask for.
+  the base form. A node sets the flag towards every peer of version 70243 or later. From a
+  peer below 70243, and on any other inventory type, a block's included, the flag makes an
+  unknown inventory type, which is ignored: there is no extended form of a block to ask for.
 - **A `dstx` message carries its transaction in the base form**, on every chain: a CoinJoin
   transaction spends and creates pay-to-public-key-hash outputs only, and one that has a
   witness is not a valid CoinJoin broadcast. `MSG_DSTX` with the flag is what the parent of an
@@ -612,10 +623,9 @@ other chain peers exchange what they exchange without this DIP.
 - **Blocks.** `block`, `cmpctblock`, `getblocktxn`, `blocktxn`, `headers` and `merkleblock`
   are what they are without this DIP, with every peer (see [Blocks](#blocks)). A block is asked
   of any peer that has it, whatever its protocol version.
-- **Relay by wtxid** (BIP 339). On a chain that schedules the deployment a node sends
-  `wtxidrelay` (no payload) after `version` and before `verack` to a peer whose version is
-  70243 or later. A `wtxidrelay` that arrives after `verack` disconnects the peer; on a chain
-  that does not schedule the deployment the message is ignored. Two peers that have both sent
+- **Relay by wtxid** (BIP 339). A node sends `wtxidrelay` (no payload) after `version` and
+  before `verack` to a peer whose version is 70243 or later. A `wtxidrelay` that arrives after
+  `verack` disconnects the peer. Two peers that have both sent
   it announce transactions to each other with the inventory type `MSG_WTX` (5) and the wtxid,
   and request them the same way; a `getdata` for `MSG_WTX` is answered with a `tx` message in
   the extended form. From such a peer an announcement as `MSG_TX` is ignored, and from any
@@ -821,7 +831,8 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 - **Nodes that have not upgraded** follow the chain until the first block for which the
   deployment is active and stop there: to them its coinbase payload, of version 6, has bytes
   left over (`bad-cbtx-payload`). This DIP is a hard fork. Such a node is sent blocks as
-  before and no transaction with a witness.
+  before and no transaction with a witness, and once it is upgraded it goes on from the blocks
+  that it has (see [Activation](#activation)).
 - **Signing devices, wallets and libraries.** The forms are those of BIP 141 and BIP 144: an
   input that spends a post-quantum output has an empty `scriptSig`, the txid is the hash of the
   base form, the witnesses follow the outputs, and the wtxid is the hash of the extended form.
