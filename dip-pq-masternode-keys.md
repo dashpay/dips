@@ -63,12 +63,12 @@ None of these is an option.
 - ML-DSA signs in the hedged mode, pure (no pre-hash), with the context `DashPQMN/owner/v1`,
   `DashPQMN/voting/v1` or `DashPQMN/operator/v1`. An ML-DSA key is `KeyGen_internal` of a
   32-byte seed.
-- A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (the IETF draft with SHA-512).
-  In this specification it signs nothing but its proof of possession. A BLS24-509 key never signs
-  a provider transaction: it signs quorums, `mnauth`, governance and CoinJoin only (per the
-  BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the activation of the
-  ECDSA freeze (`ecdsa_freeze`, the post-quantum outputs DIP), whichever comes first, provider
-  transactions are signed with the masternode's lattice keys.
+- A BLS24-509 key is the library's `KeyGen` of a 32-byte seed (draft-irtf-cfrg-bls-signature-07,
+  section 2.3, with SHA-512). In this specification it signs nothing but its proof of possession.
+  A BLS24-509 key never signs a provider transaction: it signs quorums, `mnauth`, governance and
+  CoinJoin only (per the BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the
+  activation of the ECDSA freeze (`ecdsa_freeze`, the post-quantum outputs DIP), whichever comes
+  first, provider transactions are signed with the masternode's lattice keys.
 - **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
 - **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
   `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
