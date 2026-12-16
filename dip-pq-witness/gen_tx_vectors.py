@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Transaction and witness Merkle root test vectors of the DIP "Witnesses for Post-Quantum Spends".
+"""Test vectors of the DIP "Witnesses for Post-Quantum Spends": transactions, witness Merkle
+roots, signature operations of a witness, and a getwitnesses / witnesses exchange.
 
-Builds the transactions from their description with nothing but hashlib and prints
-tx-vectors.json.
+Builds everything from its description with nothing but hashlib and prints tx-vectors.json.
 """
 import hashlib
 import json
@@ -86,7 +86,10 @@ def witness_merkle_root(txs):
 
 
 def leaf_sig_checks(stack):
-    """Signature-check opcodes of the leaf, the item before the last; reading stops at an opcode that does not decode."""
+    """Signature-check opcodes of the leaf, the item before the last.
+
+    Reading stops at the first opcode that does not decode.
+    """
     if len(stack) < 2:
         return 0
     leaf, pos, checks = stack[-2], 0, 0
@@ -175,6 +178,61 @@ def vector_3():
     }
 
 
+def entry(tx):
+    """What a witnesses message carries for one transaction: 0x00, or the input count and each input's witness."""
+    stacks = [witness for _, _, _, witness in tx["vin"]]
+    if not any(stacks):
+        return b"\x00"
+    return compact_size(len(stacks)) + b"".join(ser_witness(stack) for stack in stacks)
+
+
+def msg_getwitnesses(block_hash, first, count):
+    return block_hash + struct.pack("<II", first, count)
+
+
+def msg_witnesses(block_hash, first, entries):
+    return block_hash + struct.pack("<I", first) + compact_size(len(entries)) + b"".join(entries)
+
+
+def with_witnesses(tx, stacks):
+    """The transaction with the witnesses of an entry, as the check of a set attaches them."""
+    return dict(tx, vin=[(h, n, sig, stack) for (h, n, sig, _), stack in zip(tx["vin"], stacks)])
+
+
+def exchange(txs):
+    """A block of a coinbase (index 0, no witness) and the three transactions."""
+    block_hash = sha256(b"block")
+    coinbase_entry = b"\x00"
+    entries = [coinbase_entry] + [entry(tx) for tx in txs]
+    whole = msg_witnesses(block_hash, 0, entries)
+    other = [list(witness) for _, _, _, witness in txs[1]["vin"]]
+    other[0][0] = other[0][0][:-1] + b"\x12"
+    other_tx = with_witnesses(txs[1], other)
+    other_entries = entries[:2] + [entry(other_tx)] + entries[3:]
+
+    def message(name, payload, **more):
+        return dict({"name": name, "size": len(payload), "sha256": sha256(payload).hex(), "hex": payload.hex()}, **more)
+
+    return {
+        "block_hash_serialized": block_hash.hex(),
+        "entries": [e.hex() for e in entries],
+        "messages": [
+            message("getwitnesses for the whole block", msg_getwitnesses(block_hash, 0, 4)),
+            message("witnesses with the four entries", whole,
+                    set_root=witness_merkle_root(txs)[::-1].hex(), set_passes=True),
+            message("getwitnesses for transaction 2 alone", msg_getwitnesses(block_hash, 2, 1)),
+            message("witnesses with the entry of transaction 2", msg_witnesses(block_hash, 2, entries[2:3])),
+            message("witnesses of a peer that does not have them", msg_witnesses(block_hash, 0, [])),
+            message("witnesses with another witness for transaction 2 (last byte of its first item 0x12)",
+                    msg_witnesses(block_hash, 0, other_entries),
+                    wtxid_of_transaction_2=wtxid(other_tx)[::-1].hex(),
+                    set_root=witness_merkle_root([txs[0], other_tx, txs[2]])[::-1].hex(), set_passes=False),
+            message("witnesses whose entry for transaction 3 is one empty witness (does not decode)",
+                    msg_witnesses(block_hash, 0, entries[:3] + [b"\x01\x00"]), decodes=False),
+        ],
+    }
+
+
 def describe(name, tx):
     base = serialize(tx, False)
     extended = serialize(tx, True)
@@ -207,5 +265,6 @@ if __name__ == "__main__":
             {"name": "coinbase and transactions 1, 2 and 3", "root": witness_merkle_root(txs)[::-1].hex()},
         ],
         "witness_sigops": sigop_rows(),
+        "witnesses_exchange": exchange(txs),
     }
     print(json.dumps(vectors, indent=1))

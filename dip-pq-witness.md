@@ -911,7 +911,7 @@ Hashes are shown as RPC shows a txid, byte-reversed.
    The bytes of the three transactions, in the base and in the extended form, and the roots are
    in [`dip-pq-witness/tx-vectors.json`](dip-pq-witness/tx-vectors.json), which
    [`dip-pq-witness/gen_tx_vectors.py`](dip-pq-witness/gen_tx_vectors.py) builds from the
-   descriptions above.
+   descriptions here.
 4. Signature operations of a witness (items in hex, first to last):
 
 | Witness stack | Size | Opcodes | `sigops(w)` |
@@ -965,6 +965,35 @@ Hashes are shown as RPC shows a txid, byte-reversed.
    once and its count after it: `0600 a0000000 11`×32 `22`×32 `03 00`×96 `e803000000000000
    44`×32 `0807060504030201 1817161514131211 24232221 55`×32 `00 00 00000000`. The same
    bytes with one byte removed or added at the end do not read as a payload.
+7. A `getwitnesses` exchange and the check of a set, for a block of a coinbase and the
+   transactions of vectors 1, 2 and 3, at indexes 0 to 3. The block hash is serialized as
+   `SHA256("block")`, `496aca80e4d8f29fb8e8cd816c3afb48d3f103970b3a2ee1600c08ca67326dee`, and
+   the payload of the block's coinbase has the `merkleRootWitnesses` of the last row of the
+   table under vector 3. The entries are `00` for the coinbase; for vector 1, `02`, `00` (its
+   first input has no witness) and the 639 bytes of the witness of its second input, 641
+   bytes; for vector 2, `01` and the 5,836 bytes of its witness, 5,837 bytes; and `00` for
+   vector 3.
+
+| Message | Payload | Size | SHA-256 of the payload |
+|---|---|---|---|
+| `getwitnesses`, whole block | hash, `00000000`, `04000000` | 40 | `1562b147f526bae0b50188c4d114b6a291858e57ba01b696e917afdaf5f38c0d` |
+| `witnesses`, the answer | hash, `00000000`, `04`, the four entries | 6,517 | `8f9505827d9cd004632a685f84ba15663b53f3f334a9d3f04dec5e13a993edb4` |
+| `getwitnesses`, transaction 2 alone | hash, `02000000`, `01000000` | 40 | `32c32d7d9e178a3e78a1c81ded9ef410c7d1b1c4ce4764c6472bc2578abb16a2` |
+| `witnesses`, the answer | hash, `02000000`, `01`, the entry of vector 2 | 5,874 | `f58b40aeb1766600a246ae6bce5c6a2c042907de2930ec79a70b7ce3917622f3` |
+| `witnesses` of a peer that does not have them | hash, `00000000`, `00` | 37 | `59dec5a04102e5a5d1423a0f20cd419208d4a09857cec37146dc7dde9efb61ad` |
+
+   The set of the first answer gives the three transactions the wtxids of vectors 1 to 3 and
+   the root `edded3c8…f232`: it passes. Two answers that an implementation has to refuse:
+
+| Answer to the first request | Size | SHA-256 of the payload | Result |
+|---|---|---|---|
+| the last byte of the first item of vector 2's witness is `0x12` | 6,517 | `ada3cacae3dd93d725eb7940b62283c3830f7a8d39068e296029b9adcd98f4e4` | decodes; the wtxid of transaction 2 is `f7309574…736f` and the root `cd1c06fa…880e`: `bad-witness-merkle-match` |
+| the entry of vector 3 is `01 00`, one empty witness | 6,518 | `3a65c7f4fe311e4582c0b29b894c69898c6839e6fa7de9eaafba57c7228bc172` | does not decode |
+
+   The bytes of all seven payloads and the two hashes in full are in `tx-vectors.json`, from
+   the same generator. An implementation of the two messages has to produce the five payloads
+   of the first table from the three transactions, and its check of a set has to accept the
+   first answer and refuse the two of the second table.
 
 ## Copyright
 
