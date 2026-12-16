@@ -344,14 +344,20 @@ the stored block.
 ## RPC, REST and ZMQ
 
 - Every interface that names a transaction names it by its txid, as today. Decoded transactions
-  also show `hash` (the wtxid), `txinwitness` (hex items), `vsize` and `weight`; mempool entries
-  show `wtxid`. `getblock` shows `strippedsize` and `weight`. `getblockstats` gives its fee rates
-  by `vsize`. The ZMQ topics `hashtx` and `hashtxlock` carry txids.
-- `-rpcserialversion` (default 0): hex from RPC and REST is in the base form; 1 gives the
-  extended form. The base form of a transaction has its txid and not its witnesses: it can be
-  decoded and looked up, and cannot be submitted where an input needs a witness.
-  `-zmqserialversion` (default 0) does the same for the raw ZMQ topics; under 1 a parser of
-  `rawtxlocksig` / `rawchainlocksig` must know the extended form to find the lock that follows.
+  also show `hash` (the wtxid), `txinwitness` (hex items), `vsize` and `weight`, and their `size`
+  is the total size; mempool entries show `wtxid`. `getblock` shows `strippedsize` and `weight`
+  beside `size`. `getblockstats` gives its fee rates by `vsize`. The ZMQ topics `hashtx` and
+  `hashtxlock` carry txids.
+- Wherever an interface gives a transaction or a block serialized, it gives it with its
+  witnesses: the hex and the binary of RPC and REST, and the raw ZMQ topics (`rawtx`,
+  `rawblock`, `rawtxlock`, `rawtxlocksig`, `rawchainlock`, `rawchainlocksig`,
+  `rawinstantsenddoublespend`). There is no option for the base form. A transaction without a
+  witness is serialized as it always was, so nothing changes for it, and nothing changes on a
+  chain that does not schedule the deployment. A parser of `rawtxlocksig` or `rawchainlocksig`
+  has to read the extended form to find the lock that follows the transaction or the block.
+- A caller gives a transaction or a block with its witnesses. Hex that reads both as the
+  extended form and as a transaction without inputs is taken for whichever has valid scripts,
+  and for the extended form where both or neither have.
 - `getblocktemplate` includes transactions with witnesses only for a client that sends the
   deployment's rule name; `data` is then the extended form, `txid` the txid and `hash` the
   wtxid, as in BIP 145. A template that has such a transaction lists the rule with a leading
@@ -423,6 +429,9 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
   coinbase output carries a commitment, and there is no reserved value.
 - **Light clients** ask without the flag and get the base form. A client that announces
   protocol version 70243 and does not send `wtxidrelay` is announced transactions by txid.
+- **Software that reads RPC, REST or ZMQ** has to read the extended form before the deployment
+  is active on its network: a parser that does not know it takes the marker for an input count
+  of zero and misreads what follows. The decoded forms of RPC and REST need no parser.
 - **Platform** reads txids, outputs and asset lock proofs, none of which changes. The
   transaction of an asset lock proof may be given in the base form.
 
