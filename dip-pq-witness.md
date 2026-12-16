@@ -65,10 +65,10 @@ and `pqai` can never be active.
   from the first block for which the deployment is active.
 
 Whether an EHF deployment is active for a block is known only once the block's parent is
-connected. No rule about a block that arrives needs the answer earlier. A block says with the version of its
-coinbase payload whether it commits to witnesses; a copy of the block is checked against that
-commitment as it arrives; and the version itself is checked against the deployment when the
-block is connected (`bad-cbtx-version`).
+connected. No rule about a block that arrives needs the answer earlier: a block arrives without
+witnesses (see [Blocks](#blocks)), and nothing of this DIP is checked of it before it is
+connected. The version of its coinbase payload is checked against the deployment when the block
+is connected (`bad-cbtx-version`).
 
 ## Serialization
 
@@ -152,6 +152,21 @@ same effect. A copy can be invalid for its witness while another is valid, so:
   signer can make. ML-DSA-65 and SLH-DSA signing are randomized, so the signer itself makes a
   different witness each time it signs.
 
+## Blocks
+
+A block is sent and stored as it is without this DIP. A `block` message, the prefilled
+transactions of a `cmpctblock` message, a `blocktxn` message and a block in a block file have
+every transaction in the base form, on every chain and towards every peer; a reader of them
+never reads the extended form. The witnesses of a block's transactions are not part of the
+block as it travels or is kept. The block commits to them (see
+[Block commitment](#block-commitment)), and a node that needs them gets them apart (see
+[The witnesses of a block](#the-witnesses-of-a-block)).
+
+So a block is at most `S` bytes, the block size limit of [Block limits](#block-limits): at
+most 8,000,000 bytes at the ceiling of the adaptive block size limit, as without this DIP.
+The limit on the length of a message (9 MiB), the bound on a stored block, the block and undo
+files and the transaction index, whose offsets are into the base form, stay what they are.
+
 ## Block commitment
 
 While this DIP is in force the coinbase payload version MUST be 6 (`bad-cbtx-version`
@@ -174,48 +189,37 @@ the payload of a coinbase of type 5; a payload shorter than that has no version.
 block in block order: 32 zero bytes for the coinbase, the wtxid for every other transaction. A
 block whose only transaction is the coinbase has a root of 32 zero bytes. The coinbase is a
 transaction of type 5, has no witness, and its txid, which the header's Merkle root commits to,
-covers the payload: so the block hash commits to every witness in the block, and to the quorum
-signing fields of its asset unlocks a second time (the field `merkleRootAssetUnlocks` of version
-4 is unchanged).
+covers the payload: so the block hash commits to the witness of every transaction of the
+block, although the block does not carry them, and to the quorum signing fields of its asset
+unlocks a second time (the field `merkleRootAssetUnlocks` of version 4 is unchanged).
 
-**Checks on a copy of a block.** They need nothing but the copy, are made before anything else
-is looked at, and say nothing about the block:
+**Checks on a copy of a block.** They are the checks of today and this DIP adds none: a copy
+of a block has no witnesses. They need nothing but the copy, are made before anything else is
+looked at, and say nothing about the block:
 
 | Check | Reject reason |
 |---|---|
 | the header's Merkle root is that of the txids | `bad-txnmrklroot` |
 | no node of that tree is a duplicate of its sibling | `bad-txns-duplicate` |
 | where the coinbase payload has `merkleRootAssetUnlocks` (version 4 or later), it equals the root over the instance hashes of the copy's asset unlocks (DIP-0027) | `bad-cbtx-assetunlockmerkleroot` |
-| where the coinbase payload has `merkleRootWitnesses`, it equals the root computed from the copy | `bad-witness-merkle-match` |
-| where the version of the payload is below 6, or the coinbase has no payload with a version, no transaction of the copy has a witness | `unexpected-witness` |
-
-The last two are the witness checks. Neither is made of a copy whose payload has version 6 or
-later and does not read in full: such a block is invalid for its payload on every node when it
-is connected (`bad-cbtx-payload`), and no copy of it is valid, since the header fixes the
-coinbase. From version 6 on `merkleRootAssetUnlocks` repeats what `merkleRootWitnesses`
-covers; it keeps its place in the payload and is still checked.
 
 A copy that fails one of them is not the block: it is refused, the block is not marked
 invalid, and it is fetched again. The peer that sent it is penalised as for any block whose
-bytes do not match its header, whether or not it was asked for the block, with two
-exceptions: a peer whose compact block could not be completed into such a copy, and a peer
-that this node asked for the block without `MSG_WITNESS_FLAG` and whose copy fails only the
-witness checks. In both cases the block is requested whole, with the flag, from a peer of
-protocol version 70243 or later. A copy that passes is the block byte for byte,
-so every other failure, of this DIP or any other, is a property of the block hash. The one
-exception is a copy whose payload has version 6 or later and does not read in full: it passes
-with whatever witnesses it has, and the block is invalid on every node.
+bytes do not match its header, whether or not it was asked for the block; a peer whose compact
+block could not be completed into such a copy is not, and the block is then requested whole. A
+copy that passes is the block byte for byte, so every other failure that needs no witness, of
+this DIP or any other, is a property of the block hash. From version 6 on
+`merkleRootAssetUnlocks` repeats what `merkleRootWitnesses` covers; it keeps its place in the
+payload and is still checked.
 
-The witness tree has one leaf for each transaction, in the order of the tree of txids. A copy
-in which a run of transactions is repeated, the weakness of this Merkle construction
-(CVE-2012-2459), therefore repeats them in both trees and is refused by the second check before
-the witness checks are made. Where a node treats a transaction of 64 bytes as a possible inner
-node of the tree of txids, the size it measures is that of the base form, which is what that
-tree hashes.
-
-A copy without its witnesses (the base form of every transaction) fails
-`bad-witness-merkle-match` as soon as the block has one witness. A node gets such a copy when it asks a peer without
-`MSG_WITNESS_FLAG`, and from a peer that does not send witnesses.
+`merkleRootWitnesses` is not checked of a copy of a block. It is checked of the witnesses of
+the block, as a set, when a node has them (see
+[The witnesses of a block](#the-witnesses-of-a-block)). The witness tree has one leaf for each
+transaction of the block, and the block, which has passed the checks above, fixes their number
+and order: the weakness of this Merkle construction (CVE-2012-2459), a run of leaves that is
+repeated, cannot be used on the witness tree. Where a node treats a transaction of 64 bytes as
+a possible inner node of the tree of txids, the size it measures is that of the base form,
+which is what that tree hashes.
 
 ## Block limits
 
@@ -241,11 +245,7 @@ adaptive block size limit counts a size above the limit as the limit (`x = min(c
 control + buffer)`), so such a block is valid and the block after it is held to the state that
 follows a full block.
 
-A block serializes to less than `4 × S` bytes, since every byte outside the witnesses weighs
-four: less than 8,000,000 bytes at `S` = 2,000,000, 16,000,000 at `S` = 4,000,000 and
-32,000,000 at the ceiling of 8,000,000. A block full of post-quantum payments of one input and
-one output comes to about `3.8 × S`. A block or transaction that breaks more than one of these
-limits is refused for either.
+A block or transaction that breaks more than one of these limits is refused for either.
 
 ### Signature operations of a witness
 
@@ -309,24 +309,20 @@ other chain peers exchange what they exchange without this DIP.
 
 - **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version on a chain that
   schedules the deployment reads and sends witnesses.
-- **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, as in BIP 144, on `MSG_TX` (1), `MSG_DSTX`
-  (16) and `MSG_BLOCK` (2). A request with the flag is answered in the extended form; without
-  it, in the base form. On a chain that schedules the deployment a node sets the flag towards
-  every peer of version 70243 or later. From a peer below 70243, and on any other chain, the
-  flag makes an unknown inventory type, which is ignored.
+- **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, as in BIP 144, on `MSG_TX` (1) and
+  `MSG_DSTX` (16). A request with the flag is answered in the extended form; without it, in
+  the base form. On a chain that schedules the deployment a node sets the flag towards every
+  peer of version 70243 or later. From a peer below 70243, on any other chain, and on any
+  other inventory type, a block's included, the flag makes an unknown inventory type, which is
+  ignored: there is no extended form of a block to ask for.
 - **A `dstx` message carries its transaction in the base form**, on every chain: a CoinJoin
   transaction spends and creates pay-to-public-key-hash outputs only, and one that has a
   witness is not a valid CoinJoin broadcast. `MSG_DSTX` with the flag is what the parent of an
   orphan is requested with; the answer is the `dstx` message where the parent is a CoinJoin
   broadcast, and a `tx` message in the extended form otherwise.
-- **Whom a block is asked of.** A peer of 70243 or later is asked with the flag. A peer below
-  70243 is asked for a block, without the flag, only while witnesses are not active for the
-  block after the node's tip; once they are, they are for every later block, and blocks are
-  asked of peers of 70243 or later only. A copy that the node asked a peer for without the
-  flag, and that fails the witness checks of [Block commitment](#block-commitment), is not
-  held against that peer: the node then knows that the block commits to witnesses, and asks
-  only peers of 70243 or later for it and for the blocks that build on it. Every other copy
-  that fails those checks, one that was not asked for included, is held against its sender.
+- **Blocks.** `block`, `cmpctblock`, `getblocktxn`, `blocktxn`, `headers` and `merkleblock`
+  are what they are without this DIP, with every peer (see [Blocks](#blocks)). A block is asked
+  of any peer that has it, whatever its protocol version.
 - **Relay by wtxid** (BIP 339). On a chain that schedules the deployment a node sends
   `wtxidrelay` (no payload) after `version` and before `verack` to a peer whose version is
   70243 or later. A `wtxidrelay` that arrives after `verack` disconnects the peer; on a chain
@@ -343,65 +339,22 @@ other chain peers exchange what they exchange without this DIP.
   InstantSend lock are known by their txid only.
 - **Peers below 70243:** a transaction with a witness is neither announced nor sent to them
   (a request for it is answered `notfound`), unless the peer has loaded a bloom filter, in
-  which case it gets the base form. Blocks are served to them in the base form; a
-  `getblocktxn` that asks for a transaction with a witness is answered with the block in the
-  base form.
-- **`cmpctblock`, `blocktxn`** (BIP 152 version 2). On a chain that schedules the deployment a
-  node sends `sendcmpct` with version 2, and with no other version, to a peer of 70243 or
-  later, and ignores a `sendcmpct` with another version from such a peer; with every other
-  peer version 1 is used as before. Under version 2 prefilled transactions and `blocktxn` are
-  in the extended form. Short ids are computed from the wtxid under either version, so a
-  transaction that a node holds with other witnesses than the block's does not match and is
-  requested. A block that is filled in from a compact block is put to the checks on a copy of
-  a block; if it fails one, the block is requested whole, with the flag, from a peer of 70243
-  or later, which need not be the peer that sent the compact block, and no peer is penalised.
-  A `blocktxn` is read only from a peer that was asked for transactions of the block.
-- **Reading `block` and `cmpctblock`.** A node reads the header of such a message first. It
-  reads the rest only where it asked this peer for the block, or where it accepts the header
-  as it accepts one of a `headers` message: its parent is known, its difficulty is the required
-  one, and it is not below a checkpoint.
+  which case it gets the base form. Nothing about blocks differs for them.
+- **Compact blocks** (BIP 152) keep their version, 1, with every peer: there is no version 2,
+  and prefilled transactions and `blocktxn` are in the base form.
 - **Light clients.** `merkleblock` proves txids, and the transactions sent with it are in the
   base form. `mnlistdiff` carries the coinbase, which has no witness, with its proof against the
   header. A client that follows txids alone learns what a transaction spends and creates and
   that it is in a block, as today; it does not learn the witnesses, and cannot check them.
-- **Message length.** On a chain that does not schedule the deployment the limit on the length
-  of a message stays what it is, `L0` (9 MiB). On a chain that schedules it a message may be up
-  to `L` bytes: the largest block, `4 × S_max` bytes with `S_max` the ceiling of the adaptive
-  block size, plus 1 MiB for what a message puts around a block, rounded up to a whole MiB.
-  With the ceiling of 8,000,000 bytes `L` is 32 MiB (33,554,432 bytes), which is also the most
-  a serialized object may have; a ceiling of 4,000,000 bytes would give 17 MiB. A message
-  longer than `L0` is sent only as a `block` or `blocktxn` message that answers a request:
-  software that sends blocks without being asked announces a block of that length first. A
-  node accepts a longer message only from a peer that owes it an answer, and one for each
-  answer owed. It counts, for each peer, every block that it asks that peer for (`getdata`)
-  and every request for transactions of a block (`getblocktxn`). A longer message takes one
-  off the count when its length arrives; so does an answer that is not longer, a `notfound`
-  for that block, and the passing of the time after which the node disconnects a peer that has
-  not answered. A request that the node no longer needs, because the block has come from
-  elsewhere, stays on the count for the rest of that time, so the answer that is on its way is
-  still accepted; an answer that begins later is not. A longer message from a peer whose count
-  is zero disconnects the peer without a penalty. So does a longer message that does not
-  answer an outstanding request for its block by its type and the block's hash: a `block`
-  answers a request for that block, whole or compact, or for its transactions, and a
-  `blocktxn` answers a request for its transactions. A longer `cmpctblock` answers nothing. A
-  longer packet of the v2 transport that is a decoy, and a longer message that the transport
-  cannot deliver, disconnect the peer as well. A node may stop counting the requests to one
-  peer beyond a bound well above what an exchange with an honest peer needs. Both transports
-  give the length of a message before its body, and buffer a message as its bytes arrive.
-  Over the v2 transport a message whose contents do not fit one packet of BIP 324 (16,777,215
-  bytes) is not sent: the connection is closed. A sender applies this on every chain; no
-  message that a node sends without this DIP comes near that length.
-- **Witness bytes of a message:** a node may stop reading a `block`, `cmpctblock` or `blocktxn`
-  message once the witnesses in it come to more than `4 × S_max` bytes (32,000,000), the weight
-  of the largest block, and a `tx` message once they come to more than 400,000 bytes,
-  and treat it as a message that does not decode. The count is of each input's serialized
-  witness, without marker and flag, which is less than the rules above count, so nothing they
-  allow is refused. An item of a witness may
-  be a single byte in a message and takes more than that in memory. For that reason a node may
-  decline to keep a compact block whose prefilled transactions take more memory than the
-  largest block takes in a message, and request the block instead.
-- No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
-  serves every block it has with its witnesses.
+- **Message length.** The limit on the length of a message stays what it is (9 MiB), on every
+  chain, and no message of this DIP comes near one packet of the v2 transport of BIP 324
+  (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes) and a `tx`
+  message.
+- **Witness bytes of a message:** a node may stop reading a `tx` message once the witnesses in
+  it come to more than 400,000 bytes, and treat it as a message that does not decode. The
+  count is of each input's serialized witness, without marker and flag, which is less than the
+  rules above count, so nothing they allow is refused. An item of a witness may be a single
+  byte in a message and takes more than that in memory.
 
 ## InstantSend and ChainLocks
 
@@ -425,31 +378,6 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   removed by its txid, the lock applies to the block, and the wallet keeps one record.
 - A ChainLock names a block hash, which commits to the witnesses of the block. A transaction is
   final with the witnesses that a ChainLocked block has for it.
-
-## Storage and pruning
-
-A block is stored in `blk?????.dat` in the extended form, as it travels to a peer that asks for
-witnesses; a block without witnesses is stored byte for byte as before. Undo data, the
-transaction index (its offsets count the extended form), `-reindex` and `-reindex-chainstate`
-read it as it is. A record may be up to `4 × S_max` bytes (32,000,000), or `S_max` where the
-deployment is not scheduled. Only a copy that passed the checks on a copy of a block is stored,
-so a stored copy that fails them when it is read is a damaged block file: the node stops, and
-`-reindex` makes it fetch the block again. Software from before this DIP refuses the first block
-for which the deployment is active, marks it invalid, and stores it and what it is sent after
-it in the base form; a node that is upgraded after that point has such copies, and needs
-`-reindex`. Dash Core looks, each time it starts and before it reconsiders any block, at the
-stored copy of every block that it has as invalid, and stops if one fails the witness check
-and has no witness at all, with an error that says that the block was stored by a version
-without witnesses and that `-reindex` fetches it again. That finds the first such block. A
-block that was stored above it is not marked, and is met when it is read to be connected: the
-node stops with the same error. A pruned node cannot rebuild from its block files, so
-`-reindex` makes it download the chain again.
-
-`-prune` drops old blocks with their witnesses; there is no way to keep a block and drop its
-witnesses. A node that did so could still check and serve headers, txids, Merkle proofs and the
-base form, and could neither check the scripts of those blocks again nor serve them to a node
-that validates. A peer that does not ask for witnesses is sent the base form, serialized from
-the stored block.
 
 ## RPC, REST and ZMQ
 
@@ -528,9 +456,8 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 
 - **Nodes that have not upgraded** follow the chain until the first block for which the
   deployment is active and stop there: to them its coinbase payload, of version 6, has bytes
-  left over (`bad-cbtx-payload`). This DIP is a hard fork. Such a node is sent blocks and
-  transactions in the base form, is not asked for blocks by upgraded nodes once witnesses are
-  active for them, and needs `-reindex` once it is upgraded (see Storage and pruning).
+  left over (`bad-cbtx-payload`). This DIP is a hard fork. Such a node is sent blocks as
+  before and no transaction with a witness.
 - **Signing devices, wallets and libraries.** The forms are those of BIP 141 and BIP 144: an
   input that spends a post-quantum output has an empty `scriptSig`, the txid is the hash of the
   base form, the witnesses follow the outputs, and the wtxid is the hash of the extended form.
