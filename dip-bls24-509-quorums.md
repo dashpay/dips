@@ -253,12 +253,16 @@ signature until then, has none until its node holds the key.
 |---|---|
 | InstantSend lock (`isdlock`) | version 3: the fields of version 1 with a 64-byte signature |
 | ChainLock | message `clsigbls24`: height (4), block hash (32), scheme id 1, the signature as a byte string |
-| Batched signature shares | message `qbsigs24`, 64-byte shares |
+| Batched signature shares | message `qbsigs24`: the layout of `qbsigs` with 64-byte shares |
 | `qsigshare`, `qsigrec`, DKG messages, `qdata` | unchanged messages; the LLMQ type says the curve, sizes follow |
 | EHF signal | version 2, 64-byte signature |
 | Asset unlock | version 3: scheme id 1 and the proof as a byte string; the txid excludes the proof |
 | Final commitment | versions 5 and 6 (above) |
 | `mnlistdiff` | version 2 when a ChainLock signature in `quorumsCLSigs` is of this curve: each entry carries scheme id and signature as a byte string |
+
+A batch of signature shares names the signing session that `qsigsesann` announced, not the quorum type, so the
+message says the size of its shares: `qbsigs` carries the shares of sessions of BLS12-381 types and `qbsigs24` those
+of BLS24-509 types. A batch for a session of the other curve is refused.
 
 Sign hashes and request ids are those of DIP-6/7/8 unchanged:
 `signHash = SHA256d(llmqType ‖ quorumHash ‖ requestId ‖ msgHash)`. The `llmqType` byte is what separates two
