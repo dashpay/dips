@@ -461,6 +461,46 @@ or not they checked that field.
    takes blocks alone, and from there on a block and its witnesses, which may come from
    different peers.
 
+### Keeping witnesses
+
+- **Storage.** A node stores the witnesses of a block apart from the block, once they have
+  passed the check of a set, as the entries that a `witnesses` message carries. Dash Core
+  writes them to files of their own beside the undo files, one record for a block, and serves
+  a run of transactions from a record without reading the block. A stored set that fails the
+  check when it is read is damage to that file: the node drops the record and asks a peer for
+  the witnesses again. The block file is not involved.
+- **Dropping.** Witnesses are dropped on their own, by the depth of their block, and never
+  those of the last 288 blocks of the node's chain. Dash Core keeps the witnesses of 288 blocks
+  unless it is told to keep more, or all. Dropping the witnesses of a block does not touch the
+  block: the node still checks and serves its header, its txids, Merkle proofs and the block
+  itself. It cannot check the scripts of the block again, cannot give its witnesses to a peer,
+  and cannot return its transactions to the mempool. `-prune` drops the witnesses of a block
+  with the block.
+- **Service bit** `NODE_WITNESS` (bit 3, `1 << 3`): the node has, and gives, the witnesses of
+  every block that it serves and for which `pqai2` is in force. A node that keeps fewer does
+  not set it, and answers for the blocks whose witnesses it has.
+- **Masternodes** keep the witnesses of every block from their **retention point** on: the
+  block that the release they run has as its default for `-assumevalid`, or the first block
+  for which `pqai2` is in force where that one is later. A node that starts from nothing
+  checks scripts, by default, from that block on; so every witness that such a node needs is
+  on every masternode of the same release, and each release moves the point forward. The
+  software's masternode mode enforces this, not consensus, and nothing checks it of a
+  masternode from outside. A node that needs witnesses of blocks deeper than 288 asks
+  masternodes, which it knows from the masternode list, and peers that set `NODE_WITNESS`.
+- **Older witnesses.** The witnesses of a block below the retention point of every release in
+  use are kept only by nodes that choose to keep them. A node that is to check the scripts of
+  such a block, because it was told not to assume any block valid, needs one of those nodes;
+  where no peer gives the witnesses of a block, the block can be connected only without them.
+- **Reorganisation.** The transactions of a block that is disconnected return to the mempool
+  with their witnesses, which the node has for the last 288 blocks. Where it does not have the
+  witnesses of a disconnected block (it connected the block without them), a transaction that
+  needs one is not returned: a copy that lacks a witness is not valid. It reaches the node
+  again from a peer or in a block.
+- **`-reindex`** rebuilds the block index from the block files as today, and finds the stored
+  witnesses again by the block hash of each record. `-reindex-chainstate` connects the blocks
+  again and needs for each what rules 1 to 3 need: a node that has dropped the witnesses of a
+  block whose scripts it checks asks peers for them again.
+
 ## Policy
 
 - Fee rates and package limits use `vsize`; a transaction's size for fees is
@@ -537,14 +577,17 @@ other chain peers exchange what they exchange without this DIP.
   that it is in a block, as today; it does not learn the witnesses, and cannot check them.
 - **Message length.** The limit on the length of a message stays what it is (9 MiB), on every
   chain, and no message of this DIP comes near one packet of the v2 transport of BIP 324
-  (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes) and a `tx`
-  message.
+  (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes), a
+  `witnesses` message (4,000,041 bytes) and a `tx` message (a transaction within the weight
+  limit has less than 1,600,000 bytes).
 - **Witness bytes of a message:** a node may stop reading a `tx` message once the witnesses in
   it come to more than `100,000 × F` bytes (1,600,000), which is more than a transaction within
   the weight limit has, and treat it as a message that does not decode. The
   count is of each input's serialized witness, without marker and flag, which is less than the
-  rules above count, so nothing they allow is refused. An item of a witness may be a single
-  byte in a message and takes more than that in memory.
+  rules above count, so nothing they allow is refused. It may stop reading a `witnesses`
+  message once its entries come to more than 4,000,000 bytes. An item of a witness may be a
+  single byte in a message and takes more than that in memory, which is what the limit of 100
+  items bounds; a node may keep a set as the bytes that it arrived in until it checks scripts.
 
 ## InstantSend and ChainLocks
 
