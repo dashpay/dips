@@ -16,7 +16,7 @@ The spending data of a post-quantum output (signature, leaf script, control bloc
 per-input witness, in the form of BIP 141 and BIP 144: the input's `scriptSig` is empty, the
 transaction id does not cover the witness, and a second id, the wtxid, does. A block commits to
 the witnesses of its transactions with a Merkle root over their wtxids in the coinbase payload.
-Witness bytes count a quarter towards block size and fee size and are counted against the
+Witness bytes count a sixteenth towards block size and fee size and are counted against the
 block's signature operations. Transactions are announced between peers by wtxid (BIP 339) and
 compact blocks use it (BIP 152 version 2).
 
@@ -88,7 +88,7 @@ byte after it, the flags, is not zero, and refuses flags other than `0x01` and a
 in which no input has a witness, except that **a transaction of type 5, 6, 7 or 9 is never read or
 written in the extended form, at any version** (these types have no spending inputs; an asset
 unlock with one output is otherwise byte for byte a marker and a flag). A parser refuses a
-witness of more than 1,000 items at its count, before reading the items. This is where that
+witness of more than 100 items at its count, before reading the items. This is where that
 limit is enforced: a transaction with such a witness does not decode, so it is no transaction
 to a node, and a block that contains one is no block: the message does not decode, and no
 block is marked invalid for it.
@@ -106,8 +106,18 @@ A transaction has two ids:
   transaction but one with a witness and an asset unlock of payload version 2 or later, for
   which it is what DIP-0027 calls the instance hash.
 
-Base size is the size of the base form; total size the size of the form in which the
-transaction is held. `weight = 3 × base size + total size`; `vsize = ceil(weight / 4)`.
+Base size is the size of the base form; total size is the size of the extended form where the
+transaction has a witness, and the base size otherwise. A byte of a witness counts as `1 / F`
+of a byte, where **the witness discount `F` is 16**:
+
+```
+weight = (F − 1) × base size + total size = 15 × base size + total size
+vsize  = ceil(weight / F)
+```
+
+Three limits of this DIP are multiples of `F`, so that each keeps its meaning in virtual
+bytes whatever the discount: the weight of a block (`F × S`), the weight of a transaction
+(`100,000 × F`) and the witness bytes that count as one signature operation (`100 × F`).
 
 ## Witness inputs
 
@@ -123,9 +133,10 @@ spent through a witness. No other output is.
   input of a transaction of type 5, 6, 7 or 9 has one. So a third party cannot attach a witness
   to an input that does not need one.
 - **Limits:** an item of a witness has at most 16,225 bytes, and a witness at most 100,000
-  bytes serialized (`bad-witness-size`); it has at most 1,000 items, which the parser enforces
-  (see Serialization). The post-quantum outputs DIP limits the leaf script and
-  the initial stack further (8,000 bytes), after its upgrade hooks.
+  bytes serialized (`bad-witness-size`); it has at most 100 items, which the parser enforces
+  (see Serialization): an item of one byte takes far more than a byte of memory, and no leaf
+  that this DIP or the post-quantum outputs DIP knows needs more. That DIP limits the leaf
+  script and the initial stack further (8,000 bytes), after its upgrade hooks.
 - **Validation budget:** the budget of the post-quantum outputs DIP is, for an input with a
   witness `w`, `50 + size of ser(w)`, where `ser(w)` is the witness as serialized above.
 
@@ -225,22 +236,34 @@ which is what that tree hashes.
 
 For the block after `prev`, with `S` the block size limit (2,000,000 bytes, or the adaptive
 limit where that is active). Once witnesses are active, `S` is in units of virtual size: a
-block's virtual size is `weight / 4`, and it is what the block size check measures against `S`.
+block's virtual size is `weight / F`, and it is what the block size check measures against `S`.
 The size a coinbase reports for the adaptive block size (`blockSizeCounted`) is a virtual size too.
+
+The base size of a block is its size as a `block` message has it: the header, the transaction
+count and the base form of each transaction. Its total size is that plus, for each transaction
+with a witness, what the extended form adds: the marker, the flag and the witnesses. Its
+weight is `(F − 1) × base size + total size`, as for a transaction.
 
 | Rule | Limit | Reject reason |
 |---|---|---|
-| block weight, which is the block's virtual size against `S` | `4 × S` (8,000,000) | `bad-blk-length` |
+| block weight, which is the block's virtual size against `S` | `F × S` (32,000,000 at `S` = 2,000,000, 128,000,000 at the ceiling) | `bad-blk-length` |
 | transaction base size | 100,000 bytes | `bad-txns-oversize` |
-| transaction weight | 400,000 | `bad-txns-overweight` |
-| signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below | `bad-blk-sigops` |
+| transaction weight | `100,000 × F` (1,600,000) | `bad-txns-overweight` |
+| signature operations | today's limit (`S / 50`, 40,000 at `S` = 2,000,000), counting the witnesses as below | `bad-blk-sigops` |
 
 There is no limit on the witness bytes of a block other than its weight. A block's virtual size
-is at most `S`, and its base size, which is never larger, stays within `S` too.
-`blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / 4)` each,
+is at most `S`, and its base size, which is never larger, stays within `S` too: this is the
+bound of [Blocks](#blocks). Its witnesses come to less than `F × S` bytes: 32,000,000 at `S` =
+2,000,000 and 128,000,000 at the ceiling of 8,000,000. A block full of payments with one
+ML-DSA-65 input and two outputs (137 bytes and 5,277 bytes of witness each, 467 virtual bytes)
+has about `0.29 × S` bytes of block and `11.3 × S` bytes of witnesses. The weight limit of a
+transaction is the weight of a transaction of 100,000 bytes that has no witness, so every
+transaction that is valid by its size without this DIP stays valid.
+
+`blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / F)` each,
 of the block's transactions other than the coinbase. Each is rounded up on its own and the block's
-virtual size once, so the sum can exceed the block's virtual size, and `S`, by up to three quarters
-of a byte for each transaction with a witness. Nothing bounds it by `S`: the state transition of the
+virtual size once, so the sum can exceed the block's virtual size, and `S`, by up to fifteen
+sixteenths of a byte for each transaction with a witness. Nothing bounds it by `S`: the state transition of the
 adaptive block size limit counts a size above the limit as the limit (`x = min(counted × 256,
 control + buffer)`), so such a block is valid and the block after it is held to the state that
 follows a full block.
@@ -254,7 +277,7 @@ active, add:
 
 ```
 sigops(w) = number of signature-check opcodes in the leaf (0xac, 0xad and 0xbc to 0xbf)
-          + floor(size of ser(w) / 400)
+          + floor(size of ser(w) / (100 × F))        (100 × F = 1,600)
 ```
 
 1. The **leaf** is the item before the last, whatever the control block says: also for a leaf
@@ -266,11 +289,21 @@ sigops(w) = number of signature-check opcodes in the leaf (0xac, 0xad and 0xbc t
    apply to the count.
 3. Nothing is added for an input that spends any other output.
 
-This holds the verification work of witnesses in a block to about today's limit: a leaf has no
-loops and no multi-signature opcodes, and every non-ECDSA signature is longer than the 520
-bytes a stack copy allows, so its work is paid for in bytes (SLH-DSA-SHA2-128s, the dearest
-per byte, needs one ECDSA verification's work per about 400 bytes, the same 400 that count as one
-signature operation; ML-DSA-65 per 751).
+The second term charges the bytes of a witness one signature operation for each 100 virtual
+bytes, half of what the limit gives a block (one for each 50 bytes of `S`), whatever the
+discount. A block that is full of witnesses spends half of its signature operations on their
+bytes; a payment with one ML-DSA-65 signature counts 4 and one with an SLH-DSA-SHA2-128s
+signature 5. With fewer bytes to an operation the count, and not the block size, would limit
+the number of post-quantum payments in a block.
+
+The count does not hold the work of verifying a block to that of `S / 50` ECDSA checks. A leaf
+has no loops and no multi-signature opcodes, and every post-quantum signature is longer than
+the 520 bytes a stack copy allows, so each check needs a signature of its own in the witness
+and the work of a witness is bounded by its bytes: SLH-DSA-SHA2-128s, the dearest per byte,
+needs one ECDSA verification's work per about 400 bytes, ML-DSA-65 per 751. A block at the
+limit whose witnesses are all SLH-DSA-SHA2-128s signatures therefore takes about twice the
+work of a block of `S / 50` ECDSA checks, and about 2.4 times with the ECDSA checks that its
+count still leaves room for.
 
 ## Policy
 
@@ -351,7 +384,8 @@ other chain peers exchange what they exchange without this DIP.
   (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes) and a `tx`
   message.
 - **Witness bytes of a message:** a node may stop reading a `tx` message once the witnesses in
-  it come to more than 400,000 bytes, and treat it as a message that does not decode. The
+  it come to more than `100,000 × F` bytes (1,600,000), which is more than a transaction within
+  the weight limit has, and treat it as a message that does not decode. The
   count is of each input's serialized witness, without marker and flag, which is less than the
   rules above count, so nothing they allow is refused. An item of a witness may be a single
   byte in a message and takes more than that in memory.
@@ -405,7 +439,7 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   `!`, as one that a client has to know to use the template. The coinbase payload of the
   template has `merkleRootWitnesses` for the template's transactions; a client that changes the
   transactions computes it again from the `hash` of each. `sizelimit` bounds the virtual size of
-  the block (`weightlimit / 4`); `weightlimit` is given where witnesses are active for the block.
+  the block (`weightlimit / F`); `weightlimit` is given where witnesses are active for the block.
 - The calls that sign or combine a transaction read the extended form. A combiner takes
   witnesses only from copies of the same transaction (equal txids) and, for an input, keeps the
   witness of the first copy that has one.
@@ -413,7 +447,7 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   in BIP 174; such an input has no final scriptSig, and an extractor puts the witness on the
   input. A PSBT may give the output that an input spends in `PSBT_IN_WITNESS_UTXO` (`0x01`)
   where that output is spent through a witness. A final witness is read with the limits of a
-  witness in a transaction: at most 1,000 items, and at most 400,000 bytes over the final
+  witness in a transaction: at most 100 items, and at most 1,600,000 bytes over the final
   witnesses of all inputs; a combiner fails where two PSBTs have different final witnesses for
   an input or where its result would have more bytes. The unsigned transaction of a PSBT has
   empty scriptSigs and no witnesses. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form;
