@@ -507,9 +507,9 @@ or not they checked that field.
   into force above that block, this is every block that has witnesses. A node that starts
   from nothing checks scripts, by default, above that block; so every witness that such a
   node needs is on every masternode of the same release, and each release moves the point
-  forward. The
-  software's masternode mode enforces this, not consensus, and nothing checks it of a
-  masternode from outside. A node that needs witnesses of blocks deeper than 288 asks
+  forward. The software's masternode mode enforces this, not consensus, and nothing checks it
+  of a masternode from outside. A node that starts as a masternode without some of these
+  witnesses asks peers for them. A node that needs witnesses of blocks deeper than 288 asks
   masternodes, which it knows from the masternode list, and peers that set `NODE_WITNESS`.
 - **Older witnesses.** The witnesses of a block below the retention point of every release in
   use are kept only by nodes that choose to keep them. A node that is to check the scripts of
