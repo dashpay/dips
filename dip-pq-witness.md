@@ -15,17 +15,21 @@
 The spending data of a post-quantum output (signature, leaf script, control block) is a
 per-input witness, in the form of BIP 141 and BIP 144: the input's `scriptSig` is empty, the
 transaction id does not cover the witness, and a second id, the wtxid, does. A block commits to
-the witnesses of its transactions with a Merkle root over their wtxids in the coinbase payload.
-Witness bytes count a sixteenth towards block size and fee size and are counted against the
-block's signature operations. Transactions are announced between peers by wtxid (BIP 339) and
-compact blocks use it (BIP 152 version 2).
+the witnesses of its transactions with a Merkle root over their wtxids in the coinbase payload,
+and is sent and stored without them, in the form that it has today: the witnesses of a block
+are requested, checked against that root and kept apart. Witness bytes count a sixteenth
+towards block size and fee size and are counted against the block's signature operations.
+Transactions are announced between peers by wtxid (BIP 339) and travel with their witnesses;
+compact blocks keep their version and compute their short ids from wtxids. A node may be set
+to rely on ChainLocks instead of fetching the witnesses of blocks; a masternode cannot.
 
 ## Motivation
 
 A post-quantum signature is 3.3 to 7.9 kB where an ECDSA input is 148 bytes. In the `scriptSig`
 it is paid for at the full rate, counts in full against the block size, and is kept for as
-long as the block. A witness lets signatures be discounted and leaves room to drop them from old
-blocks later. Signing devices, wallets and libraries that handle Dash handle it as a parameter
+long as the block. A witness lets signatures be discounted, and lets a block be sent and kept
+without them: the signatures of a block are several times its other bytes, and a node that
+does not check them, or has checked them, need not carry them. Signing devices, wallets and libraries that handle Dash handle it as a parameter
 set on code written for Bitcoin, and that code knows one form of witness: an empty `scriptSig`,
 a transaction id computed without the witness, and the serialization of BIP 144. This DIP takes
 that form unchanged and departs from Bitcoin only where Dash has something Bitcoin does not:
@@ -104,8 +108,9 @@ written in the extended form, at any version** (these types have no spending inp
 unlock with one output is otherwise byte for byte a marker and a flag). A parser refuses a
 witness of more than 100 items at its count, before reading the items. This is where that
 limit is enforced: a transaction with such a witness does not decode, so it is no transaction
-to a node, and a block that contains one is no block: the message does not decode, and no
-block is marked invalid for it.
+to a node. Nor does a `witnesses` message with such a witness decode, so a block that commits
+to one never gets its witnesses and is never connected (see
+[The witnesses of a block](#the-witnesses-of-a-block)); no block is marked invalid for it.
 
 A transaction has two ids:
 
@@ -164,8 +169,8 @@ same effect. A copy can be invalid for its witness while another is valid, so:
 
 - nothing that a copy fails for its witness is held against the txid;
 - a copy that lacks the witness of an input that spends `OP_2 <32 bytes>` is not valid and says
-  nothing about the transaction: a peer that was not asked for witnesses sends such copies. A
-  node tells such a copy as soon as it has looked up the outputs that the copy spends, before
+  nothing about the transaction: the transactions of a block arrive as such copies, and a
+  peer that was asked without the flag sends them. A node tells such a copy as soon as it has looked up the outputs that the copy spends, before
   it runs a script;
 - a node keeps the first valid copy that it sees and does not replace it with another. Where a
   leaf leaves room for a larger witness, a copy with one that arrives first holds the
@@ -396,8 +401,8 @@ and not its wtxid.
 **Where the entries come from.** From the node's own mempool and from peers.
 
 - The mempool holds transactions with their witnesses. A transaction that a node finds there
-  by its wtxid, as a compact block lets it (see [Peer-to-peer](#peer-to-peer)), comes with the
-  block's witness. A copy that it finds by the txid alone, for a block that arrived whole, may
+  by its wtxid, as a compact block lets it (see [Compact blocks](#compact-blocks)), comes with
+  the block's witness. A copy that it finds by the txid alone, for a block that arrived whole, may
   have another witness than the block's (see [Witness inputs](#witness-inputs)).
 - A transaction all of whose inputs have a `scriptSig` that is not empty has no witness in a
   valid block, and its entry is `0x00` without asking.
@@ -453,6 +458,9 @@ or not they checked that field.
    has it skip every script of such a block; and where the block has a ChainLock and the node
    uses the option of
    [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses).
+   A node that keeps the witnesses of a block of the first kind (see
+   [Keeping witnesses](#keeping-witnesses)) asks for them all the same, and checks them as a
+   set and no further.
 3. **Only where `pqai2` is in force.** A node asks for, waits for and keeps witnesses only of a
    block for which `pqai2` is in force: one whose parent it has connected and for which the
    deployment is active, or one that descends from such a block, since the deployment stays in
@@ -493,11 +501,12 @@ or not they checked that field.
 - **Service bit** `NODE_WITNESS` (bit 3, `1 << 3`): the node has, and gives, the witnesses of
   every block that it serves and for which `pqai2` is in force. A node that keeps fewer does
   not set it, and answers for the blocks whose witnesses it has.
-- **Masternodes** keep the witnesses of every block from their **retention point** on: the
-  block that the release they run has as its default for `-assumevalid`, or the first block
-  for which `pqai2` is in force where that one is later. A node that starts from nothing
-  checks scripts, by default, from that block on; so every witness that such a node needs is
-  on every masternode of the same release, and each release moves the point forward. The
+- **Masternodes** keep the witnesses of every block above their **retention point**: the
+  block that the release they run has as its default for `-assumevalid`. Where `pqai2` came
+  into force above that block, this is every block that has witnesses. A node that starts
+  from nothing checks scripts, by default, above that block; so every witness that such a
+  node needs is on every masternode of the same release, and each release moves the point
+  forward. The
   software's masternode mode enforces this, not consensus, and nothing checks it of a
   masternode from outside. A node that needs witnesses of blocks deeper than 288 asks
   masternodes, which it knows from the masternode list, and peers that set `NODE_WITNESS`.
@@ -621,8 +630,8 @@ Everything in this section applies on every chain (see [Activation](#activation)
   orphan is requested with; the answer is the `dstx` message where the parent is a CoinJoin
   broadcast, and a `tx` message in the extended form otherwise.
 - **Blocks.** `block`, `cmpctblock`, `getblocktxn`, `blocktxn`, `headers` and `merkleblock`
-  are what they are without this DIP, with every peer (see [Blocks](#blocks)). A block is asked
-  of any peer that has it, whatever its protocol version.
+  have the form that they have without this DIP, with every peer (see [Blocks](#blocks)). A
+  block is asked of any peer that has it, whatever its protocol version.
 - **Relay by wtxid** (BIP 339). A node sends `wtxidrelay` (no payload) after `version` and
   before `verack` to a peer whose version is 70243 or later. A `wtxidrelay` that arrives after
   `verack` disconnects the peer. Two peers that have both sent
@@ -643,7 +652,8 @@ Everything in this section applies on every chain (see [Activation](#activation)
   and prefilled transactions and `blocktxn` are in the base form. Short ids are computed from
   wtxids (see [Compact blocks](#compact-blocks)).
 - **`getwitnesses` and `witnesses`** are the two new messages (see
-  [The witnesses of a block](#the-witnesses-of-a-block)).
+  [The witnesses of a block](#the-witnesses-of-a-block)), and `NODE_WITNESS` the one new
+  service bit (see [Keeping witnesses](#keeping-witnesses)).
 - **Light clients.** `merkleblock` proves txids, and the transactions sent with it are in the
   base form. `mnlistdiff` carries the coinbase, which has no witness, with its proof against the
   header. A client that follows txids alone learns what a transaction spends and creates and
@@ -737,8 +747,9 @@ or in how it is signed changes. It binds the transaction, that is, every copy of
 with other witnesses spends the same outpoints under the same txid and does not conflict with
 the lock; a transaction with another txid that spends one of the outpoints does.
 
-- A masternode signs for a transaction that its mempool accepted or that is in a block, so with
-  its witnesses checked. A lock therefore shows that a valid copy exists; it does not say which.
+- A masternode signs for a transaction that its mempool accepted or that is in a block which
+  it connected with its witnesses, so with its witnesses checked. A lock therefore shows that
+  a valid copy exists; it does not say which.
 - A node that has a lock and no valid copy of the transaction keeps the lock, as today, and
   asks for the transaction by its txid, with the flag: of the peers that it knows to have the
   transaction, and where it knows of none, of the peer that sent the lock and of up to four
@@ -751,7 +762,13 @@ the lock; a transaction with another txid that spends one of the outpoints does.
 - A block may contain another copy than the one a node holds. The copy in the mempool is
   removed by its txid, the lock applies to the block, and the wallet keeps one record.
 - A ChainLock names a block hash, which commits to the witnesses of the block. A transaction is
-  final with the witnesses that a ChainLocked block has for it.
+  final with the witnesses that a ChainLocked block has for it. A masternode signs one only
+  for a block that it connected with its witnesses.
+- A ChainLock for a block that a node has not connected, because it does not have the block or
+  its witnesses yet, waits for them, as a ChainLock for a block that a node does not have
+  waits today. The lock does not let the node connect the block without its witnesses, unless
+  it uses the option of
+  [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses).
 
 ## RPC, REST and ZMQ
 
