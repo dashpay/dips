@@ -52,10 +52,14 @@ witnesses are active, for a block, it means that `pqai2` is in force for it.
 signalling. A node refuses to start with chain parameters under which `pqai2` is scheduled
 and `pqai` can never be active.
 
-- On a chain whose parameters do not schedule the deployment, nothing in this DIP applies, a
-  transaction is never read in the extended form, and a node differs from one without this
-  DIP only in its protocol version (70243) and in the memory an input takes (an empty
-  witness, 24 bytes on a 64-bit machine).
+- On a chain whose parameters do not schedule the deployment, a transaction is never read in
+  the extended form and no rule of this DIP refuses a valid block. A node differs from one
+  without this DIP in its protocol version (70243), in the memory a transaction takes (an
+  empty witness for each input, 24 bytes on a 64-bit machine, and the wtxid, 32 bytes), and
+  in how it refuses one kind of block that is invalid there on every node: a block whose
+  coinbase payload has `merkleRootWitnesses` is checked against that root as it arrives (see
+  [Block commitment](#block-commitment)), and a copy that fails is refused as a mutated copy
+  before the block is refused for its payload version.
 - On a chain that schedules it, the parser reads the extended form from start-up and peers
   negotiate the relay described under [Peer-to-peer](#peer-to-peer); the consensus rules apply
   from the first block for which the deployment is active.
@@ -619,6 +623,15 @@ Hashes are shown as RPC shows a txid, byte-reversed.
    the pure-Python FIPS 204 of `dilithium-py` 1.5.1. OpenSSL 3.5's ML-DSA-65 derives the same key and,
    signing deterministically, the same valid signature; it accepts that signature and refuses the
    six. NIST ACVP known answers: `src/test/data/mldsa65_acvp.json`.
+6. A coinbase payload of version 6, 265 bytes: height 160, `merkleRootMNList` 32 bytes
+   `0x11`, `merkleRootQuorums` 32 bytes `0x22`, `bestCLHeightDiff` 3, a `bestCLSignature` of 96
+   zero bytes, `creditPoolBalance` 1,000, `merkleRootAssetUnlocks` 32 bytes `0x44`, the block
+   size state `blockSizeControl` `0x0102030405060708`, `blockSizeBuffer` `0x1112131415161718`
+   and `blockSizeCounted` `0x21222324`, `merkleRootWitnesses` 32 bytes `0x55`, `bestCLScheme`
+   0, an empty `bestCLProof` and `bls24SwitchHeight` 0. In hex, with a repeated byte written
+   once and its count after it: `0600 a0000000 11`×32 `22`×32 `03 00`×96 `e803000000000000
+   44`×32 `0807060504030201 1817161514131211 24232221 55`×32 `00 00 00000000`. The same
+   bytes with one byte removed or added at the end do not read as a payload.
 
 ## Copyright
 
