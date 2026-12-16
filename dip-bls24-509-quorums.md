@@ -79,13 +79,22 @@ holds the generators by value and refuses to run with others; RELIC 0.8.0 has th
 **Layout.** Signatures in G1 (64 bytes), public keys in G2 (256 bytes). Secret keys are integers in `[1, r - 1]`,
 52 bytes big-endian. `pk = sk * g2`.
 
+**Scheme.** The proof-of-possession scheme of the IETF BLS signature draft
+([draft-irtf-cfrg-bls-signature-07](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-07), section
+3.3) in its minimal-signature-size variant: Sign and Verify are CoreSign and CoreVerify (sections 2.6 and 2.7), and a
+sum of signatures of one message is verified under the plain sum of the keys, which is FastAggregateVerify (section
+3.3.4). The keys whose signatures are summed are operator keys, and each is used only after its proof of possession
+has been verified; quorum public keys and public key shares are derived from the verification vectors of the DKG. The
+proof of possession is the one below, over `m_pop`, where the draft's PopProve (section 3.3.2) signs the encoded key.
+
 **Hash to G1.** RFC 9380 `hash_to_curve`, random-oracle variant: `expand_message_xmd` with SHA-384, `L = 88`,
 two field elements, Shallue-van de Woestijne with `Z = 2`, `sgn0` the parity, cofactor clearing by
-`h_eff = 1 - x`. Domain separation tags (43 ASCII bytes each):
+`h_eff = 1 - x`. Domain separation tags (43 ASCII bytes each), the ones section 4.1 of the draft gives the
+proof-of-possession scheme, with the hash-to-curve suite ID `BLS24509G1_XMD:SHA-384_SVDW_RO_` and `SC_TAG` `POP`:
 
 | Use | Tag |
 |---|---|
-| every signature (quorum, signature share, operator key) | `BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_NUL_` |
+| every signature (quorum, signature share, operator key) | `BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` |
 | proof of possession of an operator key | `BLS_POP_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` |
 
 Nothing other than a proof of possession is ever hashed under the second tag.
@@ -93,10 +102,10 @@ Nothing other than a proof of possession is ever hashed under the second tag.
 **Sign and verify.** `sig = sk * H(m)`; valid iff `e(sig, g2) == e(H(m), pk)`, with `sig` and `pk` in their groups
 and neither the point at infinity. `m` is a 32-byte hash in serialised order (the reverse of the RPC hex string).
 
-**Key derivation.** The IETF BLS draft's `KeyGen` with SHA-512 in place of SHA-256, for the salt and for both steps
-of HKDF: salt `"BLS-SIG-KEYGEN-SALT-"` hashed before each use, `IKM` of at least 32 bytes followed by one zero byte,
-`L = 77`, `key_info` empty, `SK = OS2IP(OKM) mod r`, repeated while `SK == 0`. The draft requires of this hash at
-least `ceil(log2(r))` bits, which are 409 here; SHA-384, the hash of the message mapping, has fewer.
+**Key derivation.** `KeyGen` of the draft (section 2.3) with SHA-512 in place of SHA-256, for the salt and for
+both steps of HKDF: salt `"BLS-SIG-KEYGEN-SALT-"` hashed before each use, `IKM` of at least 32 bytes followed by one
+zero byte, `L = 77`, `key_info` empty, `SK = OS2IP(OKM) mod r`, repeated while `SK == 0`. The draft requires of this
+hash at least `ceil(log2(r))` bits, which are 409 here; SHA-384, the hash of the message mapping, has fewer.
 
 ```text
 IKM = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
@@ -116,7 +125,7 @@ proTxHash in serialised order read as a big-endian integer, not reduced. A recov
 id. A secret share is 52 bytes.
 
 **Members' signature of a commitment** is the plain sum of the signers' signatures, verified under the plain sum of
-their operator keys. There is no weighted aggregate on this curve; a verifier refuses one.
+their operator keys (FastAggregateVerify). There is no weighted aggregate on this curve; a verifier refuses one.
 
 **Share encryption (DKG).** The key is `SHA256(0x09 ‖ "BLS24-IES" ‖ encode(sk_a * pk_b))`. The ephemeral key is a
 256-byte key of this curve; cipher, IV seed and per-recipient IV are DIP-6's (AES-256-CBC without padding). The
@@ -324,10 +333,9 @@ The reference implementation of the curve is the `bells` crate of dashpay/base-s
   refused encodings of points, hashes to G1, signatures, sums and threshold recoveries, computed by RELIC and by
   kamel78/efficient-rust-pairings.
 
-These vectors and this DIP have the same curve, generators, encodings, hash to G1 and `KeyGen`. The corpora sign
-under the tag `BLS_SIG_BLS24509G1_XMD:SHA-384_SVDW_RO_POP_` and prove possession of a key over its encoding, so
-their signatures and proofs of possession are not those of the tags and of `m_pop` above. They have no serialised
-examples of the messages and payloads of this DIP.
+These vectors and this DIP have the same curve, generators, encodings, hash to G1, tags, signatures and `KeyGen`.
+The corpora prove possession of a key over its encoding, as the draft's PopProve does, so their proofs of possession
+are not those over `m_pop` above. They have no serialised examples of the messages and payloads of this DIP.
 
 ## Copyright
 
