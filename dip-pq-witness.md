@@ -527,8 +527,9 @@ or not they checked that field.
 - A copy of a transaction that is in the mempool with other witnesses is refused
   (`txn-same-nonwitness-data-in-mempool`); the copy in the mempool stays. The instances of an
   asset unlock replace each other as DIP-0027 says.
-- Orphans and the transactions kept for compact block reconstruction are held by wtxid; more
-  than one copy of a txid may be held.
+- Orphans and the transactions kept for compact block reconstruction are held by wtxid, with
+  their witnesses; more than one copy of a txid may be held. The bounds on what a node keeps
+  of them count serialized bytes, not virtual size: a virtual byte is up to 16 bytes of memory.
 
 ## Peer-to-peer
 
@@ -570,7 +571,10 @@ other chain peers exchange what they exchange without this DIP.
   (a request for it is answered `notfound`), unless the peer has loaded a bloom filter, in
   which case it gets the base form. Nothing about blocks differs for them.
 - **Compact blocks** (BIP 152) keep their version, 1, with every peer: there is no version 2,
-  and prefilled transactions and `blocktxn` are in the base form.
+  and prefilled transactions and `blocktxn` are in the base form. Short ids are computed from
+  wtxids (see [Compact blocks](#compact-blocks)).
+- **`getwitnesses` and `witnesses`** are the two new messages (see
+  [The witnesses of a block](#the-witnesses-of-a-block)).
 - **Light clients.** `merkleblock` proves txids, and the transactions sent with it are in the
   base form. `mnlistdiff` carries the coinbase, which has no witness, with its proof against the
   header. A client that follows txids alone learns what a transaction spends and creates and
@@ -588,6 +592,74 @@ other chain peers exchange what they exchange without this DIP.
   message once its entries come to more than 4,000,000 bytes. An item of a witness may be a
   single byte in a message and takes more than that in memory, which is what the limit of 100
   items bounds; a node may keep a set as the bytes that it arrived in until it checks scripts.
+
+### Compact blocks
+
+**The short id of a transaction is computed from its wtxid**, with the witness that the block
+has for it. The messages and their version are those of BIP 152 as Dash uses it today.
+
+- **Receiving.** A node looks for the short ids among the transactions that it holds with
+  their witnesses, the mempool and those kept for reconstruction, by wtxid. A transaction that
+  it finds is the block's copy, witness included: the block and its witnesses come from the
+  mempool in one step. A copy that the node holds with another witness than the block's has
+  another wtxid. It is not found, and the node treats the transaction as one that it lacks.
+  The same holds, as today, for another instance of an asset unlock.
+- **What is asked for.** For the transactions that it lacks the node sends `getblocktxn`,
+  which is answered with `blocktxn` in the base form, and with it `getwitnesses` for the same
+  indexes, one for each run of consecutive ones, both to the peer that sent the compact
+  block. A prefilled transaction other than the coinbase arrives in the base form, and its
+  witnesses are asked for in the same way. The copy with another witness stays in the mempool
+  until the block is connected, and then leaves by its txid.
+- **Checks.** The completed block is put to the checks on a copy of a block, as today; where
+  it fails one, a short id has matched a wrong transaction, the block is requested whole and
+  nobody is penalised. The witnesses are checked as a set, and a set that fails is handled as
+  any set that did not all come from one peer. This is the exposure that a compact block has
+  today, whose sender can make a node fetch the block whole.
+- **Sending.** Only a node that has the witnesses of a block can compute its short ids. A node
+  sends `cmpctblock` for a block once it has the block's witnesses and they have passed the
+  check of a set; as today this may be before it has connected the block, and it then answers
+  `getblocktxn` and `getwitnesses` for that block. A node that has a block without its
+  witnesses (it connected the block under one of the two exceptions of
+  [Who needs them](#who-needs-them), or has dropped them) announces the block by its header
+  and answers a request for a compact block with the `block` message, as it does today for a
+  block too deep for a compact block.
+- **Before `pqai2` is in force** no transaction has a witness, and the wtxid of every
+  transaction is its txid, an asset unlock apart, whose wtxid is its instance hash. Short ids
+  are then what they are without this DIP, and compact blocks are exchanged with peers below
+  70243 as before. Nothing is negotiated.
+
+**Why the wtxid.** Short ids from txids could be computed by every node that has the block.
+They were not taken for what one signer can do with them. The signer of a post-quantum input
+can make any number of valid witnesses for one transaction (see
+[Witness inputs](#witness-inputs)), and can give one copy to a miner and another to the rest
+of the network. With short ids from txids every node finds its own copy, collects a set that
+fails the root, cannot tell which entry is wrong, and fetches the witnesses of the whole
+block: up to `F × S` bytes on every node, for the fee of one transaction. With short ids from
+wtxids the other copy is not found, and the node fetches that one transaction and its witness.
+The short ids serve as the check of single transactions that the commitment does not give, at
+6 bytes for each.
+
+**The hash in Dash Core.** Dash Core computes short ids from the instance hash of a
+transaction (DIP-0027), so that an instance of an asset unlock with another quorum signature is
+not taken for the block's. With this DIP that hash is the wtxid: it covers the witnesses of a
+transaction as it covers the signing fields of an asset unlock, and one rule serves both, that
+a copy which is not byte for byte the block's is not found. The rules of DIP-0027 are
+unchanged: an asset unlock has no witness, a `blocktxn` message gives it whole, and
+`merkleRootAssetUnlocks` is checked on the copy of the block. What follows for an
+implementation:
+
+- The hash has to be computed from a transaction that has its witnesses: from the block with
+  its checked set, never from the block as a `block` message or a block file gives it, whose
+  transactions hash to their txids.
+- The transactions kept for reconstruction are held with their witnesses, by wtxid.
+- The transactions of the latest block, kept for a peer that asks for one just after it left
+  the mempool, are kept with their witnesses where the node has them, and are found by txid
+  and by wtxid.
+- The record of recently confirmed transactions takes the txid of every transaction of a
+  connected block and, where the node has the block's witnesses, the wtxid as well. A node
+  that connected a block without its witnesses does not know the wtxids of its transactions
+  that have one. An announcement by wtxid of one of them is not recognised as confirmed; the
+  transaction is fetched once more and refused as one that is already in a block.
 
 ## InstantSend and ChainLocks
 
