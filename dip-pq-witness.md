@@ -501,6 +501,65 @@ or not they checked that field.
   again and needs for each what rules 1 to 3 need: a node that has dropped the witnesses of a
   block whose scripts it checks asks peers for them again.
 
+## Relying on ChainLocks instead of witnesses
+
+A node may be set not to fetch the witnesses of blocks and to rely on ChainLocks for what the
+witnesses would have shown. This is an option of a node, **off by default**. **A masternode
+cannot use it**: Dash Core refuses to start as a masternode with the option set, as it does
+with pruning. A node that does not use the option is not affected by the nodes that do.
+
+**What the node does.**
+
+- It takes transactions with their witnesses and checks them for its mempool, as every node
+  does.
+- It asks for the witnesses of no block. It connects a block for which `pqai2` is in force,
+  checked without its witnesses, once the block has a ChainLock: one for the block itself or
+  for a block that descends from it. Until then the block has not arrived to it, as under rule
+  1 of [Who needs them](#who-needs-them), so its tip is the latest ChainLocked block.
+- In initial sync, for the blocks whose scripts it would check, the ChainLock is the one that
+  the coinbase payload of a later block carries, verified with the quorum that the chain up to
+  the locked block gives.
+- A block that gets no ChainLock, because ChainLocks are switched off or none forms, is
+  connected as a node without the option connects it: the node asks for its witnesses and
+  checks them. How long it waits before it does so is its own choice.
+- It has no witnesses of blocks. It gives none to peers, sends no compact block (see
+  [Compact blocks](#compact-blocks)), gives no block template (rule 5), and announces a block
+  only once it has connected it, which is after the ChainLock.
+
+**What it relies on.** That the quorum which signs ChainLocks does not sign a block with an
+invalid spend of a post-quantum output, and that a ChainLock cannot be forged. The members of
+that quorum are masternodes, which sign only for a block that they connected with its
+witnesses (rule 4). On mainnet the threshold is 240 of 400 members today and 67 of 100 after
+the switch of the DIP *Long-Living Masternode Quorums on BLS24-509*.
+
+**What an attacker needs.** A block with valid proof of work that spends a post-quantum output
+with a witness that is not valid, and a ChainLock on it, by controlling the threshold of the
+quorum or by forging its signature. A node that uses the option then shows the spend as
+final. Everything in the left column of the table of
+[A block with its witnesses, and without](#a-block-with-its-witnesses-and-without) is still
+checked, so no coin is created and none is spent twice; any post-quantum output can be moved.
+
+**Between the two kinds of node.** Nodes that check witnesses refuse that block and stay on
+the valid chain. A node that uses the option leaves the invalid block when a ChainLock of a
+greater height on the valid chain reaches it, as a node follows the ChainLock of the greatest
+height today. That is about one block later, and longer where the attacker also mines faster
+than the rest of the network or keeps the node from its peers. Whoever acted on the spend in
+between has acted on a spend that does not exist for the other nodes.
+
+**Under the threat that this DIP answers.** Without the option a forged ChainLock makes final
+only a block that is valid: at worst a double spend of the forger's own coins. With it a forged
+ChainLock moves anyone's post-quantum coins in the eyes of the nodes that use it. ChainLocks
+are signed on BLS12-381 and, after the switch, on BLS24-509. Both are pairing-based and neither
+is post-quantum, and coinbase payload version 6 has a place for those two schemes only. So the
+option replaces the check of a post-quantum signature by the check of one that is not, for
+exactly the nodes that use it. It is still more than a light client checks. A ChainLock scheme
+that is post-quantum would change this; it is not part of this DIP and needs a later version
+of the coinbase payload.
+
+**No wait for work on top.** The option is not combined with a number of blocks on top of the
+ChainLock. A node that waited for them would have to check the newest blocks with their
+witnesses to have a tip at all, and would save nothing.
+
 ## Policy
 
 - Fee rates and package limits use `vsize`; a transaction's size for fees is
