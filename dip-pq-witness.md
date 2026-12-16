@@ -16,8 +16,8 @@ The spending data of a post-quantum output (signature, leaf script, control bloc
 the `scriptSig` into a per-input witness, serialized as BIP 144 serializes it. The `scriptSig`
 of such an input is `OP_RETURN` followed by a 32-byte hash of its witness, so the transaction
 id still commits to every byte of the witness. There is no second transaction id and no
-commitment in the coinbase. Witness bytes count a quarter towards block cost and fee size,
-have a cap of their own per block, and are counted against the block's signature operations.
+commitment in the coinbase. Witness bytes count a quarter towards block cost and fee size
+and are counted against the block's signature operations.
 
 ## Motivation
 
@@ -144,27 +144,25 @@ The size a coinbase reports for the adaptive block size (`blockSizeCounted`) is 
 | Rule | Limit | Reject reason |
 |---|---|---|
 | block weight, which is the block's virtual size against `S` | `4 × S` (8,000,000) | `bad-blk-length` |
-| witness bytes in the block (total size − base size) | `min(2 × S, 4,000,000)` (4,000,000) | `bad-blk-witness-length` |
 | transaction base size | 100,000 bytes | `bad-txns-oversize` |
 | transaction weight | 400,000 | `bad-txns-overweight` |
 | signature operations | today's limit (`S / 50`, 40,000), counting the witnesses as below | `bad-blk-sigops` |
 
-A block's virtual size is therefore at most `S`, and its base size, which is never larger,
-stays within `S` too. `blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / 4)` each,
+There is no limit on the witness bytes of a block other than its weight. A block's virtual size
+is at most `S`, and its base size, which is never larger, stays within `S` too. `blockSizeCounted` is the sum of the virtual sizes, `ceil(weight / 4)` each,
 of the block's transactions other than the coinbase. Each is rounded up on its own and the block's
 virtual size once, so the sum can exceed the block's virtual size, and `S`, by up to three quarters
 of a byte for each transaction with a witness. Nothing bounds it by `S`: the state transition of the
 adaptive block size limit counts a size above the limit as the limit (`x = min(counted × 256,
 control + buffer)`), so such a block is valid and the block after it is held to the state that
-follows a full block. A block with witnesses serializes to at
-most `S + 3/4 × min(2 × S, 4,000,000)` bytes, since every byte of witness takes a quarter of a
-byte from what the rest of the block may have. A copy of a block with a witness where witnesses
+follows a full block.
+
+A block serializes to less than `4 × S` bytes, since every byte outside the witnesses weighs
+four: less than 8,000,000 bytes at `S` = 2,000,000, 16,000,000 at `S` = 4,000,000 and
+32,000,000 at the ceiling of 8,000,000. A block full of post-quantum payments of one input and
+one output comes to about `3.8 × S`. A copy of a block with a witness where witnesses
 are not active is refused (`bad-witness-premature`, see above). A block or transaction that
 breaks more than one of these limits is refused for either.
-
-Post-quantum spends per block stop growing with `S` once the witnesses of a block reach
-4,000,000 bytes (at `S = 2 MB`); above that only the base size grows. A later deployment can
-raise the cap.
 
 ### Signature operations of a witness
 
@@ -238,19 +236,18 @@ signature operation; ML-DSA-65 per 751).
   Where a node answers a request for a compact block, or for transactions of a block, with the
   block itself, a peer of 70243 or later gets it in the extended form.
 - **Message length:** a message may be up to `L` bytes, whatever its type and on every chain.
-  `L` is the largest block, `R = S_max + 3/4 × min(2 × S_max, 4,000,000)` with `S_max` the
-  ceiling of the adaptive block size, plus 1 MiB for what a message puts around a block, rounded
-  up to a whole MiB. With the ceiling of 8,000,000 bytes `R` is 11,000,000 and `L` is 12 MiB
-  (12,582,912 bytes); a ceiling of 4,000,000 bytes would give `R` = 7,000,000 and `L` = 8 MiB
-  (8,388,608 bytes). Both transports buffer a message as its bytes arrive, so the limit costs a
-  node nothing that a peer has not sent.
+  `L` is the largest block, `4 × S_max` bytes with `S_max` the ceiling of the adaptive block
+  size, plus 1 MiB for what a message puts around a block, rounded up to a whole MiB. With the
+  ceiling of 8,000,000 bytes `L` is 32 MiB (33,554,432 bytes), which is also the most a
+  serialized object may have; a ceiling of 4,000,000 bytes would give 17 MiB. Both transports
+  buffer a message as its bytes arrive, so the limit costs a node nothing that a peer has not
+  sent.
 - **Witness bytes of a message:** a node may stop reading a `block`, `cmpctblock` or `blocktxn`
-  message once the witnesses in it come to more than 4,000,000 bytes, and a `tx` or `dstx`
-  message once they come to more than 400,000 bytes, and treat it as a message that does not
-  decode. The count is of each input's serialized witness, without marker and flag, which is
+  message once the witnesses in it come to more than `4 × S_max` bytes (32,000,000), the weight
+  of the largest block, and a `tx` or `dstx` message once they come to more than 400,000 bytes,
+  and treat it as a message that does not decode. The count is of each input's serialized witness, without marker and flag, which is
   less than the rules above count, so nothing they allow is refused. An item of a witness may
-  be a single byte in a message and takes more than that in memory; the stop bounds what a
-  message makes a node allocate before any rule is checked. For the same reason a node may
+  be a single byte in a message and takes more than that in memory. For that reason a node may
   decline to keep a compact block whose prefilled transactions take more memory than the
   largest block takes in a message, and request the block instead.
 - No service bit: a node of protocol 70243 or later on a chain that schedules the deployment
@@ -261,8 +258,8 @@ signature operation; ML-DSA-65 per 751).
 A block is stored in `blk?????.dat` in the extended form, as it travels to a peer that asks for
 witnesses; a block without witnesses is stored byte for byte as before. Undo data, the
 transaction index (its offsets count the extended form), `-reindex` and `-reindex-chainstate`
-read it as it is. A record may be up to `R` bytes (5,000,000 with `S = 2 MB`, 11,000,000 with
-`S = 8 MB`), or `S_max` where the deployment is not scheduled. `-reindex` and `-loadblock` read
+read it as it is. A record may be up to `4 × S_max` bytes (32,000,000), or `S_max` where the
+deployment is not scheduled. `-reindex` and `-loadblock` read
 blocks before their parents are connected, and judge them as blocks that arrive so. A node
 connects only the copy of a block that it stored: another copy of a block it already has is not
 looked at. A stored copy that is not complete when the block is connected is treated as a
@@ -291,9 +288,7 @@ from the stored block.
   deployment's rule name; `data` is then the extended form and `hash` the txid. A template
   that has such a transaction lists the rule with a leading `!`, as one that a client has to
   know to use the template. Its `sizelimit` bounds the virtual size of the block
-  (`weightlimit / 4`), and its `witnesslimit` the witness bytes of the block
-  (`min(2 × sizelimit, 4,000,000)`); both `weightlimit` and `witnesslimit` are given where
-  witnesses are active for the block.
+  (`weightlimit / 4`); `weightlimit` is given where witnesses are active for the block.
 - The calls that sign or combine a transaction read the extended form and leave an input as
   it is that has a witness or whose scriptSig commits to one. A combiner takes witnesses only
   from copies of the same transaction (equal but for scriptSigs and witnesses). For an input
