@@ -755,31 +755,48 @@ the lock; a transaction with another txid that spends one of the outpoints does.
 
 ## RPC, REST and ZMQ
 
-- Every interface that names a transaction names it by its txid, as today. Only where the
-  chain schedules the deployment, decoded transactions
-  also show `hash` (the wtxid), `txinwitness` (hex items), `vsize` and `weight`, and their `size`
-  is the total size; mempool entries show `wtxid`; and `getblock` shows `strippedsize` and
-  `weight` beside `size`. `getblockstats` gives its fee rates by `vsize`. The ZMQ topics `hashtx` and
-  `hashtxlock` carry txids.
-- Wherever an interface gives a transaction or a block serialized, it gives it with its
-  witnesses: the hex and the binary of RPC and REST, and the raw ZMQ topics (`rawtx`,
-  `rawblock`, `rawtxlock`, `rawtxlocksig`, `rawchainlock`, `rawchainlocksig`,
-  `rawinstantsenddoublespend`). There is no option for the base form. A transaction without a
-  witness is serialized as it always was, so nothing changes for it, and nothing changes on a
-  chain that does not schedule the deployment. A parser of `rawtxlocksig` or `rawchainlocksig`
-  has to read the extended form to find the lock that follows the transaction or the block.
-- A caller gives a transaction or a block with its witnesses. Hex is read as the extended
-  form and as the base form, and a reading counts where it uses up the whole input. Where both
-  count, the one is taken whose scripts pass a sanity check that needs no other data (every
-  opcode decodes, and no script is longer than 10,000 bytes), and the extended form where both
-  or neither pass.
-- `getblocktemplate` includes transactions with witnesses only for a client that sends the
-  deployment's rule name; `data` is then the extended form, `txid` the txid and `hash` the
-  wtxid, as in BIP 145. A template that has such a transaction lists the rule with a leading
-  `!`, as one that a client has to know to use the template. The coinbase payload of the
-  template has `merkleRootWitnesses` for the template's transactions; a client that changes the
-  transactions computes it again from the `hash` of each. `sizelimit` bounds the virtual size of
-  the block (`weightlimit / F`); `weightlimit` is given where witnesses are active for the block.
+- Every interface that names a transaction names it by its txid, as today. Decoded
+  transactions also show `hash` (the wtxid), `txinwitness` (hex items), `vsize` and `weight`,
+  and their `size` is the total size; mempool entries show `wtxid`. `getblockstats` gives its
+  fee rates by `vsize`. The ZMQ topics `hashtx` and `hashtxlock` carry txids. This is so on
+  every chain; where no transaction has a witness the new fields say what the old ones do.
+- **A serialized block is in the base form**, wherever an interface gives one: the hex and
+  the binary of RPC and REST, and the ZMQ topics `rawblock`, `rawchainlock` and
+  `rawchainlocksig`. These are byte for byte what they are without this DIP, and software
+  that reads blocks from them needs no change.
+- **A serialized transaction is given with its witnesses**: the hex and the binary of RPC and
+  REST, and the ZMQ topics `rawtx`, `rawtxlock`, `rawtxlocksig` and
+  `rawinstantsenddoublespend`. There is no option for the base form. A transaction without a
+  witness is serialized as it always was, so nothing changes for it. A parser of
+  `rawtxlocksig` has to read the extended form to find the lock that follows the transaction.
+  A transaction in a block whose witnesses the node does not have is given in the base form;
+  it is then a copy that lacks its witness (see [Witness inputs](#witness-inputs)).
+- **A decoded block** shows its transactions as decoded transactions, with `txinwitness`,
+  `hash`, `vsize` and `weight` where the node has the block's witnesses, and as the block has
+  them where it does not. `getblock` gives `size`, the size of the block as it is sent, as
+  today, and `weight` where the node has the witnesses; a block without `weight` is one whose
+  witnesses the node does not have. `getblockstats` needs the witnesses of the block.
+- A caller gives a transaction with its witnesses. Hex is read as the extended form and as
+  the base form, and a reading counts where it uses up the whole input. Where both count, the
+  one is taken whose scripts pass a sanity check that needs no other data (every opcode
+  decodes, and no script is longer than 10,000 bytes), and the extended form where both or
+  neither pass.
+- **`submitblock`** and a block proposal take a block in the base form, so the body of a
+  request stays within today's limit. The node collects the witnesses as for a block from a
+  peer, and has them in its mempool for the transactions of its own template. A block with a
+  transaction whose witness the node does not hold is not connected before the node has it
+  (rule 1 of [Who needs them](#who-needs-them)), so a miner gives its node every transaction
+  that it adds to a template before it submits the block.
+- **`getblocktemplate`** includes transactions with witnesses only for a client that sends the
+  deployment's rule name. `data` is the base form, `txid` the txid and `hash` the wtxid, and
+  each transaction has its `weight`, which `data` does not show. A template that has such a
+  transaction lists the rule with a leading `!`, as one that a client has to know to use the
+  template. The coinbase payload of the template has `merkleRootWitnesses` for the template's
+  transactions; a client that changes the transactions computes it again from the `hash` of
+  each, and `blockSizeCounted` from the `weight` of each. `sizelimit` bounds the virtual size
+  of the block (`weightlimit / F`); `weightlimit` is given where witnesses are active for the
+  block. A template is given only on a tip that the node connected with its witnesses (rule
+  5).
 - The calls that sign or combine a transaction read the extended form. A combiner takes
   witnesses only from copies of the same transaction (equal txids) and, for an input, keeps the
   witness of the first copy that has one.
@@ -842,12 +859,15 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
   applies this exception) and in the signature itself, which the post-quantum outputs DIP
   defines. BIP 174's fields for a witness input apply unchanged.
 - **Miners and pools** read `merkleRootWitnesses` in the coinbase payload of a template; no
-  coinbase output carries a commitment, and there is no reserved value.
+  coinbase output carries a commitment, and there is no reserved value. Templates and
+  submitted blocks are in the base form, as today; the witnesses stay in the node.
 - **Light clients** ask without the flag and get the base form. A client that announces
   protocol version 70243 and does not send `wtxidrelay` is announced transactions by txid.
-- **Software that reads RPC, REST or ZMQ** has to read the extended form before the deployment
-  is active on its network: a parser that does not know it takes the marker for an input count
-  of zero and misreads what follows. The decoded forms of RPC and REST need no parser.
+- **Software that reads RPC, REST or ZMQ** reads blocks as before: a serialized block does not
+  change. Where it reads serialized transactions it has to read the extended form before the
+  deployment is active on its network: a parser that does not know it takes the marker for an
+  input count of zero and misreads what follows. The decoded forms of RPC and REST need no
+  parser.
 - **Platform** reads txids, outputs and asset lock proofs, none of which changes. The
   transaction of an asset lock proof may be given in the base form.
 
