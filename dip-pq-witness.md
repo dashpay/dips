@@ -406,6 +406,61 @@ So a peer can make a node take the witnesses of one block that turn out not to b
 block's, once, as a peer can send a block that does not match its header. A node need not
 collect more than one set at a time from one peer, and takes nothing that it did not ask for.
 
+### A block with its witnesses, and without
+
+A block is **checked with its witnesses** when a node has them, they passed the check of a
+set, and every rule was checked: this is the validation of today. A block is **checked
+without its witnesses** when everything is checked that the block as it is sent allows:
+
+| Checked without witnesses | Not checked |
+|---|---|
+| proof of work, the header, the checks on a copy of a block | `merkleRootWitnesses` |
+| that every input spends an output that exists and is unspent; amounts, fees and lock times | the spend of every `OP_2 <32 bytes>` output: its witness, its leaf script and its validation budget |
+| the scripts of every other input, whose `scriptSig` is in the block | that no other input has a witness |
+| special transactions and their payloads; the coinbase payload but for the two fields named at the right, with the block size state against the parent's payload | that `blockSizeCounted` is the sum of the virtual sizes |
+| the base size of the block against `S`, the base size of each transaction, the signature operations outside witnesses against the limit | the weight of the block and of each transaction, the limits of a witness, the signature operations of witnesses |
+
+The left column holds for a valid block and does not make one: the base size and the
+signature operations outside witnesses are within their limits in every block whose weight
+and whole count are. The block size state of the next block is computed from the
+`blockSizeCounted` that the payload has, in both cases, so nodes agree on the limit whether
+or not they checked that field.
+
+### Who needs them
+
+1. **A node connects a block for which `pqai2` is in force only with its witnesses**, and
+   checks every rule. Until it has them the block is, to that node, a block that has not
+   arrived: the node does not connect it, does not build on it and does not announce it, and
+   a block at the same height whose witnesses it has is connected first. A block whose
+   witnesses no peer gives is never connected, on any such node. This is all that a miner gets
+   that withholds them.
+2. **Two exceptions.** A node connects a block checked without its witnesses, and asks for
+   none, where it does not check the scripts of the block under `-assumevalid`, which already
+   has it skip every script of such a block; and where the block has a ChainLock and the node
+   uses the option of
+   [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses).
+3. **Only where `pqai2` is in force.** A node asks for, waits for and keeps witnesses only of a
+   block for which `pqai2` is in force: one whose parent it has connected and for which the
+   deployment is active, or one that descends from such a block, since the deployment stays in
+   force along a chain. The version of the block's coinbase payload does not decide it. A
+   block with a payload of version 6 for which `pqai2` is not in force is invalid
+   (`bad-cbtx-version`); anyone can mine one, and a node of this or of an earlier version may
+   have it stored and marked invalid. No node asks a peer, waits or stops on account of the
+   witnesses of such a block, neither while it runs nor when it starts and goes through the
+   blocks that it has stored. In the other direction, a block for which `pqai2` is in force
+   and whose payload has no `merkleRootWitnesses`, or does not read in full, is invalid without
+   any witness (`bad-cbtx-version`, `bad-cbtx-payload`), and none is asked for.
+4. **Masternodes.** A masternode signs a ChainLock only for a block that it connected with its
+   witnesses, and an InstantSend lock only for a transaction that its mempool accepted with
+   its witness or that is in such a block. This is how masternodes sign today, for their own
+   chain and their own mempool. A masternode cannot use the option of exception 2, and keeps
+   witnesses as [Keeping witnesses](#keeping-witnesses) says.
+5. **Miners.** A node gives a block template only on a tip that it connected with its
+   witnesses, so a miner builds only on what its node has checked.
+6. **Initial sync** follows from 1 to 3: below the point from which a node checks scripts it
+   takes blocks alone, and from there on a block and its witnesses, which may come from
+   different peers.
+
 ## Policy
 
 - Fee rates and package limits use `vsize`; a transaction's size for fees is
