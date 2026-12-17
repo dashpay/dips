@@ -570,16 +570,17 @@ final. Everything in the left column of the table of
 [A block with its witnesses, and without](#a-block-with-its-witnesses-and-without) is still
 checked, so no coin is created and none is spent twice; any post-quantum output can be moved.
 
-**Between the two kinds of node.** Nodes that check witnesses refuse that block and stay on
-the valid chain. A node that uses the option leaves the invalid block when a ChainLock of a
-greater height on the valid chain reaches it, as a node follows the ChainLock of the greatest
-height today. That is about one block later, and longer where the attacker also mines faster
-than the rest of the network or keeps the node from its peers. Whoever acted on the spend in
-between has acted on a spend that does not exist for the other nodes.
+**After such a ChainLock.** Nodes that check witnesses, masternodes included, do what Dash
+Core does today for a ChainLock on a block that is invalid: they give up every block that
+conflicts with the lock and stop at the parent of the locked block, whether they find its
+witness invalid or never get it. With the masternodes stopped, no ChainLock can form on the
+valid chain. A node that uses the option shows the spend, and the chain that is built on it,
+as final until the network is repaired by hand.
 
-**Under the threat that this DIP answers.** Without the option a forged ChainLock makes final
-only a block that is valid: at worst a double spend of the forger's own coins. With it a forged
-ChainLock moves anyone's post-quantum coins in the eyes of the nodes that use it. ChainLocks
+**Under the threat that this DIP answers.** Without the option a forged ChainLock makes no
+invalid block final: it makes final a double spend of the forger's own coins, or stops the
+nodes as above. With it a forged ChainLock moves anyone's post-quantum coins in the eyes of
+the nodes that use it. ChainLocks
 are signed on BLS12-381 and, after the switch, on BLS24-509. Both are pairing-based and neither
 is post-quantum, and coinbase payload version 6 has a place for those two schemes only. So the
 option replaces the check of a post-quantum signature by the check of one that is not, for
