@@ -68,10 +68,14 @@ announce and request transactions by wtxid, which for every transaction but an a
 then its txid.
 
 Whether an EHF deployment is active for a block is known only once the block's parent is
-connected. No rule about a block that arrives needs the answer earlier: a block arrives without
-witnesses (see [Blocks](#blocks)), and nothing of this DIP is checked of it before it is
-connected. The version of its coinbase payload is checked against the deployment when the block
-is connected (`bad-cbtx-version`).
+connected. A block arrives without witnesses (see [Blocks](#blocks)), and nothing of this DIP
+is checked of it before it is connected; the version of its coinbase payload is checked
+against the deployment when the block is connected (`bad-cbtx-version`). Which blocks a node
+may connect does depend on the answer (rule 1 of [Who needs them](#who-needs-them)). A block
+whose parent is not connected, and that descends from no block for which `pqai2` is known to
+be in force, counts as arrived until its parent is connected and `pqai2` is found in force
+for it; a reorganisation that then reaches it without its witnesses returns to the chain of
+most work among the blocks that have arrived.
 
 **A node of an earlier version** follows the chain up to the first block for which `pqai2` is
 in force, and refuses that block: to it the coinbase payload, of version 6, has bytes left
