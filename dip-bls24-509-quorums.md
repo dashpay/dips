@@ -30,12 +30,16 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 
 ## Activation
 
-- Before `DEPLOYMENT_PQAI2` is active nothing changes: no type of this DIP takes members, no new message is read,
+`DEPLOYMENT_PQAI2` is **in force** for a block as the DIP *Witnesses for Post-Quantum Spends* defines it: the
+deployment is active for the block and `DEPLOYMENT_PQAI` is active for it too. The coinbase payload version and the
+quorum types of this DIP follow that, not the state of the deployment alone.
+
+- Before `DEPLOYMENT_PQAI2` is in force nothing changes: no type of this DIP takes members, no new message is read,
   the coinbase payload stays at its previous version. An operator key on BLS24-509 registered before then (role 4
   of the masternode-keys DIP, which `DEPLOYMENT_PQAI` brings) is kept in the entry and signs nothing.
 - Mainnet and testnet have neither `DEPLOYMENT_PQAI2` dates nor the quorum types below until a release gives them.
   Devnets and regtest have both from genesis.
-- From the block at which `DEPLOYMENT_PQAI2` is active (height `A`):
+- From the first block for which `DEPLOYMENT_PQAI2` is in force (height `A`):
   - operator keys on BLS24-509 count (they are registered as role 4 of the masternode-keys DIP), and a masternode
     with one is operated with it (below);
   - the quorum types on BLS24-509 run DKGs and are mined, with no role;
@@ -47,7 +51,7 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
   - if the network's parameters do not have the type (every type of this DIP on a network that has none), the message
     gets the verdict of a quorum type the node does not know, as before this DIP;
   - if the network has the type but it is not enabled for the block after the node's tip (`DEPLOYMENT_PQAI2` is not
-    active there yet, or not any more after a reorganisation), the message is dropped without penalising its sender.
+    in force there yet, or not any more after a reorganisation), the message is dropped without penalising its sender.
     Its sender may be ahead of the node, and a node that is behind must not penalise the peers that are ahead of it,
     or it would cut itself off from them once it has caught up.
 
@@ -298,7 +302,7 @@ signature); others are refused.
 
 ## Coinbase payload version 6
 
-When `DEPLOYMENT_PQAI2` is active the coinbase payload version MUST be 6 (`bad-cbtx-version` otherwise). Version 6
+When `DEPLOYMENT_PQAI2` is in force the coinbase payload version MUST be 6 (`bad-cbtx-version` otherwise). Version 6
 is version 5 (the block-size state of `pqai`) followed, flat, by:
 
 | Field | Size | Description |
@@ -324,7 +328,7 @@ From block `A` the entry of a masternode that holds an operator key on BLS24-509
 
 ## Compatibility
 
-- A node of a release without this DIP cannot follow a chain on which `DEPLOYMENT_PQAI2` is active.
+- A node of a release without this DIP cannot follow a chain on which `DEPLOYMENT_PQAI2` is in force.
 - Light clients, Platform and SDKs need: the new type numbers, the 64-byte and 256-byte encodings, `clsigbls24`,
   `isdlock` version 3, commitment versions 5 and 6, coinbase version 6, `mnlistdiff` version 2 and the list entry
   above.
