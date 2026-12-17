@@ -303,6 +303,7 @@ is version 5 (the block-size state of `pqai`) followed, flat, by:
 
 | Field | Size | Description |
 |---|---|---|
+| `merkleRootWitnesses` | 32 | Merkle root over the wtxids of the block's transactions; the DIP *Witnesses for Post-Quantum Spends* defines and checks it |
 | `bestCLScheme` | 1 | scheme id of the best ChainLock |
 | `bestCLProof` | CompactSize + up to 96 | its signature when the scheme is 1; empty for scheme 0, whose 96 bytes stay in `bestCLSignature` |
 | `bls24SwitchHeight` | 4, uint32 | `S` once decided, 0 before |
