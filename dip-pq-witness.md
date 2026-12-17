@@ -504,18 +504,24 @@ or not they checked that field.
   every block that it serves and for which `pqai2` is in force. A node that keeps fewer does
   not set it, and answers for the blocks whose witnesses it has.
 - **Masternodes** keep the witnesses of every block above their **retention point**: the
-  block that the release they run has as its default for `-assumevalid`. Where `pqai2` came
-  into force above that block, this is every block that has witnesses. A node that starts
-  from nothing checks scripts, by default, above that block; so every witness that such a
-  node needs is on every masternode of the same release, and each release moves the point
-  forward. The software's masternode mode enforces this, not consensus, and nothing checks it
-  of a masternode from outside. A node that starts as a masternode without some of these
-  witnesses asks peers for them. A node that needs witnesses of blocks deeper than 288 asks
-  masternodes, which it knows from the masternode list, and peers that set `NODE_WITNESS`.
-- **Older witnesses.** The witnesses of a block below the retention point of every release in
-  use are kept only by nodes that choose to keep them. A node that is to check the scripts of
-  such a block, because it was told not to assume any block valid, needs one of those nodes;
-  where no peer gives the witnesses of a block, the block can be connected only without them.
+  block that lies two weeks of work, as `-assumevalid` measures them, below the block that
+  the major release before the one they run has as its default for `-assumevalid`. Where
+  `pqai2` came into force above that block, this is every block that has witnesses. By
+  default a node checks scripts above the assumed-valid block of its release and, below it,
+  for the blocks within two weeks of work of the best header that it knows. So a masternode
+  has every witness that a node of its own major release or of the one before needs,
+  whether that node starts from nothing or comes back after any time away, and each major
+  release moves the point forward. The software's masternode mode enforces this, not
+  consensus, and nothing checks it of a masternode from outside. A node that starts as a
+  masternode without some of these witnesses asks peers for them. A node that needs
+  witnesses of blocks deeper than 288 asks masternodes, which it knows from the masternode
+  list, and peers that set `NODE_WITNESS`.
+- **Older witnesses.** The witnesses of a block below the retention point of the masternodes
+  are kept only by nodes that choose to keep them. Masternodes therefore do not cover a node
+  of a release older than the major release before theirs, nor a node that was told not to
+  assume any block valid. Such a node needs a peer that keeps more, or has to be upgraded;
+  where no peer gives the witnesses of a block, the block can be connected only without
+  them.
 - **Reorganisation.** The transactions of a block that is disconnected return to the mempool
   with their witnesses, which the node has for the last 288 blocks. Where it does not have the
   witnesses of a disconnected block (it connected the block without them), a transaction that
