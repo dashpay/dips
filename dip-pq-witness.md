@@ -75,7 +75,9 @@ may connect does depend on the answer (rule 1 of [Who needs them](#who-needs-the
 whose parent is not connected, and that descends from no block for which `pqai2` is known to
 be in force, counts as arrived until its parent is connected and `pqai2` is found in force
 for it; a reorganisation that then reaches it without its witnesses returns to the chain of
-most work among the blocks that have arrived.
+most work among the blocks that have arrived. The node has then found `pqai2` in force for
+that block: it asks for the block's witnesses and takes them, although the chain it returned
+to may be below the activation again.
 
 **A node of an earlier version** follows the chain up to the first block for which `pqai2` is
 in force, and refuses that block: to it the coinbase payload, of version 6, has bytes left
@@ -463,7 +465,9 @@ or not they checked that field.
    that withholds them. Among blocks of equal work a node takes as received first the block
    whose set passed the check first, and for a block that it connects without its witnesses,
    when the block was received: a miner that withholds a witness must not win a tie against a
-   block that nodes have already connected.
+   block that nodes have already connected. The blocks built on a block count as received
+   when its set passed the check too, in the order they had among themselves, so that a block
+   built early on a withheld one does not win the tie in its place.
 2. **Two exceptions.** A node connects a block checked without its witnesses, and asks for
    none, where it does not check the scripts of the block under `-assumevalid`, which already
    has it skip every script of such a block; and where the block has a ChainLock and the node
