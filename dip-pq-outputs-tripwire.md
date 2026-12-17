@@ -417,11 +417,9 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`. 
 
 ## Open issues
 
-- A node refuses an AssumeUTXO snapshot of a chain on which `pqai2` is active. Such a node records
-  for each block whether it was connected under these rules, and connects again at start the
-  blocks that lack the record; the blocks below a snapshot's base have none until the background
-  chain state reaches them. Accepting such snapshots needs that check to count those blocks as
-  covered by the background chain state.
+- A node refuses an AssumeUTXO snapshot of a chain on which `pqai2` is active: the background
+  chain state checks the blocks below the snapshot's base and needs their witnesses for it, and
+  how it gets them, as the witnesses DIP has a node get them in initial sync, is not specified.
 - A shared masternode registered before the freeze activates keeps its collateral at the shared
   collateral script, which only a dissolution spends, and the freeze refuses the dissolution: the
   collateral stays where it is. A dissolution that the freeze accepts is in planning.
