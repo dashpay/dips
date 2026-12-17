@@ -350,6 +350,10 @@ The reference implementation of the curve is the `bells` crate of dashpay/base-s
   refused encodings of points, hashes to G1, signatures, sums and threshold recoveries, computed by RELIC and by
   kamel78/efficient-rust-pairings.
 
+Dash Core is to take its implementation of the curve from dashpay/base-sdk. Until Dash Core can consume base-sdk,
+it builds the stand-alone library dashpay/bls24 (dashpay/dash#8389), so that the code that uses the curve can be
+merged and tested. What this DIP specifies does not depend on which of the two provides the curve.
+
 These vectors and this DIP have the same curve, generators, encodings, hash to G1, tags, signatures and `KeyGen`.
 The corpora prove possession of a key over its encoding, as the draft's PopProve does, so their proofs of possession
 are not those over `m_pop` above. They have no serialised examples of the messages and payloads of this DIP.
