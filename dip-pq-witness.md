@@ -503,9 +503,14 @@ or not they checked that field.
   itself. It cannot check the scripts of the block again, cannot give its witnesses to a peer,
   and cannot return its transactions to the mempool. `-prune` drops the witnesses of a block
   with the block.
-- **Service bit** `NODE_WITNESS` (bit 3, `1 << 3`): the node has, and gives, the witnesses of
-  every block that it serves and for which `pqai2` is in force. A node that keeps fewer does
-  not set it, and answers for the blocks whose witnesses it has.
+- **Service bit** `NODE_WITNESS` (bit 3, `1 << 3`): the node gives the witnesses of at least
+  the last 288 blocks of its chain. Every node that checks the witnesses of blocks sets it; a
+  node that uses the option of
+  [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses)
+  does not. Once `pqai2` is in force for the block after its tip, a node that checks witnesses
+  makes its outbound connections for blocks to peers that set the bit, so that it has peers
+  to ask at the tip; before that it connects as today, since peers of earlier versions do not
+  set it. The bit says nothing about deeper blocks.
 - **Masternodes** keep the witnesses of every block above their **retention point**: the
   block that lies two weeks of work, as `-assumevalid` measures them, below the block that
   the major release before the one they run has as its default for `-assumevalid`. Where
@@ -518,7 +523,7 @@ or not they checked that field.
   consensus, and nothing checks it of a masternode from outside. A node that starts as a
   masternode without some of these witnesses asks peers for them. A node that needs
   witnesses of blocks deeper than 288 asks masternodes, which it knows from the masternode
-  list, and peers that set `NODE_WITNESS`.
+  list; any other peer answers for the blocks whose witnesses it has.
 - **Older witnesses.** The witnesses of a block below the retention point of the masternodes
   are kept only by nodes that choose to keep them. Masternodes therefore do not cover a node
   of a release older than the major release before theirs, nor a node that was told not to
@@ -540,7 +545,8 @@ or not they checked that field.
 A node may be set not to fetch the witnesses of blocks and to rely on ChainLocks for what the
 witnesses would have shown. This is an option of a node, **off by default**. **A masternode
 cannot use it**: Dash Core refuses to start as a masternode with the option set, as it does
-with pruning. A node that does not use the option is not affected by the nodes that do.
+with pruning. A node that does not use the option is not affected by the nodes that do: it
+takes its blocks from peers that set `NODE_WITNESS`.
 
 **What the node does.**
 
@@ -556,9 +562,9 @@ with pruning. A node that does not use the option is not affected by the nodes t
 - A block that gets no ChainLock, because ChainLocks are switched off or none forms, is
   connected as a node without the option connects it: the node asks for its witnesses and
   checks them. How long it waits before it does so is its own choice.
-- It has no witnesses of blocks. It gives none to peers, sends no compact block (see
-  [Compact blocks](#compact-blocks)), gives no block template (rule 5), and announces a block
-  only once it has connected it, which is after the ChainLock.
+- It has no witnesses of blocks. It does not set `NODE_WITNESS`, gives no witnesses to peers,
+  sends no compact block (see [Compact blocks](#compact-blocks)), gives no block template
+  (rule 5), and announces a block only once it has connected it, which is after the ChainLock.
 
 **What it relies on.** That the quorum which signs ChainLocks does not sign a block with an
 invalid spend of a post-quantum output, and that a ChainLock cannot be forged. The members of
