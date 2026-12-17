@@ -626,8 +626,8 @@ witnesses to have a tip at all, and would save nothing.
   peer can make a node check. A peer is not penalised for a copy that lacks a witness that an
   input needs, for a transaction that arrives before witnesses are active (`no-witness-yet`),
   for one that relay policy alone refuses (the size of a witness, the density of its checks,
-  an upgrade hook), nor for a spend that the freeze of the post-quantum outputs DIP made
-  invalid one block ago. In every other case a transaction with a witness is judged as one
+  an upgrade hook), nor for a spend that the freeze ("Freeze of Large ECDSA-Only Coins",
+  dashpay/dips#212) made invalid one block ago. In every other case a transaction with a witness is judged as one
   without a witness is today.
 - **What is remembered of a refused copy.** A node remembers a copy that it refused by its
   wtxid, and does not fetch that copy again until its tip changes. It remembers the txid as well
