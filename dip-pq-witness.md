@@ -379,9 +379,11 @@ the byte `0x00`.
   `first`, and has no more entries than were asked for. Any other is dropped unread and is not
   held against the peer: the answer to a request that the node gave up may still be on its
   way.
-- **Time.** A peer that was asked and sends nothing within the time that a node allows a peer
-  for a block is treated as a peer that does not deliver a block. The time runs for each
-  request, so a whole set is never held to the time of one message.
+- **Time.** The time runs from a node's first request for a set to a peer. The node allows
+  that peer the time that it allows a peer for a block, once for each 4,000,000 bytes of
+  entries received from it for the set and once more; a peer that takes longer is treated as
+  a peer that does not deliver a block. So a set is not held to the time of one message, and
+  a peer gains no time by answering each request with one entry.
 
 ### The check of a set
 
