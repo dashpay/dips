@@ -67,8 +67,9 @@ None of these is an option.
   section 2.3, with SHA-512). In this specification it signs nothing but its proof of possession.
   A BLS24-509 key never signs a provider transaction: it signs quorums, `mnauth`, governance and
   CoinJoin only (per the BLS24-509 quorums DIP). From the switch to BLS24-509 quorums, or from the
-  activation of the ECDSA freeze (`ecdsa_freeze`, the post-quantum outputs DIP), whichever comes
-  first, provider transactions are signed with the masternode's lattice keys.
+  activation of the ECDSA freeze (`ecdsa_freeze`, "Freeze of Large ECDSA-Only Coins",
+  dashpay/dips#212), whichever comes first, provider transactions are signed with the
+  masternode's lattice keys.
 - **Key identifier:** `keyId = SHA256d(algorithmId (1) || CompactSize(len) || publicKey)`.
 - **Messages:** `m = SHA256d(purpose (CompactSize string) || chainId (32) || role (1) || body)`.
   `chainId` is the hash of the network's genesis block, or on a devnet the hash of its devnet
@@ -185,8 +186,8 @@ signed with the keys of the parent's list.
 ## The predefined withdrawal address
 
 - **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1; from the first block in which the ECDSA
-  freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`; the
-  post-quantum outputs DIP, "Provider transactions"). The script is P2PKH or P2SH, or a
+  freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`;
+  "Provider transactions" in "Freeze of Large ECDSA-Only Coins", dashpay/dips#212). The script is P2PKH or P2SH, or a
   post-quantum output where masternode payout scripts may be ones (see below), and is not the
   collateral's own. The collateral is a P2PKH output. The masternode is not shared.
   `collateralSig` is the collateral key's message signature over:
@@ -239,8 +240,8 @@ signed with the keys of the parent's list.
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
-**Post-quantum outputs (`pqai2`).** Once the ECDSA freeze is active (the post-quantum outputs
-DIP), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
+**Post-quantum outputs (`pqai2`).** Once the ECDSA freeze is active ("Freeze of Large ECDSA-Only
+Coins", dashpay/dips#212), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
 rests on ECDSA alone. That output is no longer a listed collateral, so it is frozen when spent. So:
 
 - A withdrawal address may be a post-quantum output from the block on which masternode payout
