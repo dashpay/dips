@@ -610,9 +610,15 @@ witnesses to have a tip at all, and would save nothing.
   168 units of `(300 + size of ser(w))`, the density of the densest standard input today.
 - A transaction with a witness that arrives before witnesses are active for the block after
   the tip is refused (`no-witness-yet`): the sender's tip may be a block ahead.
-- **No penalty for a witness.** A peer is not penalised for a transaction that has a witness,
-  whatever it is refused for, nor for a copy that lacks a witness that an input needs. A
-  transaction without a witness is judged as before.
+- **Penalty.** A transaction that is refused for a mandatory script failure of its witness is
+  held against the peer that sent it, as a transaction that is invalid by consensus is today:
+  a node relays only what it accepted, and a witness that fails is the dearest thing that a
+  peer can make a node check. A peer is not penalised for a copy that lacks a witness that an
+  input needs, for a transaction that arrives before witnesses are active (`no-witness-yet`),
+  for one that relay policy alone refuses (the size of a witness, the density of its checks,
+  an upgrade hook), nor for a spend that the freeze of the post-quantum outputs DIP made
+  invalid one block ago. In every other case a transaction with a witness is judged as one
+  without a witness is today.
 - **What is remembered of a refused copy.** A node remembers a copy that it refused by its
   wtxid, and does not fetch that copy again until its tip changes. It remembers the txid as well
   only where the refusal cannot depend on the witnesses: for a transaction without a witness
@@ -625,8 +631,10 @@ witnesses to have a tip at all, and would save nothing.
   parent of an orphan or for the transaction of an InstantSend lock, stands while copies are
   refused that are remembered by wtxid alone.
 - A copy of a transaction that is in the mempool with other witnesses is refused
-  (`txn-same-nonwitness-data-in-mempool`); the copy in the mempool stays. The instances of an
-  asset unlock replace each other as DIP-0027 says.
+  (`txn-same-nonwitness-data-in-mempool`) as soon as the node finds the transaction there,
+  before it runs a script, and whatever the copy's witness is: nothing is checked of it and
+  nobody is penalised. The copy in the mempool stays. The instances of an asset unlock
+  replace each other as DIP-0027 says.
 - Orphans and the transactions kept for compact block reconstruction are held by wtxid, with
   their witnesses; more than one copy of a txid may be held. The bounds on what a node keeps
   of them count serialized bytes, not virtual size: a virtual byte is up to 16 bytes of memory.
