@@ -454,7 +454,10 @@ or not they checked that field.
    arrived: the node does not connect it, does not build on it and does not announce it, and
    a block at the same height whose witnesses it has is connected first. A block whose
    witnesses no peer gives is never connected, on any such node. This is all that a miner gets
-   that withholds them.
+   that withholds them. Among blocks of equal work a node takes as received first the block
+   whose set passed the check first, and for a block that it connects without its witnesses,
+   when the block was received: a miner that withholds a witness must not win a tie against a
+   block that nodes have already connected.
 2. **Two exceptions.** A node connects a block checked without its witnesses, and asks for
    none, where it does not check the scripts of the block under `-assumevalid`, which already
    has it skip every script of such a block; and where the block has a ChainLock and the node
