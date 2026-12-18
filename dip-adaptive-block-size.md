@@ -23,7 +23,7 @@ Post-quantum signatures are roughly 5× to 40× larger than ECDSA signatures, re
 This DIP activates with the `pqai` Enhanced Hard Fork deployment (`Consensus::DEPLOYMENT_PQAI`, version bit 16, `useEHF = true`, defined in dashpay/dash#8317).
 
 - Until the rules below are in force, all existing consensus rules, block limits (2,000,000 bytes / 40,000 sigops), and `cbTx` version 4 remain unchanged.
-- From the first block for which both `DEPLOYMENT_PQAI` and the v24 deployment are active, the rules below are enforced. They extend `cbTx` version 4, which needs v20 and v24. `DEPLOYMENT_PQAI` is signalled by masternodes, which signal only once v20 is active, so it cannot be active before v20. On mainnet and testnet v24 is active before `DEPLOYMENT_PQAI` can be; on a network where the two are signalled separately and `DEPLOYMENT_PQAI` activates first, the rules wait for v24.
+- From the first block for which `DEPLOYMENT_PQAI` is active, the rules below are enforced. They extend `cbTx` version 4, which needs v20 and v24, and `DEPLOYMENT_PQAI` cannot be active before either: masternodes signal it only once v20 is active, and v24 is active from a fixed height below any at which `DEPLOYMENT_PQAI` can activate.
 
 ## Coinbase Payload (`cbTx`) Version 5
 
