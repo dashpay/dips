@@ -87,7 +87,7 @@ witness. So before the activation it checks everything that it is sent, and afte
 it does not follow the chain. A node of this version needs nothing from it that it did not
 need before. It takes blocks from before the activation from it as from any peer. It cannot
 get from it a block for which `pqai2` is in force, which that node refused, nor a witness: a
-peer below 70243 does not know `getwitnesses` and is not asked.
+peer below 70244 does not know `getwitnesses` and is not asked.
 
 **A node that is upgraded after the activation** holds the first block of the deployment as
 invalid, and its stored copy is the block. It reconsiders the blocks that it holds as invalid
@@ -341,7 +341,7 @@ them without trusting where they came from.
 
 ### `getwitnesses` and `witnesses`
 
-Two messages, between peers of protocol version 70243 or later, on every chain.
+Two messages, between peers of protocol version 70244 or later, on every chain.
 
 `getwitnesses` asks for the witnesses of a run of transactions of one block. It has 40 bytes:
 
@@ -653,12 +653,12 @@ witnesses to have a tip at all, and would save nothing.
 
 Everything in this section applies on every chain (see [Activation](#activation)).
 
-- **Protocol version 70243** (`WITNESS_VERSION`). A peer of this version reads and sends
+- **Protocol version 70244** (`WITNESS_VERSION`). A peer of this version reads and sends
   transactions with witnesses, relays by wtxid and knows `getwitnesses` and `witnesses`.
 - **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, as in BIP 144, on `MSG_TX` (1) and
   `MSG_DSTX` (16). A request with the flag is answered in the extended form; without it, in
-  the base form. A node sets the flag towards every peer of version 70243 or later. From a
-  peer below 70243, and on any other inventory type, a block's included, the flag makes an
+  the base form. A node sets the flag towards every peer of version 70244 or later. From a
+  peer below 70244, and on any other inventory type, a block's included, the flag makes an
   unknown inventory type, which is ignored: there is no extended form of a block to ask for.
 - **A `dstx` message carries its transaction in the base form**, on every chain: a CoinJoin
   transaction spends and creates pay-to-public-key-hash outputs only, and one that has a
@@ -669,7 +669,7 @@ Everything in this section applies on every chain (see [Activation](#activation)
   have the form that they have without this DIP, with every peer (see [Blocks](#blocks)). A
   block is asked of any peer that has it, whatever its protocol version.
 - **Relay by wtxid** (BIP 339). A node sends `wtxidrelay` (no payload) after `version` and
-  before `verack` to a peer whose version is 70243 or later. A `wtxidrelay` that arrives after
+  before `verack` to a peer whose version is 70244 or later. A `wtxidrelay` that arrives after
   `verack` disconnects the peer. Two peers that have both sent
   it announce transactions to each other with the inventory type `MSG_WTX` (5) and the wtxid,
   and request them the same way; a `getdata` for `MSG_WTX` is answered with a `tx` message in
@@ -679,9 +679,9 @@ Everything in this section applies on every chain (see [Activation](#activation)
   transaction is announced as `MSG_DSTX` (its txid is its wtxid), and an asset unlock of
   payload version 2 or later as `MSG_ASSET_UNLOCK` (34), whose hash is its wtxid. A peer that
   relays by wtxid still answers a `getdata` by txid (`MSG_TX` or `MSG_DSTX`, with the flag
-  from a peer of 70243 or later): the parent of an orphan and the transaction of an
+  from a peer of 70244 or later): the parent of an orphan and the transaction of an
   InstantSend lock are known by their txid only.
-- **Peers below 70243:** a transaction with a witness is neither announced nor sent to them
+- **Peers below 70244:** a transaction with a witness is neither announced nor sent to them
   (a request for it is answered `notfound`), unless the peer has loaded a bloom filter, in
   which case it gets the base form. Nothing about blocks differs for them.
 - **Compact blocks** (BIP 152) keep their version, 1, with every peer: there is no version 2,
@@ -741,7 +741,7 @@ has for it. The messages and their version are those of BIP 152 as Dash uses it 
 - **Before `pqai2` is in force** no transaction has a witness, and the wtxid of every
   transaction is its txid, an asset unlock apart, whose wtxid is its instance hash. Short ids
   are then what they are without this DIP, and compact blocks are exchanged with peers below
-  70243 as before. Nothing is negotiated.
+  70244 as before. Nothing is negotiated.
 
 **Why the wtxid.** Short ids from txids could be computed by every node that has the block.
 They were not taken for what one signer can do with them. The signer of a post-quantum input
@@ -789,7 +789,7 @@ the lock; a transaction with another txid that spends one of the outpoints does.
 - A node that has a lock and no valid copy of the transaction keeps the lock, as today, and
   asks for the transaction by its txid, with the flag: of the peers that it knows to have the
   transaction, and where it knows of none, of the peer that sent the lock and of up to four
-  outbound peers of 70243 or later.
+  outbound peers of 70244 or later.
 - A copy of a transaction for which a lock waits is taken although its wtxid was refused
   before: the refusal may have been a conflict in the mempool, which the lock settles.
 - A copy that a node refused, for its witnesses or for lacking them, changes nothing about the
@@ -918,7 +918,7 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
   coinbase output carries a commitment, and there is no reserved value. Templates and
   submitted blocks are in the base form, as today; the witnesses stay in the node.
 - **Light clients** ask without the flag and get the base form. A client that announces
-  protocol version 70243 and does not send `wtxidrelay` is announced transactions by txid.
+  protocol version 70244 and does not send `wtxidrelay` is announced transactions by txid.
 - **Software that reads RPC, REST or ZMQ** reads blocks as before: a serialized block does not
   change. Where it reads serialized transactions it has to read the extended form before the
   deployment is active on its network: a parser that does not know it takes the marker for an
