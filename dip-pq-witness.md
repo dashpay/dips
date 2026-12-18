@@ -841,15 +841,16 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   (rule 1 of [Who needs them](#who-needs-them)), so a miner gives its node every transaction
   that it adds to a template before it submits the block.
 - **`getblocktemplate`** includes transactions with witnesses only for a client that sends the
-  deployment's rule name. `data` is the base form, `txid` the txid and `hash` the wtxid, and
-  each transaction has its `weight`, which `data` does not show. A template that has such a
-  transaction lists the rule with a leading `!`, as one that a client has to know to use the
-  template. The coinbase payload of the template has `merkleRootWitnesses` for the template's
-  transactions; a client that changes the transactions computes it again from the `hash` of
-  each, and `blockSizeCounted` from the `weight` of each. `sizelimit` bounds the virtual size
-  of the block (`weightlimit / F`); `weightlimit` is given where witnesses are active for the
-  block. A template is given only on a tip that the node connected with its witnesses (rule
-  5).
+  deployment's rule name. `data` is the base form and `txid` the txid. `hash` is the wtxid for
+  a client that sends the rule name, and the txid, as before, for any other, which builds the
+  block's merkle root from it. Each transaction has its `weight`, which `data` does not show. A
+  template that has such a transaction lists the rule with a leading `!`, as one that a client
+  has to know to use the template. The coinbase payload of the template has
+  `merkleRootWitnesses` for the template's transactions; a client that changes the transactions
+  computes it again from the wtxid of each, and `blockSizeCounted` from the `weight` of each.
+  `sizelimit` bounds the virtual size of the block (`weightlimit / F`); `weightlimit` is given
+  where witnesses are active for the block. A template is given only on a tip that the node
+  connected with its witnesses (rule 5).
 - The calls that sign or combine a transaction read the extended form. A combiner takes
   witnesses only from copies of the same transaction (equal txids) and, for an input, keeps the
   witness of the first copy that has one.
