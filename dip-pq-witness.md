@@ -852,8 +852,10 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   where witnesses are active for the block. A template is given only on a tip that the node
   connected with its witnesses (rule 5).
 - The calls that sign or combine a transaction read the extended form. A combiner takes
-  witnesses only from copies of the same transaction (equal txids) and, for an input, keeps the
-  witness of the first copy that has one.
+  witnesses only from copies of the same unsigned transaction (equal txids once every scriptSig
+  is emptied) and, for an input, keeps the witness of the first copy that has one. The txid
+  covers the scriptSigs, so copies that are signed in part have different txids where an input
+  is spent through its scriptSig.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`), as
   in BIP 174; such an input has no final scriptSig, and an extractor puts the witness on the
   input. A PSBT may give the output that an input spends in `PSBT_IN_WITNESS_UTXO` (`0x01`)
