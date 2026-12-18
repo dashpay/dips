@@ -119,6 +119,11 @@ varint
 vvec
 xprv
 xpub
+FIPS
+PQKH
+PQSH
+unshield
+unshielding
 
 # Unusual, but acceptable as used / detected by cspell
 accountclosed
