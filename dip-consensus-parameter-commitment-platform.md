@@ -493,7 +493,9 @@ Otherwise a node that syncs from genesis starts at the wrong protocol version an
 app hash mismatch.
 
 An update of the version group from an older application that sets only `app_version` is a
-present group whose consensus version decodes as 0, and the never-decrease rule rejects it.
+present group whose consensus version decodes as 0. The never-decrease rule rejects it while the
+current consensus version is above 0; on a chain at consensus version 0 it leaves the version
+at 0, which this rule does not refuse.
 Before the removal Platform set both fields in every version group it sent; the group now
 carries only the consensus version.
 
@@ -784,7 +786,8 @@ consensus rule. It lets Drive detect a different set before using it for activat
   variants, and the removal of the application version changes no legacy hash.
 * A genesis document that contains `consensus_params.version.app_version` still loads and the
   value is ignored. An older application that sends an update of the version group without a
-  consensus version has it rejected as a decrease.
+  consensus version has it rejected as a decrease while the current consensus version is above
+  0.
 * A Drive release that implements this DIP no longer takes its initial protocol version from
   the application version of `RequestInitChain`. The node tooling provides the initial
   protocol version of every network that is not mainnet or testnet in the genesis application
