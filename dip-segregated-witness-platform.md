@@ -358,15 +358,14 @@ number Platform gives the type, as `u8`.
 Every other slot kind is invalid until a later version of this DIP defines it.
 
 **Slot kind 4.** The redeem script is a multi-signature script of `m` signatures out of `n`
-keys, as the legacy form accepts it. The entry holds exactly `m` signatures, the signature at
+keys, as the legacy form accepts it, that lists no public key more than once. A redeem script
+that lists a key more than once is refused in the split form; an address with such a script is
+spent in the legacy form only. The entry holds exactly `m` signatures, the signature at
 position `i` made by the key at position `p(i)` of the script, with
 `p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is a signed upper bound. Counting positions from 1, the entry MUST satisfy
 `p(m) <= checks <= n`. The verifier need never try a key beyond position `checks`.
 The positions are those of that walk: the verifier tries the keys in script order and matches
-each signature to the first key, after the previous match, under which it verifies. This
-settles `p` for a script that lists a key more than once. If multiple matched positions
-contain the same public key, their signature bytes MUST be identical. This rule allows a
-redeem script to give one key multiple positions.
+each signature to the first key, after the previous match, under which it verifies.
 
 **Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
 effect of the state transition, applied when the transition executes successfully, as when a
@@ -651,8 +650,8 @@ A state transition in the split form is authorized when its pair is complete and
    ([Signatures](#signatures)), with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
-1. for slot kind 4, the redeem script hashes to the address and all signatures matched to
-   repeated occurrences of the same key are byte-identical;
+1. for slot kind 4, the redeem script hashes to the address and lists no public key more than
+   once;
 1. for slot kinds 5 and 7, the public key hashes to the address, and for slot kind 8 the
    threshold and the keys, each by its public key or its hash, hash to the address;
 1. for slot kind 6, a public key is stored for the address and has the declared type;
@@ -1179,6 +1178,8 @@ amount, and execution compares it with state.
   funded by an asset lock the outpoint it consumes, or the nullifiers of a shielded bundle.
   Where an asset lock funds the transition, each of the two can still pay a penalty once
   ([Validity](#validity)).
+* A P2SH address whose redeem script lists a key more than once is spent in the legacy form
+  only ([Authorization slots](#authorization-slots)).
 * This DIP does not change asset lock proofs. Their interaction with the Core witness DIP is
   [out of scope](#out-of-scope).
 
@@ -1201,9 +1202,9 @@ amount, and execution compares it with state.
   slot, so a third party cannot copy or swap signatures between two slots that a key signs,
   such as two P2SH inputs whose scripts share a key, or a P2PKH input and a P2SH input whose
   script lists its key. Without it a signature made for one of them would verify in the other,
-  and with a randomized scheme the two signatures of one key could be swapped. For P2SH, byte
-  equality across matched occurrences of a repeated key also excludes a witness carrying
-  different signatures for those occurrences. A declaration may admit
+  and with a randomized scheme the two signatures of one key could be swapped. A P2SH script
+  in the split form lists every key once, so a signature cannot stand in for another
+  signature of the same key at a second position of the script. A declaration may admit
   several signer subsets, so these checks do not guarantee a unique witness for an intent. The
   signers can make another valid
   witness. So can the proposer of a group action for the transaction of each other signer,
@@ -1306,10 +1307,9 @@ For witnesses:
 * P2SH two-of-three spends with `checks = 2` and `checks = 3`: the first two keys may sign
   either and pay for two or three checks respectively. The last two keys require `checks = 3`.
   Reject a bound greater than three;
-* A two-of-two P2SH script with keys `[K, K]` and `checks = 2`. Let `A` and `B` be distinct,
-  individually valid signatures by `K` over the same signed part. Reject entries `[A, B]` and
-  accept `[A, A]`. The same equality rule applies to matched occurrences of `K` in a weighted
-  two-of-four script with keys `[K, K, L, M]`;
+* a P2SH redeem script that lists a key more than once, the two-of-three script with keys
+  `[K, K, L]` and `checks = 3`: its entries `[sigK, sigL]` and `[sigK, sigK]` are refused in
+  the split form, and the legacy form accepts both;
 * a signature copied to another slot of the same transaction that names the key that made it,
   between two P2SH inputs whose scripts share a key and between a P2PKH input and a P2SH input
   whose script lists its key, which is refused, and the same transaction with each signature
