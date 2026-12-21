@@ -455,7 +455,10 @@ confirmed) derive the same keys instead of adding new ones.
 
 If a derived session key is already on the identity, the wallet MUST reuse it only if it is
 enabled and its bounds, level, budget and expiry equal what this approval grants. Otherwise the
-wallet answers `failed`, and the app makes a fresh request.
+wallet answers `failed`, and the app makes a fresh request. A limit the wallet chose or lowered
+depends on the time of the approval, so the wallet MUST store the limits it approved for a request
+before it sends the identity update, and MUST show and use those same limits when the request is
+retried.
 
 Session keys are never recovered from the recovery phrase, and wallets do not scan this path when
 restoring identities.
@@ -539,7 +542,8 @@ that also disables the current key. Platform makes the newer key current.
 * The wallet adds the new keys with MASTER-signed `IdentityUpdate` transitions. Platform limits how
   many keys one update may add (6 at the time of writing). When a grant needs more, the wallet MAY
   use several updates.
-* New key ids are allocated from the highest existing id plus one. A duplicate key id or a stale
+* New key ids are allocated from the highest existing id plus one. Platform may return an identity's
+  keys in pages, so the wallet MUST have read all of them, disabled ones included. A duplicate key id or a stale
   revision means another device updated the identity concurrently: the wallet SHOULD re-read the
   identity and rebuild once, then fail.
 * A wallet MAY, in the same update, disable the session keys of its previous grant for the same
@@ -700,8 +704,8 @@ request when a key nears its expiry or its budget runs out.
 # Transition Signing
 
 `sign` asks the wallet to sign one state transition the app built and cannot sign itself: for
-example a credit transfer, a DPNS registration, a DashPay contact request, a token purchase, or an
-identity update that needs the MASTER key.
+example a credit transfer, a DPNS registration, a token purchase, or an identity update that needs the
+MASTER key.
 
 1. **Versions.** The first byte of `st` is the variant of Platform's `StateTransition` enum. It is not
    a `StateTransitionType` value: that enum numbers some transitions differently. For the types this
@@ -783,7 +787,8 @@ The `ac` value appended to a return link:
 | `invalid` | Malformed, or breaks a rule of this DIP | Malformed, already signed, or not in its one canonical encoding |
 | `failed` | Wrong network, no identity matching `IDENTITY_HINT`, a derived key already on the identity with other limits, or approved but registering or publishing failed | Wrong network or identity, no eligible key, or anything else |
 
-A request that breaks several rules may be answered with the status of any of them. An app MUST
+A request that breaks several rules may be answered with the status of any of them, except that an
+unknown transition variant or structure version is always `unsupported`. An app MUST
 treat an unknown `ac` value as `failed`, and keep polling. On `pending` it keeps polling and MUST
 NOT tell the user that the request failed.
 
