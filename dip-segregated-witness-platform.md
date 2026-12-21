@@ -1008,8 +1008,10 @@ cannot be changed alone: Tenderdash drops a pair whose witness hash does not mat
 witness. Every other byte is signed. A byte that no
 signature covered could be changed by anyone who relays the transaction, and the id would
 change with it. Signing everything else also means a witness cannot authorize another
-transaction, and the index of the slot in each message means a signature cannot authorize
-another slot of the same transaction.
+transaction. The index of the slot in each slot message, and the bundle index in the split
+sighash, mean that a signature cannot authorize another slot of the same transaction; the
+group sighash of a group action is bound to its bundle instead
+([Shielded bundles](#shielded-bundles)).
 
 The legacy form does not sign the id of the signing key. In the split form the fee depends on
 the type of that key, so the id has to be in the transaction, and what is in the signed part is
@@ -1313,8 +1315,9 @@ parameter record, of `InitChain` and of the activation parameter file are in the
 
 For witnesses:
 
-* a transaction and its witness for each slot kind, with the slot message of each signature,
-  the witness hash and the transition id;
+* a transaction and its witness for each slot kind, with the slot message of each signature
+  of slot kinds 0 to 8, the split sighash with its bundle index, or the group sighash, of each
+  signature of slot kind 9, the witness hash and the transition id;
 * a signed part signed twice with a randomized scheme, with two witnesses, two witness hashes
   and two ids, and, as an informative example, signed twice deterministically, with one id;
 * a witness beside a legacy-form transition, a pair whose witness hash does not match its
