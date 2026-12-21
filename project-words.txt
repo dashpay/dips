@@ -79,6 +79,7 @@ prevouts
 ProUpServTx
 protx
 pseudorandomness
+PUSHDATA
 QDATA
 qbsigshares
 qcommit
