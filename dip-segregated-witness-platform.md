@@ -892,11 +892,14 @@ A client is anything that builds, signs or submits a state transition.
   if witnesses are allowed again and it is still valid, so the client learns the outcome by
   proofs (C6). See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
-* **C2.** Each signature a client makes MUST be over the slot message of its slot
-  ([Signatures](#signatures)), or, for a signature of a shielded bundle, over the digest that
-  [Shielded bundles](#shielded-bundles) defines. A signing device MUST be given, and SHOULD
-  show, the signed part including the declarations and, where there is one, the id of the
-  signing key, and MUST be given the index of the slot it signs for.
+* **C2.** Each signature a client makes for the witness of a split-form transaction MUST be
+  over the slot message of its slot ([Signatures](#signatures)), or, for a signature of a
+  shielded bundle, over the digest that [Shielded bundles](#shielded-bundles) defines. A
+  signing device MUST be given, and SHOULD show, the signed part including the declarations
+  and, where there is one, the id of the signing key, and MUST be given the index of the slot
+  it signs for. A client signs a state transition in the legacy form, the legacy submission
+  of C1 and a spend that has the legacy form only included, such as one from a P2SH address
+  whose redeem script lists a key more than once, as the legacy form defines it.
 * **C3.** A client MUST produce only signatures a strict verifier accepts
   ([The witness](#the-witness)). Before assembling the witness, the client normalizes an
   ECDSA signature on secp256k1 or P-384 to low-S. If `s` exceeds half the curve order `n`,
