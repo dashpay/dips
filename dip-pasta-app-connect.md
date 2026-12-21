@@ -22,7 +22,7 @@
     * [Rules Shared by Both Verbs](#rules-shared-by-both-verbs)
     * [connect URI](#connect-uri)
     * [sign URI](#sign-uri)
-    * [Transitional dash-key Carrier](#transitional-dash-key-carrier)
+    * [Obsolete Carriers](#obsolete-carriers)
 1. [Request Body](#request-body)
     * [Layout](#layout)
     * [Fields](#fields)
@@ -58,6 +58,8 @@
     * [Session Key Leaf Vectors](#session-key-leaf-vectors)
     * [Response Vector](#response-vector)
     * [Key Derivation Vectors](#key-derivation-vectors)
+    * [Sign Vector](#sign-vector)
+    * [Sign Refusal Vectors](#sign-refusal-vectors)
 1. [Reference Implementations](#reference-implementations)
 1. [Copyright](#copyright)
 
@@ -110,7 +112,7 @@ each key may do.
 * [DIP-0009: Feature Derivation Paths](https://github.com/dashpay/dips/blob/master/dip-0009.md)
 * [DIP-0013: Identities in Hierarchical Deterministic Wallets](https://github.com/dashpay/dips/blob/master/dip-0013.md),
   with the application session authentication (`6'`) and application encryption (`7'`)
-  sub-features added by [dashpay/dips#191](https://github.com/dashpay/dips/pull/191)
+  sub-features
 * [DIP-0014: Extended Key Derivation using 256-Bit Unsigned Integers](https://github.com/dashpay/dips/blob/master/dip-0014.md)
 * [DIP-0015: DashPay](https://github.com/dashpay/dips/blob/master/dip-0015.md), which defines the
   `dashpay:` URI scheme this DIP extends and the bounded encryption key pairs this DIP reuses
@@ -187,7 +189,9 @@ not used here.
 * **Query.** Split on `&` and form-decode names and values. A repeated known parameter makes the URI
   invalid. Unknown parameters are ignored. Emitters SHOULD write parameters in the order shown below,
   so that test vectors are byte-exact. Wallets MUST accept any order.
-* **`v`.** Exactly `2` for both verbs. Any other value is `unsupported`.
+* **`v`.** Exactly `2` for both verbs. Any other value is `unsupported`. Wallets ignore parameters
+  they do not know, so a revision that adds a parameter which changes what is granted or signed MUST
+  use a new `v`.
 * **`n`.** The network: `m` mainnet, `t` testnet, `d` devnet. It MUST equal the wallet's current
   network, and the wallet MUST check it before any network read. A refusal SHOULD name both
   networks.
@@ -195,6 +199,9 @@ not used here.
   refused, and non-zero trailing bits are refused, so each value has exactly one encoding.
 * **Ids** are base58, at most 45 characters, decoding to exactly 32 bytes.
 * **`cb`** is an OPTIONAL return link on both verbs. See [Return Link](#return-link).
+* **Time.** A wallet judges `CREATED_AT` and `exp` by its device clock. It MAY also refuse a request
+  that is already too old by Platform block time. It MUST NOT refuse one for being too far ahead of
+  block time, because blocks can be minutes apart and block time then lags real time.
 
 ## connect URI
 
@@ -220,25 +227,20 @@ dashpay://sign?v=2&n=<m|t|d>&exp=<unix seconds>&st=<base64url(unsigned transitio
 | Part | Rule | Refusal |
 | --- | --- | --- |
 | Whole URI | At most 8 KiB when read by the wallet's own scanner; at most 28 KiB when the operating system delivers it (a tapped link or a system camera scan) | `invalid` |
-| `exp` | ASCII digits, at most 11, Unix seconds. Refused when not in the future, or more than one hour plus two minutes ahead. Checked again right before signing | `stale` |
-| `st` | REQUIRED. Canonical base64url of one unsigned, serialized state transition of 1 to 20,480 bytes | `invalid` |
+| `exp` | REQUIRED. ASCII digits, at most 11, Unix seconds | `invalid` |
+| `exp` value | Refused when not in the future, or more than one hour plus two minutes ahead. Checked again right before signing. It limits signing, not [re-broadcasting](#transition-signing) | `stale` |
+| `st` | REQUIRED. Canonical base64url of 1 to 20,480 bytes: exactly one state transition in Platform's `StateTransition` serialization, with its own signature empty | `invalid` |
 | `app` | OPTIONAL app id, used only for display ("requested by …"). It MUST NOT be used to skip any check | `invalid` if malformed |
 
-## Transitional dash-key Carrier
+A QR code holds at most 2,953 bytes, so a longer URI, which is a transition of roughly 2 KB or more,
+works only as a link on the device that runs the wallet.
 
-Before this DIP, wallets accepted the same request body in a `dash-key:` URI:
+## Obsolete Carriers
 
-```text
-dash-key:<base58(body)>?n=<m|t|d>&v=2[&cb=<percent-encoded https URL>]
-```
-
-`n`, `v` and `cb` follow the rules above, and each may appear once. A wallet MAY accept this
-carrier on testnet and devnet while apps move to `dashpay://connect`. A wallet MUST NOT accept it on
-mainnet. A request decoded from either carrier is processed identically, and a grant does not
-depend on the carrier it was made through.
-
-The `dash-key:` v1 and `dash-st:` URIs of the earlier draft are obsolete. Wallets MUST NOT accept
-them on mainnet and SHOULD remove them.
+Earlier drafts and test builds carried requests in `dash-key:` (versions 1 and 2) and `dash-st:`
+URIs. Both schemes are obsolete. Apps MUST NOT emit them, and wallets MUST NOT accept them, on
+mainnet, and neither SHOULD do so on any other network. A grant made through `dash-key:` version 2 stays valid:
+it does not depend on the carrier it was made through.
 
 # Request Body
 
@@ -256,7 +258,7 @@ field = type (1) ‖ length (1) ‖ value (length)
 | `appId` | The app's id: a data contract id. See [App Identity](#app-identity) |
 | label | UTF-8, at most 64 bytes, with no C0 or C1 control characters, no U+007F, and no Unicode `Bidi_Control` characters. The app writes it and nothing verifies it |
 
-A body is at most 1,024 bytes on every carrier. The request hash is `hash160(appEphPub)`. It identifies the request on Platform.
+A body is at most 1,024 bytes. The request hash is `hash160(appEphPub)`. It identifies the request on Platform.
 
 ## Fields
 
@@ -685,16 +687,26 @@ request when a key nears its expiry or its budget runs out.
 example a credit transfer, a DPNS registration, a DashPay contact request, a token purchase, or an
 identity update that needs the MASTER key.
 
-1. **Decode.** The wallet MUST decode the transition with a bounded decoder, and refuse what does not
-   decode, or is already signed (its own signature field is non-empty), as `invalid`. Signatures
-   the transition carries for keys it adds are not its own signature.
+1. **Decode.** The wallet MUST decode the transition with a bounded decoder. It MUST refuse as
+   `invalid` a transition that does not decode, that is already signed (its own signature field is
+   non-empty), or that does not serialize back to exactly the bytes in `st`. Platform's decoder
+   accepts more than one encoding of some values, and some of its entry points ignore bytes left over
+   after the transition, so decoding alone does not show that the user is shown everything they were
+   sent. Signatures the transition carries for keys it adds are not its own signature.
+1. **Versions.** The first byte of `st` is the transition's type and, for every type this verb covers,
+   the second is its structure version. The wallet looks at these before it decodes the rest. A type or structure version the wallet does not know is
+   `unsupported`, not `invalid`, and so is a transition that is not active at the network's current
+   protocol version. For an unknown type or version the wallet SHOULD say that it may need an update.
 1. **Scope.** This verb covers transitions signed by an identity key. A transition with no identity
-   signer (identity create, identity top-up, or one funded from addresses) is `unsupported`.
+   signer (identity create, identity top-up, or one funded from addresses or the shielded pool) is
+   `unsupported`.
 1. **Identity.** The transition MUST be for the identity active in the wallet. If it is for another
    identity the wallet holds, the wallet MUST name it and ask the user to switch, and MUST NOT
    switch silently. The wallet MUST check again after the user authenticates.
-1. **Every kind.** A wallet MUST accept every state transition type signed by an identity key, and
-   MUST NOT refuse a transition because of its kind. The user decides.
+1. **Every kind.** A wallet MUST accept every state transition type signed by an identity key that it
+   can decode, and MUST NOT refuse a transition because of its kind. The user decides. A wallet that
+   has no description for a kind yet shows its decoded fields (see the next rule), so support for
+   `sign` does not start with a subset.
 1. **Describe.** The wallet SHOULD describe the transition in plain words: what it does, which
    identity and key sign it, every key an identity update adds or disables (with their purposes,
    levels, bounds and limits, and a warning when a MASTER key is involved), every token amount and
@@ -705,12 +717,20 @@ identity update that needs the MASTER key.
    bounds, budget or expiry, so never with an App Connect session key, and with the purpose and
    level Platform requires for that kind. Among the eligible keys it SHOULD prefer the lowest level
    Platform accepts, then the lowest key id. With no eligible key it says so and answers `failed`.
-1. **Sign as given.** The wallet signs the transition's canonical bytes, setting the signing key's
-   id itself, and broadcasts them. A retry re-broadcasts the identical bytes; if the first copy
-   landed, Platform refuses the second as a used nonce. A stale nonce or revision is `stale`, and
-   the app rebuilds the transition.
+1. **Sign as given.** The wallet changes nothing but the signature and the signing key's id, which it
+   sets itself, ignoring any id in `st`. Neither field is part of the bytes that are signed. It then
+   broadcasts the result.
+1. **Broadcast again.** After a broadcast whose outcome it does not know (a timeout or a lost
+   connection), the wallet MAY send the same signed bytes again, also after `exp`. If the first copy
+   landed, Platform refuses the second as a used nonce, so the wallet MUST NOT answer `stale` or
+   `failed` for a request that may already have landed; until it knows, the outcome is `pending`. The
+   same holds when the user opens the same link again. Otherwise a stale nonce or revision is `stale`,
+   and the app rebuilds the transition.
 1. **Result.** There is no response document. The app watches Platform for the transition's effect
    until `exp` plus a few minutes. `cb`, when present, follows [Return Link](#return-link).
+1. **Asking again.** `exp` passing does not prove that a transition can no longer land; its nonce
+   having been used does. An app that rebuilds a request for the same action SHOULD keep the nonce,
+   so that at most one of the two can land.
 
 # Status Codes
 
@@ -719,13 +739,15 @@ The `ac` value appended to a return link:
 | `ac` | `connect` | `sign` |
 | --- | --- | --- |
 | `ok` | Keys registered and the response published | Signed, and the broadcast was accepted |
+| `pending` | Not used | Signed and sent, but the wallet does not know yet whether it landed |
 | `declined` | The user declined | The user declined |
 | `stale` | `CREATED_AT` too old or too far ahead | `exp` passed, or the nonce or revision is out of date |
-| `unsupported` | An unknown version, even field type or binding kind, an unknown `v`, or bindings the wallet does not support yet (see [Deployment and Compatibility](#deployment-and-compatibility)) | An unknown `v`, or a transition not signed by an identity key |
-| `invalid` | Malformed, or breaks a rule of this DIP | Malformed or already signed |
+| `unsupported` | An unknown version, even field type or binding kind, an unknown `v`, or bindings the wallet does not support yet (see [Deployment and Compatibility](#deployment-and-compatibility)) | An unknown `v`, an unknown transition type or structure version, one not active on the network, or a transition not signed by an identity key |
+| `invalid` | Malformed, or breaks a rule of this DIP | Malformed, already signed, or not in its one canonical encoding |
 | `failed` | Wrong network, no identity matching `IDENTITY_HINT`, a derived key already on the identity with other limits, or approved but registering or publishing failed | Wrong network or identity, no eligible key, or anything else |
 
-An app MUST treat an unknown `ac` value as `failed`, and keep polling.
+An app MUST treat an unknown `ac` value as `failed`, and keep polling. On `pending` it keeps polling
+and MUST NOT tell the user that the request failed.
 
 # Security Considerations
 
@@ -788,22 +810,25 @@ keys they need rather than the whole identity.
 **Signing.** A `sign` request is built by the app and is untrusted. The wallet decodes it with
 bounded resources, refuses transitions for another identity, sets the signing key itself, and never
 signs with a session key, so a request cannot make the wallet sign with a key the user did not
-expect.
+expect. No kind of transition is refused, including an identity update that adds a MASTER key, so the
+description is what protects the user: a wallet MUST NOT let a request be approved before it has been
+shown.
 
 # Deployment and Compatibility
 
 * App Connect requires Platform protocol version 14 or later, for the response contract and for
   bounded, budgeted and expiring keys.
-* The `dash-key:` v2 carrier is transitional. Wallets MAY accept it on testnet and devnet and MUST
-  NOT accept it on mainnet. The `dash-key:` v1 and `dash-st:` URIs MUST NOT be accepted on mainnet.
-* A wallet MAY at first support a subset of the bindings: encryption bindings for `appId` only and
-  at most two of them, and CRITICAL only on contractGroup bindings. Such a wallet MUST refuse a
-  request that asks for more as `unsupported`, and MUST NOT grant less than was asked instead. Apps
-  SHOULD assume that a wallet reached through `dash-key:` supports only this subset. There is no
-  way for an app to learn in advance what a wallet supports, so apps SHOULD ask for no more than
-  they need, and SHOULD tell the user, when a wallet refuses a request as `unsupported`, that the
-  wallet needs an update. Wallets built before this DIP refuse CRITICAL on another binding kind as
-  `invalid`.
+* The `dash-key:` and `dash-st:` URIs are [obsolete](#obsolete-carriers).
+* For `connect`, a wallet MAY at first support a subset of the bindings: encryption bindings for
+  `appId` only and at most two of them, and CRITICAL only on contractGroup bindings. Such a wallet
+  MUST refuse a request that asks for more as `unsupported`, and MUST NOT grant less than was asked
+  instead. There is no way for an app to learn in advance what a wallet supports, so apps SHOULD ask
+  for no more than they need, and SHOULD tell the user, when a wallet refuses a request as
+  `unsupported`, that the wallet needs an update. Wallets built before this DIP refuse CRITICAL on another binding kind, or
+  a third encryption binding, as `invalid`.
+* A wallet may support `connect` and not yet `sign`. It then treats `sign` as a verb it does not know
+  and says that the link needs a newer version. An app cannot learn in advance whether a wallet
+  supports `sign`, so it SHOULD keep offering whatever way it had before.
 * Apart from naming a system contract as `appId`, which earlier wallets did not refuse, a request
   that is valid under the earlier rules is valid under this DIP, and a grant made by an earlier
   wallet keeps working.
@@ -860,10 +885,9 @@ As a `connect` URI on devnet, with the return link `https://yap.pr/connect?r=d77
 dashpay://connect?v=2&n=d&r=AgPoPLkn6F-WrlCpXKO-Icx6N1UTmpQbFdmbAa9P7PDScPiDPHotWKuBbCSukV_iqpRnZYi0Z7oenyskwaPff9t4BVlhcHByAjICAbBZDlkmnGiFrPcdJ9386FGH4syXNsQulYEnzTW-bTjoAAAAC6Q7dAAAAAGi9760AAI6AQKiobSsb-8i6ioaaOgSNkSzV4dfa0EsGBCSgcFG57JxvAAAAAA7msoAAAABove-tAAHcHJvZmlsZQMQppsbT2ZmgUU97Dc0ZnpasgQh-IM8ei1Yq4FsJK6RX-KqlGdliLRnuh6fKyTBo99_23gBBggAAAGhKEJcAA&cb=https%3A%2F%2Fyap.pr%2Fconnect%3Fr%3Dd77dc0da9df83a47755a15c42c5d9db9d7a7fd62
 ```
 
-The same request on the transitional carrier is the `request.uri` value in the vectors file. The
-file also holds `renewRequest`: the same app with `MODE = 1` and an `IDENTITY_HINT` for the owner,
-on testnet, without a return link. Its `response.sessionKey` field is the HKDF key, not a session
-key.
+This is the `request.uri` value in the vectors file. The file also holds `renewRequest`: the same
+app with `MODE = 1` and an `IDENTITY_HINT` for the owner, on testnet, without a return link. Its
+`response.sessionKey` field is the HKDF key, not a session key.
 
 ## Session Key Leaf Vectors
 
@@ -916,18 +940,74 @@ layout (for example `…/0x35…'/0x6b…'/1'` is
 `03e989de1b62f137231cc06659c810c17100becd1f5e23d5710faa7602769fe434`); those keys are the parents
 of the corresponding rows above.
 
+## Sign Vector
+
+An unsigned `IdentityUpdate`, serialized by Platform's own library, that adds one DECRYPTION key with
+its proof of possession. The transition is 198 bytes, on testnet, with `exp` `1798761600`,
+`app` `64VKCEsdQnHvaKxVobZ2x4u93JJzuWi1SSDFdsCbVR9s` and `cb`
+`https://yap.pr/moderation-teams/?contract=social`. It is the `sign` object in the vectors file.
+
+```text
+st
+060012da8c5025bda98d7aa169fcabdc07236bc7686346f76dd1008137fc7a5a1d3e01010100060002030101c506e6486ac6
+5281fd872b56b9b61170a47f60056bb99c2e0e0a6ded4de4f881107375626d6974746564436861727465720021027b68c749
+e9f223a40fe727a548c55d88e8e024740a96940e8b394390b4b30be2412059349334ec9b6003180982cd1434bee9709a4fd3
+ed8095b946e8ba71c81b879705a6b4cde9a14e51ed0cd9b9f22f53e9c4ea16cdf4a1730caf2561196348768900000000
+
+uri
+dashpay://sign?v=2&n=t&exp=1798761600&st=BgAS2oxQJb2pjXqhafyr3Acja8doY0b3bdEAgTf8elodPgEBAQAGAAIDAQHFBuZIasZSgf2HK1a5thFwpH9gBWu5nC4OCm3tTeT4gRBzdWJtaXR0ZWRDaGFydGVyACECe2jHSenyI6QP5yelSMVdiOjgJHQKlpQOizlDkLSzC-JBIFk0kzTsm2ADGAmCzRQ0vulwmk_T7YCVuUbounHIG4eXBaa0zemhTlHtDNm58i9T6cTqFs30oXMMryVhGWNIdokAAAAA&app=64VKCEsdQnHvaKxVobZ2x4u93JJzuWi1SSDFdsCbVR9s&cb=https%3A%2F%2Fyap.pr%2Fmoderation-teams%2F%3Fcontract%3Dsocial
+```
+
+Signed with this MASTER key at key id 0, ECDSA_SECP256K1 (RFC 6979, low S, the 65-byte recoverable
+form Platform uses):
+
+```text
+private key       a408ff68fde2f1c49e17508ed047f4348492eb01062d2a3991052d70c8136092
+public key        03009558c5180044f036b8708dd721b201330abb6a80e567346c179466218eb2dc
+hash256(signable) f6f00b10c05491ab9ad5b048276a28bc321cc526c4ad97fac19ef0a3089cd28c
+
+signature
+1f55a42dea6da7ce17a0948ca9c620e194c7fcfc41cac16fead13ee9dd5f74138115b4fd3c1b2d391dfb29fe0a96a276e4bb
+b8b9b01f807856ce3dc4db2703862f
+
+signed transition
+060012da8c5025bda98d7aa169fcabdc07236bc7686346f76dd1008137fc7a5a1d3e01010100060002030101c506e6486ac6
+5281fd872b56b9b61170a47f60056bb99c2e0e0a6ded4de4f881107375626d6974746564436861727465720021027b68c749
+e9f223a40fe727a548c55d88e8e024740a96940e8b394390b4b30be2412059349334ec9b6003180982cd1434bee9709a4fd3
+ed8095b946e8ba71c81b879705a6b4cde9a14e51ed0cd9b9f22f53e9c4ea16cdf4a1730caf25611963487689000000411f55
+a42dea6da7ce17a0948ca9c620e194c7fcfc41cac16fead13ee9dd5f74138115b4fd3c1b2d391dfb29fe0a96a276e4bbb8b9
+b01f807856ce3dc4db2703862f
+
+SHA-256(signed transition), its transaction id
+a8c688dd1dbec19609467b54b041ee8f6f32fc47968fab346d630273c7bdde9e
+```
+
+`signable` is the transition without its signature, its signing key id and the signatures of the keys
+it adds. It is in the vectors file.
+
+## Sign Refusal Vectors
+
+Each is the `st` above with one change. A wallet refuses it with the status shown.
+
+| Name in the vectors file | Change | `ac` |
+| --- | --- | --- |
+| `alreadySigned` | The signed transition above | `invalid` |
+| `leftoverByte` | One `00` byte appended | `invalid` |
+| `paddedInteger` | The revision `01` written as `fb 00 01`, which decodes to the same value | `invalid` |
+| `truncated` | The last byte removed | `invalid` |
+| `unknownType` | The first byte is `fa` | `unsupported` |
+| `unknownVersion` | The second byte is `7f` | `unsupported` |
+
 # Reference Implementations
 
-* App side: `platform-auth`, `src/app-connect/` (request codec, envelope, verifier, poller), vendored
-  in Yappr.
-* Wallets: dashwallet-ios
-  [#1202](https://github.com/dashpay/dashwallet-ios/pull/1202),
-  [#1204](https://github.com/dashpay/dashwallet-ios/pull/1204) and
-  [#1210](https://github.com/dashpay/dashwallet-ios/pull/1210); dash-wallet
-  [#1604](https://github.com/dashpay/dash-wallet/pull/1604). These implement the transitional
-  carrier, encryption bindings for `appId` only, CRITICAL only on contractGroup bindings, and the
-  encryption path without the rotation level.
-* Response contract: `packages/app-connect-contract` in `dashpay/platform`.
+* App side: `platform-auth`, `src/app-connect/` (request codec, envelope, verifier, poller, `sign`
+  URIs), vendored in [Yappr](https://github.com/PastaPastaPasta/yappr).
+* `connect`: [dashwallet-ios](https://github.com/dashpay/dashwallet-ios),
+  [dash-wallet](https://github.com/dashpay/dash-wallet) and DashPay Desktop. The two mobile wallets
+  support the subset in [Deployment and Compatibility](#deployment-and-compatibility).
+* `sign`: DashPay Desktop. Yappr uses it for writes its session keys cannot sign.
+* Response contract: `packages/app-connect-contract` in
+  [dashpay/platform](https://github.com/dashpay/platform).
 
 # Copyright
 
