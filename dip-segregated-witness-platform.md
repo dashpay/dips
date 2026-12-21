@@ -162,7 +162,7 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `MAX_STATE_TRANSITION_BYTES` | 112,000 by default | Largest state transition: in the legacy form its bytes, in the split form the transaction and the witness together. A protocol version (`PlatformVersion`) MAY set another value, lower or higher, also one per kind of state transition |
 | `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below the `MAX_STATE_TRANSITION_BYTES` in force | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
 | `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least the largest `MAX_STATE_TRANSITION_BYTES` in force plus 4 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_BYTE_FEE` | 0 credits per byte (working value) | Protocol fee per billable witness byte. Set before deployment at a lower rate than the same bytes in the legacy form |
+| `WITNESS_BYTE_FEE` | set by the protocol fee schedule | Protocol fee per billable witness byte, at a lower rate than the same bytes in the legacy form. Example values: 844 credits per billable witness byte, about one eighth of a rate of 6,750 credits per transaction byte in both forms, and a flat 1,671 billable bytes per P2SH entry (1,410,324 credits), the largest entry a valid P2SH slot can have: sixteen keys, each pushed with `OP_PUSHDATA4`, and sixteen signatures |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
 
@@ -949,8 +949,9 @@ A client is anything that builds, signs or submits a state transition.
 ### Out of scope
 
 * **Fee amounts and a verification budget per block.** The protocol fee schedule MUST set the
-  deployment value of `WITNESS_BYTE_FEE` and the flat P2SH amount before deployment. This DIP
-  uses zero as the working byte rate. A per-block signature verification budget is a separate decision.
+  value of `WITNESS_BYTE_FEE` and the flat P2SH amount before deployment; the values in
+  [Parameters](#parameters) are examples. A per-block signature verification budget is a
+  separate decision.
 * **Asset lock proofs of post-quantum spends.** This DIP does not change asset lock proofs, and
   it activates independently of the Core witness DIP. Once the Core witness DIP is active, an
   asset lock transaction that spends a post-quantum output has a base and an extended form.
@@ -1236,8 +1237,10 @@ amount, and execution compares it with state.
   applies to the peers it accepts transactions from. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** The cost of filling a sidecar depends on the witness byte rate,
-  the flat P2SH amount and the verification fees. At the working byte rate of zero, large
-  fixed-length signatures and proofs add no byte charge. `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
+  the flat P2SH amount and the verification fees. At the example rate of 844 credits per
+  billable byte, 1,000,000 witness bytes pay at least 844,000,000 credits (0.00844 Dash) in byte
+  charges, besides the verification fees and the charge for the bytes of the transaction.
+  `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
   other transitions with large witnesses and, while every node keeps every witness, to that
   much disk per block on every node.
 * **Proofs of shielded bundles.** Verifying a proof is the most expensive check of a pair, and
