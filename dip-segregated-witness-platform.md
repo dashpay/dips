@@ -175,7 +175,7 @@ with the `MAX_STATE_TRANSITION_BYTES` in force. After activation, zero disables 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least the largest `MAX_STATE_TRANSITION_BYTES`
 in force plus 4 bytes, so that every valid witness fits in a block by itself: in the sidecar a
-witness takes a tag byte and its length as a varint more, 4 bytes at the default limit, where
+witness takes a tag byte and its length as a protobuf varint more, 4 bytes at the default limit, where
 the minimum is 112,004 bytes. Every other transaction of the block
 takes at least 2 more bytes of the sidecar, for its entry, also an empty one. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
