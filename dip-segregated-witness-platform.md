@@ -205,8 +205,8 @@ requires the activation of segregated witness to state both `block.max_witness_b
 a running chain, in the file of a chain that starts active from a genesis below consensus
 version 3, and in a genesis at consensus version 3 or higher. The consensus parameter mechanism has no
 special case for them: an absent or zero value is taken as given, never replaced by a default.
-Tenderdash enforces it in the validation of the update that raises the consensus version to 3
-(the update of block `A` and an `InitChain` response that raises it) and of a genesis at
+Tenderdash enforces it in the validation of the update that raises the consensus version from
+below 3 to 3 or higher (the update of block `A` and an `InitChain` response that raises it) and of a genesis at
 consensus version 3 or higher. Drive verifies both witness parameters before using the set.
 If either is absent or not positive, Drive refuses to start, or stops at block `A`, with an error that names the file
 ([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
@@ -792,9 +792,9 @@ This DIP activates in the same hard fork as the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md), which owns
 `ACTIVATION_VERSION`, block `A`, the activation mechanism, the activation update of block `A`
 (which sets both witness parameters), the `InitChain` rules of a chain that starts active and
-the software requirement of consensus version 3 ([Relation to the Parameter Commitment
-DIP](#relation-to-the-parameter-commitment-dip)). Consensus version 3 comprises the witness
-sidecar of the Tenderdash specification, so that software requirement covers it. The rules that
+the software requirement of the consensus version that block `A` requires ([Relation to the
+Parameter Commitment DIP](#relation-to-the-parameter-commitment-dip)). Consensus version 3 and
+every later version comprise the witness sidecar of the Tenderdash specification, so that software requirement covers it. The rules that
 concern witnesses:
 
 * A state transition in the split form is valid in a block of height greater than `A` only

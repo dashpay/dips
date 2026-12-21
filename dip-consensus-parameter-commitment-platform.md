@@ -168,7 +168,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
      ([The activation parameter file](#the-activation-parameter-file));
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
      and require both witness parameters to be positive on a chain that starts active at
-     consensus version 3 ([InitChain](#initchain));
+     consensus version 3 or higher ([InitChain](#initchain));
   1. the rule that every later update of the block group states the intended values of both witness parameters
      ([Block A and later updates](#block-a-and-later-updates)).
 * **Owners.** This DIP owns `ACTIVATION_VERSION`, block `A`, the activation mechanism and every
@@ -188,7 +188,8 @@ the rules, and where it repeats one because the implementation needs it, this DI
 | Effective parameters | A validated, fully resolved set of consensus parameters, after the normal ABCI update and completion rules |
 | Update | A consensus parameter update that Drive returns: `consensus_param_updates` of a block, or `ResponseInitChain.consensus_params` |
 | Activation update | An update that raises the consensus version from below 3 to 3 or higher |
-| Complete set | A parameter set that states all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 |
+| Complete set | A parameter set that states all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 or higher |
+| Required consensus version | The Tenderdash consensus version that a Platform protocol version at or above `ACTIVATION_VERSION` requires: 3 for `ACTIVATION_VERSION` |
 | Snapshot | The `HashedParamsV2` message of effective parameters ([The parameter set](#the-parameter-set)) |
 | Parameter record | Drive's copy of the complete consensus parameters in force ([The parameter record](#the-parameter-record)) |
 | Activation parameter file | The mandatory file from which Drive builds its complete set ([The activation parameter file](#the-activation-parameter-file)) |
@@ -224,7 +225,7 @@ activates at the same version.
 
 The rule is self-describing: each parameter set is hashed by its own consensus version. In the
 block before `H`, `NextConsensusHash` is computed from the next parameters, which already carry
-version 3, so it uses the full rule while `ConsensusHash` is still legacy. The domain prefix
+version 3 or higher, so it uses the full rule while `ConsensusHash` is still legacy. The domain prefix
 starts with the byte `0x74`, with which no legacy encoding starts, so a legacy and a full
 preimage never coincide.
 
@@ -243,10 +244,17 @@ Validation MUST enforce two checks, on genesis, on `InitChain` and on every upda
    decrease; omitting the version group keeps the version.
 
 Activation uses the existing mechanism: Drive returns `consensus_param_updates` with
-`version.consensus_version = 3`. A genesis document without a version group resolves to
-consensus version 0, so LEGACY.
+`version.consensus_version` set to the required consensus version, 3 or higher. A genesis
+document without a version group resolves to consensus version 0, so LEGACY.
 
-Activation MUST NOT bump `version.BlockProtocol`. `CONSENSUS_VERSION_3` is the only switch. The
+Every Platform protocol version at or above `ACTIVATION_VERSION` requires one consensus
+version. The activation update, of block `A` or in `InitChain`, sets the consensus version that
+the protocol version of block `A`, or the initial protocol version, requires: 3 today. The
+specification of a later consensus version adds its hash rule to the table above, and any
+fields it commits. It defines no other activation path, also not for a chain that starts at that version
+from a genesis below 3.
+
+Activation MUST NOT bump `version.BlockProtocol`. The consensus version is the only switch. The
 block version in every header is checked against the constant of the binary, state takes that
 constant at genesis and peers must match it, so a bump would make the new binary reject every
 historical block in block sync and replay, and would split the network while nodes upgrade
@@ -406,7 +414,8 @@ such as a zero where zero is not allowed, is rejected after the merge and never 
 
 The activation parameter file has no exception: its values are taken as given.
 
-**The activation update.** The update that raises the consensus version to 3 MUST explicitly
+**The activation update.** The update that raises the consensus version from below 3 to 3 or
+higher MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
 The validator group MUST state `voting_power_threshold`.
 Every duration field MUST be supplied and positive. The non-nullable
@@ -429,7 +438,7 @@ At consensus version 3 or later the live threshold of the candidate validator se
 the merged parameters even when membership does not change. A signed parameter hash MUST NOT coexist
 with a validator set threshold that differs from the merged value.
 
-**A chain that starts at consensus version 3.** It MUST supply a complete, validated parameter
+**A chain that starts at consensus version 3 or higher.** It MUST supply a complete, validated parameter
 snapshot in its genesis and `InitChain`. Both the genesis and
 `RequestInitChain.consensus_params` MUST explicitly state the voting power threshold.
 The genesis MUST also set `timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
@@ -444,8 +453,8 @@ below 3 to 3 or later is an activation update: it MUST itself state the voting p
 every group and every duration, including both proposer liveness timeouts. Tenderdash validates
 the genesis parameters merged with it. A response to a genesis already at version 3 or later is an ordinary update of the genesis
 snapshot. Every response that supplies `consensus_params` and results in consensus version 3 or
-later MUST state `validator.voting_power_threshold`, also when the genesis is at version 3 and
-states it. A response that omits `consensus_params` keeps the genesis parameters. No response
+later MUST state `validator.voting_power_threshold`, also when the genesis is at version 3 or
+higher and states it. A response that omits `consensus_params` keeps the genesis parameters. No response
 lowers the genesis consensus version.
 
 **Ordinary updates.** After activation an update may be partial. Tenderdash merges it into the
@@ -505,7 +514,7 @@ always writes the number.
 
 Drive first stores its **parameter record** at block `A`, or in `InitChain` if the chain starts
 active. It contains the complete consensus parameters in force, every group with every duration.
-The record is kept outside the app hash. Under consensus version 3 every block
+The record is kept outside the app hash. From consensus version 3 on every block
 header commits to the complete parameters that Tenderdash holds (`ConsensusHash`, the snapshot
 of [The parameter set](#the-parameter-set)). The header does not authenticate Drive's record
 itself: a record that differs shows only when Drive returns an update built from it, and that
@@ -525,7 +534,8 @@ genesis document, the same document as the chain's genesis file, with every defa
 filled in. It carries the chain id; the node tooling ensures that it matches the chain, and
 Drive does not check it. Its JSON names are those of Tenderdash, the witness parameters
 `consensus_params.block.max_witness_bytes` and `consensus_params.block.witness_retention`. Its
-`consensus_params` state the complete set with consensus version 3, and every value of the file
+`consensus_params` state the complete set with the required consensus version of the
+activation, and every value of the file
 is taken as given under the rule of presence: a stated block group replaces all four of its
 fields, and a field it leaves out is zero. The Segregated Witness DIP requires both witness
 parameters to be stated with positive values, Tenderdash enforces that requirement when it
@@ -540,12 +550,12 @@ file states `"threshold": 0`.
 
 At block `A`, Drive MUST use the verified parameter set from this file for the activation update,
 including during sync or replay. The same requirement applies when `InitChain` raises the
-consensus version to 3.
+consensus version from below 3 to 3 or higher.
 
 A Drive release that implements `ACTIVATION_VERSION` MUST read and verify the file at start-up
 when the current protocol version is below `ACTIVATION_VERSION`. On an empty state this
 requirement applies when the initial protocol version is below `ACTIVATION_VERSION` or
-`InitChain` needs the file to activate version 3. Drive MUST refuse to start if this check
+`InitChain` needs the file to raise the consensus version from below 3. Drive MUST refuse to start if this check
 fails. It MAY retain the verified set or read the file again at any time. Before using a set
 from a later read, Drive MUST apply the same checks to it.
 
@@ -580,9 +590,9 @@ Tenderdash merges any update. Drive's `InitChain` handles four cases, in this or
    the request's consensus version is below 3 and neither witness parameter is positive,
    Drive returns the same `InitChain` response it would have returned before this DIP,
    including any ordinary parameter update. It keeps no parameter record until block `A`.
-1. **A chain that starts with this DIP active and a genesis at consensus version 3.** The
-   initial protocol version is `ACTIVATION_VERSION` or higher and
-   `RequestInitChain.consensus_params` has consensus version 3. Tenderdash has completed the
+1. **A chain that starts with this DIP active and a genesis at consensus version 3 or higher.**
+   The initial protocol version is `ACTIVATION_VERSION` or higher and
+   `RequestInitChain.consensus_params` has consensus version 3 or higher. Tenderdash has completed the
    genesis parameters in memory. The genesis states the voting power threshold and both proposer liveness
    durations. Drive MUST refuse to start, with an error that says why, if the request omits the
    threshold or if either witness parameter or either proposer liveness duration is not positive.
@@ -593,22 +603,23 @@ Tenderdash merges any update. Drive's `InitChain` handles four cases, in this or
    Drive MUST return the complete, verified set from the activation parameter file in its
    `InitChain` response. Drive refuses to start if the file is missing, its parameters fail
    verification or its computed hash differs from the configured expected hash.
-   The response raises the consensus
-   version to 3 and states every group, every duration, the witness parameters and the voting
+   The response raises the consensus version to the required consensus version of the initial
+   protocol version and states every group, every duration, the witness parameters and the voting
    power threshold as the file states them. Tenderdash treats that response as an activation
    update and validates the genesis merged with it. Drive keeps the set it returned as its record.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
-requires of a chain that starts at consensus version 3. On such a chain no block is an
+requires of a chain that starts at consensus version 3 or higher. On such a chain no block is an
 activation block: the rules of this DIP and of the Segregated Witness DIP stated in terms of
 block `A` apply to a running chain only.
 
 ### Block A and later updates
 
 **Block `A`.** Block `A` returns a consensus parameter update with the complete set of the
-activation parameter file: it sets the consensus version to 3 and both witness parameters
-as the file states them, and states every other parameter. As the update that raises the
-consensus version to 3 it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
+activation parameter file: it sets the consensus version to the required consensus version of
+the protocol version of block `A` and both witness parameters as the file states them, and
+states every other parameter. As the update that raises the consensus version from below 3 to
+3 or higher it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
 it supplies all seven groups, every duration field and the voting power threshold.
 Drive keeps the set it returned as its record, written as
 [The parameter record](#the-parameter-record) states.
@@ -630,7 +641,7 @@ its own parameters could split the network at block `A`. For mainnet and for tes
 one reviewed artefact for that chain, shipped with the node tooling and kept in every later
 release, so that a node that joins after activation can execute block `A`. The node tooling
 sets the expected hash of its set together with the file. It carries the parameters in force on
-that network, with consensus version 3; the file states the witness parameters, with the values
+that network, with the required consensus version of the activation; the file states the witness parameters, with the values
 `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are revisited together with
 `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
 ([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
@@ -651,20 +662,21 @@ heartbeat before it votes to skip the round.
 At consensus version 3 or later, the activation update and a genesis starting at that version
 MUST state both durations with positive values. The activation parameter file supplies the pair
 in force (1 s and 5 s on mainnet today, as `/consensus_params` reports them), including when
-`InitChain` raises the consensus version to 3. An ordinary update merges the durations
+`InitChain` raises the consensus version from below 3 to 3 or higher. An ordinary update merges the durations
 individually. Omitting either keeps its value in force, and stating zero is invalid.
 Below version 3 the existing [rules for the pair](#the-parameter-set) apply.
 
 ### Node requirements
 
-Every node MUST run software that implements Tenderdash consensus version 3, and the Platform
-upgrade that goes with it, before block `A`: the candidate of block `A` already needs to construct
+Every node MUST run software that implements the required consensus version of the protocol
+version of block `A` (3 for `ACTIVATION_VERSION`), and the Platform upgrade that goes with it,
+before block `A`: the candidate of block `A` already needs to construct
 and validate a full next-parameter commitment. A validator MUST NOT signal
 `ACTIVATION_VERSION` or a later protocol version before it does.
 
-A node MUST NOT set the Tenderdash consensus version to 3 at a protocol version lower than
-`ACTIVATION_VERSION`. Consensus version 3 activates this DIP and the Segregated Witness DIP
-together, so a chain does not run consensus version 3 without both.
+A node MUST NOT set the Tenderdash consensus version to 3 or higher at a protocol version lower
+than `ACTIVATION_VERSION`. Consensus version 3 activates this DIP and the Segregated Witness DIP
+together, so a chain does not run consensus version 3 or higher without both.
 
 Both DIPs activate by the protocol upgrade mechanism of Platform; they need no deployment on the
 Core chain.
@@ -725,7 +737,9 @@ Each parameter set is hashed by its own consensus version, so the header of bloc
 to the next parameters under the full rule while it commits to the current ones under the
 legacy rule, and history keeps its original hashes. A parameter update that lowers the
 consensus version is rejected, so no update silently downgrades the rule under which
-parameters are verified.
+parameters are verified. A protocol version names the consensus version it requires, so a
+later consensus version activates by the same update as version 3 and only adds its hash
+rule.
 
 ### Why the activation update is complete
 
