@@ -438,7 +438,10 @@ genesis below version 3 or without a version group. A response that raises the v
 below 3 to 3 or later is an activation update: it MUST itself state the voting power threshold,
 every group and every duration, including both proposer liveness timeouts. Tenderdash validates
 the genesis parameters merged with it. A response to a genesis already at version 3 or later is an ordinary update of the genesis
-snapshot. No response lowers the genesis consensus version.
+snapshot. Every response that supplies `consensus_params` and results in consensus version 3 or
+later MUST state `validator.voting_power_threshold`, also when the genesis is at version 3 and
+states it. A response that omits `consensus_params` keeps the genesis parameters. No response
+lowers the genesis consensus version.
 
 **Ordinary updates.** After activation an update may be partial. Tenderdash merges it into the
 last complete parameters, keeps the consensus version when the version group is omitted,
@@ -843,6 +846,10 @@ An implementation additionally tests:
   exercise for every field;
 * the application version: field 1 from an old application, and in genesis JSON, ignored, with
   legacy hashes unchanged;
+* an `InitChain` response that supplies `consensus_params` at consensus version 3 or later
+  without `voting_power_threshold`, refused also when the genesis is at version 3 and states
+  the threshold, and a response that omits `consensus_params`, which keeps the genesis
+  parameters;
 * the node behaviour at `A - 1`, `A` and `H`, of updates, of recovery and of the authentication
   of RPC answers, which the vectors do not cover; these node tests are listed in the Tenderdash
   commitment specification ("Required verification before runtime release").
