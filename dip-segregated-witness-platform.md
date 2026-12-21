@@ -122,7 +122,7 @@ interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
   rules about them that its Relation section lists.
 * **Owners.** The Parameter Commitment DIP owns `ACTIVATION_VERSION`, block `A` (the activation
   block of a running chain), the activation mechanism, the parameter record, the activation
-  parameter file and `InitChain`, including those three rules. This DIP owns the meaning, the
+  set and `InitChain`, including those three rules. This DIP owns the meaning, the
   bounds and the defaults of the two witness parameters, and every other rule about witnesses.
 
 ### Terminology
@@ -144,7 +144,7 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Witness entry | The proof for one slot |
 | Shielded bundle | The actions of an operation on a shielded pool with their anchor, a zero-knowledge proof, a spend authorization signature for each action and one binding signature |
 | Transition id | The 32 bytes that name a state transition |
-| Block `A`, parameter record, activation parameter file | As the Parameter Commitment DIP defines them |
+| Block `A`, parameter record, activation set | As the Parameter Commitment DIP defines them |
 | Complete | A pair whose witness is present, matches the witness hash and has exactly one matching entry for every slot and nothing else |
 | Stripped | A split-form transaction that is otherwise well formed, without its witness. A split-form transaction beside an empty witness is stripped. A stripped pair is the malformed pair with an empty witness |
 | Malformed | A pair that fails the envelope check of the Tenderdash specification: a witness beside a transaction without the envelope marker (a legacy-form transition), an envelope beside an empty witness, an envelope beside a witness of another hash, an envelope shorter than 34 bytes, and an envelope of an unknown `ENVELOPE_VERSION`. Tenderdash drops it before Drive receives it |
@@ -168,8 +168,8 @@ A stripped copy has the transition id of the complete pair and is not that state
 
 `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` are defaults of the protocol version. Where a
 rule of this DIP applies a limit to a block or a node, it means the value in force,
-`Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a genesis or an activation parameter
-file may set otherwise. The minimum below applies to every positive `Block.MaxWitnessBytes`,
+`Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a genesis or an activation set
+may set otherwise. The minimum below applies to every positive `Block.MaxWitnessBytes`,
 with the `MAX_STATE_TRANSITION_BYTES` in force. After activation, zero disables witnesses.
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
@@ -196,22 +196,22 @@ retention window costs a node that deletes up to `WITNESS_RETENTION` times
 many blocks. A node that keeps every witness grows with the chain.
 
 The values in force come from Drive's parameter record and are committed by the block header:
-the parameter record, the activation parameter file and its defaults, the `InitChain` paths, the
+the parameter record, the activation set and its defaults, the `InitChain` paths, the
 update of block `A`, later updates and the handling per network are specified by the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#the-parameter-record).
 This DIP defines the meaning, the bounds and the defaults of the two witness parameters. It
 requires the activation of segregated witness to state both `block.max_witness_bytes` and
-`block.witness_retention` explicitly, with positive values, in the activation parameter file of
-a running chain, in the file of a chain that starts active from a genesis below consensus
+`block.witness_retention` explicitly, with positive values, in the activation set of
+a running chain, in the set of a chain that starts active from a genesis below consensus
 version 3, and in a genesis at consensus version 3 or higher. The consensus parameter mechanism has no
 special case for them: an absent or zero value is taken as given, never replaced by a default.
 Tenderdash enforces it in the validation of the update that raises the consensus version from
 below 3 to 3 or higher (the update of block `A` and an `InitChain` response that raises it) and of a genesis at
-consensus version 3 or higher. Drive verifies both witness parameters before using the set.
-If either is absent or not positive, Drive refuses to start, or stops at block `A`, with an error that names the file
-([The activation parameter file](dip-consensus-parameter-commitment-platform.md#the-activation-parameter-file)).
-The node tooling writes the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` into the
-file unless a network sets others.
+consensus version 3 or higher. A set that leaves either out or states it as zero is not valid
+as an activation set
+([The activation set](dip-consensus-parameter-commitment-platform.md#the-activation-set)).
+The sets that Drive holds state the values `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION`
+unless a network sets others.
 
 If the chain starts at consensus version 3 or higher, both witness parameters MUST remain
 positive after Tenderdash merges the genesis parameters with the application's
@@ -1310,7 +1310,7 @@ accepted it, so a party that may need that proof also keeps the witness.
 ## Test Vectors
 
 To be added with the reference implementation. The vectors of the parameter commitment, of the
-parameter record, of `InitChain` and of the activation parameter file are in the
+parameter record, of `InitChain` and of the activation set are in the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#test-vectors).
 
 For witnesses:

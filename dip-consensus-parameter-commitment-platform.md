@@ -27,7 +27,7 @@
     * [Application version](#application-version)
     * [Initial protocol version](#initial-protocol-version)
     * [The parameter record](#the-parameter-record)
-    * [The activation parameter file](#the-activation-parameter-file)
+    * [The activation set](#the-activation-set)
     * [InitChain](#initchain)
     * [Block A and later updates](#block-a-and-later-updates)
     * [Per-network handling](#per-network-handling)
@@ -57,10 +57,10 @@ This DIP specifies the Platform side of that change:
   verifier can read the commitment without the Tenderdash repository;
 * the removal of the application version from the consensus parameters, and where Platform takes
   its initial protocol version from instead;
-* how Drive supplies and keeps the parameters: its parameter record, the activation parameter
-  file and its expected hash, the `InitChain` paths of a chain that starts active and of one
-  that starts below consensus version 3, the complete update of block `A`, later updates, the
-  proposer liveness durations, and the handling of the file per network.
+* how Drive supplies and keeps the parameters: its parameter record, the activation set, the
+  `InitChain` paths of a chain that starts active and of one that starts below consensus
+  version 3, the complete update of block `A`, later updates, the proposer liveness durations,
+  and the handling of networks with different parameters.
 
 It activates with Platform protocol version 16 (`ACTIVATION_VERSION`) and with Tenderdash
 consensus version 3, in the
@@ -165,16 +165,16 @@ the rules, and where it repeats one because the implementation needs it, this DI
   format, the sidecar or any rule about authorizing state transitions: the commitment treats
   `block.max_witness_bytes` and `block.witness_retention` as two ordinary integer fields of the
   block group. Its content depends on the two witness parameters at three places only:
-  1. the requirement of the Segregated Witness DIP that the activation parameter file states both
-     witness parameters with positive values, which Drive verifies before using the set
-     ([The activation parameter file](#the-activation-parameter-file));
+  1. the requirement of the Segregated Witness DIP that the activation set states both
+     witness parameters with positive values
+     ([The activation set](#the-activation-set));
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
      and require both witness parameters to be positive on a chain that starts active at
      consensus version 3 or higher ([InitChain](#initchain));
   1. the rule that every later update of the block group states the intended values of both witness parameters
      ([Block A and later updates](#block-a-and-later-updates)).
 * **Owners.** This DIP owns `ACTIVATION_VERSION`, block `A`, the activation mechanism and every
-  rule about the parameter record, the activation parameter file and `InitChain`, including the
+  rule about the parameter record, the activation set and `InitChain`, including the
   three rules just listed. The Segregated Witness DIP owns the meaning, the bounds and the
   default values of the two witness parameters, and every rule about witnesses otherwise.
 * The hard fork is also held back by the ABCI transport precondition of the Segregated Witness DIP
@@ -194,9 +194,9 @@ the rules, and where it repeats one because the implementation needs it, this DI
 | Required consensus version | The Tenderdash consensus version that a Platform protocol version at or above `ACTIVATION_VERSION` requires: 3 for `ACTIVATION_VERSION` |
 | Snapshot | The `HashedParamsV2` message of effective parameters ([The parameter set](#the-parameter-set)) |
 | Parameter record | Drive's copy of the complete consensus parameters in force ([The parameter record](#the-parameter-record)) |
-| Activation parameter file | The mandatory file from which Drive builds its complete set ([The activation parameter file](#the-activation-parameter-file)) |
+| Activation set | The complete set that Drive returns in an activation update, one per chain ([The activation set](#the-activation-set)) |
 | Block `A` | On a running chain, the first block whose protocol version is `ACTIVATION_VERSION` or higher while the protocol version of the block before it is lower. This covers an upgrade that skips `ACTIVATION_VERSION` |
-| Node tooling | The tooling that installs and configures a Platform node: it configures Drive and Tenderdash and provides the genesis, the activation parameter file and its expected hash |
+| Node tooling | The tooling that installs and configures a Platform node: it configures Drive and Tenderdash and provides the genesis |
 | Height `H` | The first height whose current parameters have consensus version 3 or higher. The update that block `A` returns takes effect at `H`, so `H` is `A + 1` |
 
 ### Parameters
@@ -265,8 +265,8 @@ instead of switching at height `H`.
 ### The parameter set
 
 Two naming schemes are in use. The Protobuf names are those of ABCI updates and of the snapshot
-(`consensus_version`, `voting_power_threshold`). The genesis JSON, and so the activation parameter
-file, uses the names of the Tenderdash genesis document (`consensus_params`), which differ in two
+(`consensus_version`, `voting_power_threshold`). The genesis JSON uses the names of the
+Tenderdash genesis document (`consensus_params`), which differ in two
 places: `version.consensus` for the consensus version and `validator.threshold` for the voting
 power threshold. A key that a parser does not know is ignored by Tenderdash's JSON decoding, so
 the genesis names matter. The seven groups and their fields, by genesis JSON name:
@@ -421,7 +421,7 @@ The completeness requirements of the activation update and of a genesis at conse
 or higher (below) apply in addition to this rule; they do not change how a source is merged.
 The activation update is checked as stated, before it is merged; a genesis is checked once it is
 merged onto the defaults, except for the fields that it MUST state itself.
-The activation parameter file has no exception: its values are taken as given.
+The activation set has no exception: its values are taken as given.
 
 **The activation update.** The update that raises the consensus version from below 3 to 3 or
 higher MUST explicitly
@@ -543,54 +543,48 @@ the state that `InitChain` stores), never when it returns an update in `PrepareP
 The Segregated Witness DIP reads the two witness parameters from the record
 ([Parameters](dip-segregated-witness-platform.md#parameters)).
 
-### The activation parameter file
+### The activation set
 
-The **activation parameter file** is mandatory. It is a Tenderdash
-genesis document, the same document as the chain's genesis file, with every default value
-filled in. It carries the chain id; the node tooling ensures that it matches the chain, and
-Drive does not check it. Its JSON names are those of Tenderdash, the witness parameters
-`consensus_params.block.max_witness_bytes` and `consensus_params.block.witness_retention`. Its
-`consensus_params` state the complete set with the required consensus version of the
-activation, and every value of the file
-is taken as given under the rule of presence: a stated block group replaces all four of its
-fields, and a field it leaves out is zero. The Segregated Witness DIP requires both witness
-parameters to be stated with positive values, Tenderdash enforces that requirement when it
-validates the activation update, and Drive verifies both values before using the set. The values
-that the node tooling writes are `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the
-Segregated Witness DIP ([Parameters](dip-segregated-witness-platform.md#parameters)) unless a
-network sets others.
+The **activation set** is the complete set that Drive returns in an activation update: at
+block `A` of a running chain, and in `InitChain` when the response raises the consensus version
+from below 3 to 3 or higher. It is one value per chain. Every node of a chain MUST return the
+same set whenever it executes that update, including during sync or replay and in every later
+release. A set that each node derives from the parameters it holds below consensus version 3
+does not meet this rule: no hash covers them, and they can differ between nodes.
 
-The file MUST state `validator.threshold` as zero for the quorum default or as the positive
-override in force on the chain. Every current Dashmate network uses the quorum default, so its
-file states `"threshold": 0`.
+The set states all seven groups with the required consensus version of the activation (3 for
+`ACTIVATION_VERSION`), and every value of it is taken as given under the rule of presence: a
+stated block group replaces all four of its fields, and a field it leaves out is zero. The
+Segregated Witness DIP requires both witness parameters to be stated with positive values, and
+Tenderdash enforces that requirement when it validates the activation update. Their values are
+`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the Segregated Witness DIP
+([Parameters](dip-segregated-witness-platform.md#parameters)) unless a network sets others.
 
-At block `A`, Drive MUST use the verified parameter set from this file for the activation update,
-including during sync or replay. The same requirement applies when `InitChain` raises the
-consensus version from below 3 to 3 or higher.
+The set MUST state `validator.threshold`: zero selects the quorum default and a positive value
+sets an override. Every current Dashmate network uses the quorum default, so the sets that
+Drive holds state zero.
 
-A Drive release that implements `ACTIVATION_VERSION` MUST read and verify the file at start-up
-when the current protocol version is below `ACTIVATION_VERSION`. On an empty state this
-requirement applies when the initial protocol version is below `ACTIVATION_VERSION` or
-`InitChain` needs the file to raise the consensus version from below 3. Drive MUST refuse to start if this check
-fails. It MAY retain the verified set or read the file again at any time. Before using a set
-from a later read, Drive MUST apply the same checks to it.
+Where the set comes from is an implementation detail, as long as these rules hold. Drive holds
+its sets in its code: one for mainnet, one for testnet and one default set for every other
+network ([Per-network handling](#per-network-handling)). Before using an activation set, Drive
+verifies that it is complete, states exactly the required consensus version, states
+`validator.threshold` and states both witness parameters with positive values, and stops with
+an error that says so if it does not; tests during development also check that Tenderdash
+accepts each set Drive holds as an activation update.
 
-Drive takes the path of the file from its configuration, which the node tooling sets when it
-provides the chain's file. Drive parses the file by deserializing the genesis JSON into the
-consensus parameters, with Tenderdash's JSON names: 64-bit integers, the consensus version and
-durations (in nanoseconds) are decimal strings, `validator.threshold` is a JSON number of up to
-64 bits, which a parser MUST NOT read as a floating-point value, `pub_key_types` is a list of
-strings and `abci.recheck_tx` a boolean. A missing file, a parse error, an absent
-`validator.threshold` or a file that does not state both `block.max_witness_bytes` and `block.witness_retention` with positive values makes
-Drive refuse to start, or stop at block `A`, with an error that names the file. Drive then
-computes the hash of the resulting set as [Canonical bytes and hash](#canonical-bytes-and-hash) defines it, logs it and
-reports it in its status. The **expected hash** is also a setting of Drive's configuration,
-which the node tooling sets per network together with the software it selects; when an expected
-hash is set and the hash differs, Drive refuses to start, or stops at block `A`, with an error
-that names the file. Without an expected hash, as on a devnet or a local network, Drive still
-checks the parameters and reports the computed hash. In addition to the threshold and witness checks at run time, tests
-during development check that Tenderdash accepts each file the node tooling ships or generates. A node whose update is refused at block `A`
-stops with an error that names the activation parameter file.
+An implementation MAY also accept the set of one chain from outside its code, for example as a
+file in the format of a Tenderdash genesis document that every node of that chain is given. It
+MUST then verify the set when it starts with a protocol version below `ACTIVATION_VERSION`, or
+on an empty state whose `InitChain` raises the consensus version from below 3, and before it
+uses the set: all seven groups and every duration are stated, its consensus version is exactly
+the required consensus version (3 for `ACTIVATION_VERSION`), `validator.threshold` is stated
+and both witness parameters are positive. It MUST refuse to start, or stop at block `A`, if
+the set fails this verification. It SHOULD also compute the hash of the set
+([Canonical bytes and hash](#canonical-bytes-and-hash)), compare it with an expected hash from
+its configuration, and refuse to start if the two differ.
+
+A node whose activation update Tenderdash refuses at block `A` stops with an error that says
+so.
 
 ### InitChain
 
@@ -617,13 +611,12 @@ defaults, then the update Drive returns in `InitChain`, if any, onto the result.
 1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
    request is below 3, as the node tooling writes the genesis today, with no version group.
-   Drive MUST return the complete, verified set from the activation parameter file in its
-   `InitChain` response. Drive refuses to start if the file is missing, its parameters fail
-   verification or its computed hash differs from the configured expected hash.
+   Drive MUST return its [activation set](#the-activation-set) in its `InitChain` response.
    The response raises the consensus version to the required consensus version of the initial
    protocol version and states every group, every duration, the witness parameters and the voting
-   power threshold as the file states them. Tenderdash treats that response as an activation
-   update and validates the genesis merged with it. Drive keeps the set it returned as its record.
+   power threshold as the set states them, whatever the genesis states. Tenderdash treats that
+   response as an activation update and validates the genesis merged with it. Drive keeps the
+   set it returned as its record.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3 or higher. On such a chain no block is an
@@ -632,10 +625,10 @@ block `A` apply to a running chain only.
 
 ### Block A and later updates
 
-**Block `A`.** Block `A` returns a consensus parameter update with the complete set of the
-activation parameter file: it sets the consensus version to the required consensus version of
-the protocol version of block `A` and both witness parameters as the file states them, and
-states every other parameter. As the update that raises the consensus version from below 3 to
+**Block `A`.** Block `A` returns a consensus parameter update with the
+[activation set](#the-activation-set): it sets the consensus version to the required consensus
+version of the protocol version of block `A` and both witness parameters as the set states them,
+and states every other parameter. As the update that raises the consensus version from below 3 to
 3 or higher it MUST satisfy [the activation update rule](#activation-and-ordinary-updates):
 it supplies all seven groups, every duration field and the voting power threshold.
 Drive keeps the set it returned as its record, written as
@@ -652,22 +645,39 @@ witnesses. Tenderdash interprets an omitted scalar in a supplied block group as 
 
 ### Per-network handling
 
-The activation parameter file is one value per chain, not per node. Below consensus version 3
-most parameters are not hashed and can differ between nodes, so a file built by each node from
-its own parameters could split the network at block `A`. For mainnet and for testnet the file is
-one reviewed artefact for that chain, shipped with the node tooling and kept in every later
-release, so that a node that joins after activation can execute block `A`. The node tooling
-sets the expected hash of its set together with the file. It carries the parameters in force on
-that network, with the required consensus version of the activation; the file states the witness parameters, with the values
-`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are revisited together with
-`BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
-([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
-value chosen then goes into the file. Every other network uses one
-file too: generated once, from a synced node before the upgrade or when the network is
-created, and given to all its nodes.
+The activation set is one value per chain, not per node. Below consensus version 3
+most parameters are not hashed and can differ between nodes, so a set built by each node from
+its own parameters could split the network at block `A`. Networks differ too: in their
+timeouts, and possibly in their public key types or their voting power threshold. Drive
+therefore holds one reviewed set for mainnet, one for testnet and one default set for every
+other network, such as a devnet or a local network. It keeps them in every later release, so
+that a node that joins after activation can execute block `A`.
 
-Neither the Platform protocol version nor Drive holds a table of these values per network. The
-protocol version holds only the default witness parameters, one set for every network.
+The sets of mainnet and of testnet carry the parameters in force on that network, except for
+what activation changes: the required consensus version of the activation (3 for
+`ACTIVATION_VERSION`), the witness parameters, and any other value that the protocol version of
+block `A` sets. The witness parameters have the values `BLOCK_MAX_WITNESS_BYTES` and
+`WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are
+revisited together with `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
+([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
+value chosen then goes into the set.
+
+A network that the default set does not fit, for example in its timeouts, its public key types
+or its voting power threshold, gets its own parameters in one of two ways:
+
+* **A new network** that starts active states them in a genesis at the required consensus version
+  (3 or higher; case 3 of [InitChain](#initchain)). That genesis is the complete set of the
+  chain: Drive returns no update, and no activation set is used. A new network that starts active
+  from a genesis below consensus version 3 gets the default set, which replaces the parameters of
+  that genesis (case 4).
+* **A running network** below consensus version 3 gets the default set at block `A`. The set
+  replaces every parameter the network ran with, on all its nodes alike, so the network does
+  not split, but it does not keep its own values, and a network that cannot run with the
+  default set cannot activate with it. Keeping its values across block `A` needs an
+  implementation that accepts a set for that chain
+  ([The activation set](#the-activation-set)), given to all its nodes before the upgrade.
+
+The protocol version holds the default witness parameters, one pair for every network.
 
 ### Proposer liveness durations
 
@@ -677,7 +687,7 @@ transactions sends a heartbeat, and `proposer_silence`, how long a validator wai
 heartbeat before it votes to skip the round.
 
 At consensus version 3 or later, the activation update and a genesis starting at that version
-MUST state both durations with positive values. The activation parameter file supplies the pair
+MUST state both durations with positive values. The activation set supplies the pair
 in force (1 s and 5 s on mainnet today, as `/consensus_params` reports them), including when
 `InitChain` raises the consensus version from below 3 to 3 or higher. An ordinary update merges the durations
 individually. Omitting either keeps its value in force, and stating zero is invalid.
@@ -774,16 +784,23 @@ starting protocol version from it, so Platform has to get the initial protocol v
 elsewhere ([Initial protocol version](#initial-protocol-version)); otherwise a node that syncs from
 genesis would start at the wrong protocol version and halt on an app hash mismatch.
 
-### Why one activation parameter file per chain, with an expected hash
+### Why one activation set per chain, and why its source is left open
 
 Below consensus version 3 most parameters are not hashed, so two nodes can hold different
-values without any block showing it. A file built by each node from its own parameters could
+values without any block showing it. A set built by each node from its own parameters could
 make the nodes submit different complete sets at block `A`, and the network would split. One
-reviewed file per chain makes the set at block `A` a property of the chain. Every node that ever
-executes block `A` needs it, including a node that joins after activation, which is why the node
-tooling keeps it in every later release. The file has the format of a Tenderdash genesis
-document, so it needs no format of its own. The expected hash is a check by the operator, not a
-consensus rule. It lets Drive detect a different set before using it for activation.
+set per chain makes the set at block `A` a property of the chain. Every node that ever
+executes block `A` needs it, including a node that joins after activation.
+
+This DIP requires that property, not a source. A set held in the application is the same on
+every node that runs the release, is reviewed with it like any other consensus constant, and
+stays available to a node that joins later with no artefact to distribute. A file per chain
+with an expected hash gives the same property, but every operator has to supply it correctly: a
+node with a missing or different file stops at block `A`. The cost of a set in the application
+is that a value changes only with a release, and that a network other than mainnet and testnet
+gets a default. Such a network states its own values in a genesis at the required consensus
+version (3 or higher), and an implementation may accept a set for a running chain
+([Per-network handling](#per-network-handling)).
 
 ## Backwards Compatibility
 
@@ -801,7 +818,10 @@ consensus rule. It lets Drive detect a different set before using it for activat
 * A Drive release that implements this DIP no longer takes its initial protocol version from
   the application version of `RequestInitChain`. The node tooling provides the initial
   protocol version of every network that is not mainnet or testnet in the genesis application
-  state, and the activation parameter file and its expected hash of every network.
+  state.
+* A network that is not mainnet or testnet and runs below consensus version 3 with parameters
+  other than the default activation set does not keep them at block `A`
+  ([Per-network handling](#per-network-handling)).
 * The Segregated Witness DIP activates in the same hard fork and is specified separately.
 
 ## Security Considerations
@@ -822,10 +842,11 @@ consensus rule. It lets Drive detect a different set before using it for activat
   with a different record builds updates that Tenderdash refuses, and a node that applies other
   parameters has its proposals and votes refused; the failure shows at the first update that
   depends on the difference, not before.
-* **A file that differs between nodes.** Each node builds the activation update from its own
-  file. The file is therefore one reviewed artefact per chain, with an expected hash set
-  by the node tooling; a node with another set stops at start-up, or at block `A`, with an error
-  that names the file, and an update that Tenderdash refuses at block `A` stops the node.
+* **An activation set that differs between nodes.** Each node builds the activation update
+  itself. The set is therefore one value per chain, held by the application and reviewed with
+  it; an implementation that accepts a set from outside its code verifies it and compares its
+  hash with an expected one. A node with another set does not follow the chain past block `A`,
+  and an update that Tenderdash refuses at block `A` stops the node.
 * **Collision between rules.** The domain prefix starts with a byte (`0x74`) with which no
   legacy encoding starts, so a legacy and a full preimage cannot coincide, and the canonical
   encoding admits one byte string per set of parameters.
@@ -905,8 +926,8 @@ To be added with the reference implementation, for Drive:
   not JSON, which Drive refuses, and an empty one, which selects `INITIAL_PROTOCOL_VERSION`;
 * a mainnet and a testnet genesis whose application state names another initial protocol
   version, or is not JSON, which start at `INITIAL_PROTOCOL_VERSION`;
-* a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
-  parameter file, and the complete `InitChain` response that raises it to consensus version 3;
+* a genesis without a version group, started at `ACTIVATION_VERSION`, and the complete
+  `InitChain` response that raises it to consensus version 3 with the activation set;
 * a genesis at consensus version 3 with a voting power threshold, both witness parameters
   positive and both proposer liveness durations, which Drive takes as its record with no update
   because 3 is the required consensus version of `ACTIVATION_VERSION`.
@@ -915,10 +936,11 @@ To be added with the reference implementation, for Drive:
   required consensus version of the initial protocol version, which a test protocol version
   that requires another consensus version exercises. It also refuses a start below `ACTIVATION_VERSION` whose request has
   consensus version 3 or a positive witness parameter;
-* an activation parameter file of a running chain with the hash of its set, one that
-  states both witness parameters, and files that Drive refuses: one that leaves a witness
-  parameter out or states it as zero, one that omits the voting power threshold, one that does
-  not parse and, with an expected hash configured, one whose set has another hash.
+* the activation set of each network that Drive holds, with its hash: each states the required
+  consensus version, both witness parameters and the voting power threshold, and Tenderdash
+  accepts it as the update of block `A`. Also sets that are not valid as an activation set:
+  one whose consensus version is not the required consensus version, one that leaves a witness
+  parameter out or states it as zero, and one that omits the voting power threshold.
 
 ## Copyright
 
