@@ -386,7 +386,9 @@ by its key hash. The declared key type of every key, whether it signs or not, is
 by rule 5 of [Validity](#validity). The rules of a key set of Platform protocol version 16 apply
 unchanged: a threshold from 1 to `k`, the limit on `k`, the key types a set may hold, no key
 twice, and a largest witness of the set, as the legacy form encodes it, that fits in a state
-transition.
+transition. A P2PQSH address therefore holds no key twice: no two of its keys have the same key
+type and key hash, so a signature cannot stand in for another signature of the same key at a
+second position of the set, also under a randomized scheme such as ML-DSA.
 
 **Slot kind 9.** The declaration puts the hash of the proof into the signed part. Every
 signature made over a slot message, which contains the signed part, therefore covers every
@@ -1220,8 +1222,9 @@ amount, and execution compares it with state.
   such as two P2SH inputs whose scripts share a key, or a P2PKH input and a P2SH input whose
   script lists its key. Without it a signature made for one of them would verify in the other,
   and with a randomized scheme the two signatures of one key could be swapped. A P2SH script
-  in the split form lists every key once, so a signature cannot stand in for another
-  signature of the same key at a second position of the script. A declaration may admit
+  in the split form lists every key once and a P2PQSH address holds no key twice, so a
+  signature cannot stand in for another signature of the same key at a second position of the
+  script or of the key set. A declaration may admit
   several signer subsets, so these checks do not guarantee a unique witness for an intent. The
   signers can make another valid
   witness. So can the proposer of a group action for the transaction of each other signer,
