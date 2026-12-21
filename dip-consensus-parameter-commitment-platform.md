@@ -567,9 +567,9 @@ Drive holds state zero.
 Where the set comes from is an implementation detail, as long as these rules hold. Drive holds
 its sets in its code: one for mainnet, one for testnet and one default set for every other
 network ([Per-network handling](#per-network-handling)). Before using an activation set, Drive
-verifies that it is complete, states exactly the required consensus version, states
-`validator.threshold` and states both witness parameters with positive values, and stops with
-an error that says so if it does not; tests during development also check that Tenderdash
+MUST verify that it is complete, states exactly the required consensus version, states
+`validator.threshold` and states both witness parameters with positive values, and MUST stop
+with an error that says so if it does not. Tests during development also check that Tenderdash
 accepts each set Drive holds as an activation update.
 
 An implementation MAY also accept the set of one chain from outside its code, for example as a
