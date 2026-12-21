@@ -200,7 +200,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
 
 | Name | Value | Meaning |
 | --- | --- | --- |
-| `ACTIVATION_VERSION` | to be assigned; working value 17 (Platform 5.3), not final | The Platform protocol version that activates this DIP and the Segregated Witness DIP |
+| `ACTIVATION_VERSION` | 16 (Platform 5.2) | The Platform protocol version that activates this DIP and the Segregated Witness DIP |
 | `INITIAL_PROTOCOL_VERSION` | 1 | The first Platform protocol version, the initial protocol version of mainnet and testnet |
 | `PARAMS_HASH_DOMAIN` | the ASCII string `tenderdash/consensus-params/v2` | The domain prefix of the hash of a snapshot |
 
@@ -492,7 +492,7 @@ network takes its initial protocol version from the application state of its gen
 a versioned structure that a later release can extend, for example:
 
 ```json
-{"version": 1, "initial_protocol_version": 17}
+{"version": 1, "initial_protocol_version": 16}
 ```
 
 Drive receives these bytes, UTF-8 JSON, in `RequestInitChain.app_state_bytes`; the genesis
