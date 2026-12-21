@@ -594,9 +594,10 @@ Tenderdash merges any update. Drive's `InitChain` handles four cases, in this or
    The initial protocol version is `ACTIVATION_VERSION` or higher and
    `RequestInitChain.consensus_params` has consensus version 3 or higher. Tenderdash has completed the
    genesis parameters in memory. The genesis states the voting power threshold and both proposer liveness
-   durations. Drive MUST refuse to start, with an error that says why, if the request omits the
-   threshold or if either witness parameter or either proposer liveness duration is not positive.
-   It then takes the parameters as its record and returns no parameter update.
+   durations. Drive MUST refuse to start, with an error that says why, if that consensus version
+   is not the required consensus version of the initial protocol version, if the request omits
+   the threshold or if either witness parameter or either proposer liveness duration is not
+   positive. It then takes the parameters as its record and returns no parameter update.
 1. **A chain that starts with this DIP active and a genesis below consensus version 3.** The
    initial protocol version is `ACTIVATION_VERSION` or higher and the consensus version of the
    request is below 3, as the node tooling writes the genesis today, with no version group.
@@ -883,9 +884,12 @@ To be added with the reference implementation, for Drive:
 * a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
   parameter file, and the complete `InitChain` response that raises it to consensus version 3;
 * a genesis at consensus version 3 with a voting power threshold, both witness parameters
-  positive and both proposer liveness durations, which Drive takes as its record with no update.
+  positive and both proposer liveness durations, which Drive takes as its record with no update
+  because 3 is the required consensus version of `ACTIVATION_VERSION`.
   Drive refuses a request missing the threshold or a positive witness parameter or proposer
-  liveness duration. It also refuses a start below `ACTIVATION_VERSION` whose request has
+  liveness duration, and a genesis at a consensus version of 3 or higher other than the
+  required consensus version of the initial protocol version, which a test protocol version
+  that requires another consensus version exercises. It also refuses a start below `ACTIVATION_VERSION` whose request has
   consensus version 3 or a positive witness parameter;
 * an activation parameter file of a running chain with the hash of its set, one that
   states both witness parameters, and files that Drive refuses: one that leaves a witness
