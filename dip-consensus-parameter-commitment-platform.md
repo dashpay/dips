@@ -187,7 +187,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
 | Consensus version | `Version.ConsensusVersion`, the `consensus_version` field of the version group: the version of the Tenderdash consensus protocol, which selects the hash rule below |
 | FULL, LEGACY | A parameter set is FULL when its consensus version is 3 or higher, and LEGACY when it is lower |
 | Group | One of the seven groups of consensus parameters: block, evidence, validator, version, synchrony, timeout, ABCI |
-| Effective parameters | A validated, fully resolved set of consensus parameters, after the normal ABCI update and completion rules |
+| Effective parameters | A validated, fully resolved set of consensus parameters, after the rule of presence and validation |
 | Update | A consensus parameter update that Drive returns: `consensus_param_updates` of a block, or `ResponseInitChain.consensus_params` |
 | Activation update | An update that raises the consensus version from below 3 to 3 or higher |
 | Complete set | A parameter set that states all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 or higher |
@@ -399,21 +399,26 @@ On a running chain the parameter hashes around activation are:
 | `A` | Below 3, historical hash | The required consensus version of the protocol version of block `A` (3 for `ACTIVATION_VERSION`), hash of the parameters at `H` under the rule of that version (`FullHash` for 3) |
 | `H` and later | 3 or higher, hash of its own parameters under the rule of their version | 3 or higher, hash of the next parameters under the rule of their version |
 
-**Presence in an update.** One rule governs every update, the activation update, the
-`InitChain` response and the genesis included. A stated value that is not legal for its field,
-such as a zero where zero is not allowed, is rejected after the merge and never reinterpreted.
+**The rule of presence.** One rule merges every source of parameters: the genesis, the
+`InitChain` response, the activation update and the update of a block. Each source is merged
+field by field onto a base: for the genesis the default parameters of Tenderdash, for every
+other source the parameters in force. A value that is not legal for its field, such as a zero
+where zero is not allowed, is rejected after the merge and never reinterpreted, so a stated
+synchrony or timeout group of zeros is rejected, not replaced by defaults.
 
-* An absent group keeps its values, at every consensus version.
+* An absent group keeps the values of the base, at every consensus version.
 * A stated group replaces its fields without presence on the wire (the scalars of the block,
   evidence and ABCI groups, the key type list and the version): a field it leaves out is zero.
 * A field with presence on the wire (the synchrony and timeout durations, the voting power
-  threshold and, from consensus version 3, the proposer liveness pair) keeps its value in force
-  when it is absent, also inside a stated group, and a stated value sets it, a stated zero
-  included. A field that must be positive is therefore rejected when an update states zero.
+  threshold and, from consensus version 3, the proposer liveness pair) keeps the value of the
+  base when it is absent, also inside a stated group, and a stated value sets it, a stated zero
+  included. A field that must be positive is therefore rejected when a source states zero.
 * The exceptions are below consensus version 3: an absent threshold in a stated validator group
   clears the override, and the proposer liveness pair is set as a pair
   ([The parameter set](#the-parameter-set)).
 
+The completeness requirements of the activation update and of a genesis at consensus version 3
+or higher (below) apply in addition to this rule; they do not change how a source is merged.
 The activation parameter file has no exception: its values are taken as given.
 
 **The activation update.** The update that raises the consensus version from below 3 to 3 or
@@ -443,10 +448,11 @@ with a validator set threshold that differs from the merged value.
 **A genesis at consensus version 3 or higher.** The genesis itself and
 `RequestInitChain.consensus_params` MUST be a complete, validated parameter snapshot. Both MUST
 explicitly state the voting power threshold. The genesis MUST also set
-`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
-validation rejects an absent or zero value and Tenderdash fills in no value. Every other
-duration is either required or, when its whole group is omitted, filled with defaults when the
-genesis loads, so `RequestInitChain.consensus_params` carries every duration. A genesis below
+`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; the default
+parameters of Tenderdash hold no proposer liveness pair, so Tenderdash fills in no value and
+genesis validation rejects an absent or zero value. Every other duration that the genesis omits
+keeps its default under the rule of presence, so `RequestInitChain.consensus_params` carries
+every duration. A genesis below
 version 3 may leave the threshold and the pair unset. When the `InitChain` response raises it to
 3 or higher, that response MUST be complete, and the merged result MUST be the complete,
 validated snapshot (below).
@@ -584,9 +590,9 @@ stops with an error that names the activation parameter file.
 
 ### InitChain
 
-The consensus parameters of a chain at its initial height are layered, as Tenderdash layers them: Tenderdash's defaults,
-then the genesis parameters, then the update Drive returns in `InitChain`, if any, merged as
-Tenderdash merges any update. Drive's `InitChain` handles four cases, in this order:
+The consensus parameters of a chain at its initial height are merged in layers under the
+[rule of presence](#activation-and-ordinary-updates): the genesis parameters onto Tenderdash's
+defaults, then the update Drive returns in `InitChain`, if any, onto the result. Drive's `InitChain` handles four cases, in this order:
 
 1. **A start that cannot be active.** If the initial protocol version is lower than
    `ACTIVATION_VERSION` and `RequestInitChain.consensus_params` has consensus version 3 or
@@ -598,8 +604,8 @@ Tenderdash merges any update. Drive's `InitChain` handles four cases, in this or
    including any ordinary parameter update. It keeps no parameter record until block `A`.
 1. **A chain that starts with this DIP active and a genesis at consensus version 3 or higher.**
    The initial protocol version is `ACTIVATION_VERSION` or higher and
-   `RequestInitChain.consensus_params` has consensus version 3 or higher. Tenderdash has completed the
-   genesis parameters in memory. The genesis states the voting power threshold and both proposer liveness
+   `RequestInitChain.consensus_params` has consensus version 3 or higher. Tenderdash has merged the
+   genesis parameters onto its defaults in memory. The genesis states the voting power threshold and both proposer liveness
    durations. Drive MUST refuse to start, with an error that says why, if that consensus version
    is not the required consensus version of the initial protocol version, if the request omits
    the threshold or if either witness parameter or either proposer liveness duration is not
@@ -752,7 +758,7 @@ rule.
 
 A partial activation update would take the values it leaves out from parameters that no signed
 hash covers, and an unauthenticated earlier value could seed the first full snapshot. Requiring
-every group, every duration and the voting power threshold before any completion routine runs
+every group, every duration and the voting power threshold before the update is merged
 ensures that the activation update supplies the entire first snapshot.
 
 ### Why the application version leaves the parameters
@@ -873,6 +879,10 @@ An implementation additionally tests:
   exercise for every field;
 * the application version: field 1 from an old application, and in genesis JSON, ignored, with
   legacy hashes unchanged;
+* a genesis at consensus version 3 that states `synchrony.message_delay` and omits
+  `synchrony.precision`, which takes the default precision, an ordinary update with the same
+  partial synchrony group, which keeps the precision in force, and a stated zero precision in
+  either, which is refused;
 * an `InitChain` response that supplies `consensus_params` at consensus version 3 or later
   without `voting_power_threshold`, refused also when the genesis is at version 3 and states
   the threshold, and a response that omits `consensus_params`, which keeps the genesis
