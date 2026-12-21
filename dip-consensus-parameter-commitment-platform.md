@@ -390,16 +390,21 @@ On a running chain the parameter hashes around activation are:
 | `H` and later | 3 or higher, `FullHash` of its own parameters | 3 or higher, `FullHash` of the next parameters |
 
 **Presence in an update.** One rule governs every update, the activation update, the
-`InitChain` response and the genesis included. A group or field that the update may leave absent
-keeps the value in force when omitted. A value that it states sets that value, a stated zero included. A
-stated value that is not legal for its field, such as a zero where zero is not allowed, is
-rejected after the merge and never reinterpreted. A field without presence on the wire (the
-scalars of the block, evidence and ABCI groups, the key type list and the version) cannot be
-absent inside a group that is stated: a stated group replaces all its fields, and a field it
-leaves out is zero. The exceptions are the voting power threshold below consensus version 3,
-where an absent threshold in a stated validator group clears the override, and the proposer
-liveness pair below consensus version 3 (below). The activation parameter file has no exception:
-its values are taken as given.
+`InitChain` response and the genesis included. A stated value that is not legal for its field,
+such as a zero where zero is not allowed, is rejected after the merge and never reinterpreted.
+
+* An absent group keeps its values, at every consensus version.
+* A stated group replaces its fields without presence on the wire (the scalars of the block,
+  evidence and ABCI groups, the key type list and the version): a field it leaves out is zero.
+* A field with presence on the wire (the synchrony and timeout durations, the voting power
+  threshold and, from consensus version 3, the proposer liveness pair) keeps its value in force
+  when it is absent, also inside a stated group, and a stated value sets it, a stated zero
+  included. A field that must be positive is therefore rejected when an update states zero.
+* The exceptions are below consensus version 3: an absent threshold in a stated validator group
+  clears the override, and the proposer liveness pair is set as a pair
+  ([The parameter set](#the-parameter-set)).
+
+The activation parameter file has no exception: its values are taken as given.
 
 **The activation update.** The update that raises the consensus version to 3 MUST explicitly
 supply all seven groups: block, evidence, validator, version, synchrony, timeout and ABCI.
