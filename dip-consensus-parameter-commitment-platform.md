@@ -190,7 +190,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
 | Effective parameters | A validated, fully resolved set of consensus parameters, after the rule of presence and validation |
 | Update | A consensus parameter update that Drive returns: `consensus_param_updates` of a block, or `ResponseInitChain.consensus_params` |
 | Activation update | An update that raises the consensus version from below 3 to 3 or higher |
-| Complete set | A parameter set that states all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 or higher |
+| Complete set | A parameter set that holds all seven groups and every duration field, each valid, with an explicit voting power threshold at consensus version 3 or higher |
 | Required consensus version | The Tenderdash consensus version that a Platform protocol version at or above `ACTIVATION_VERSION` requires: 3 for `ACTIVATION_VERSION` |
 | Snapshot | The `HashedParamsV2` message of effective parameters ([The parameter set](#the-parameter-set)) |
 | Parameter record | Drive's copy of the complete consensus parameters in force ([The parameter record](#the-parameter-record)) |
@@ -419,6 +419,8 @@ synchrony or timeout group of zeros is rejected, not replaced by defaults.
 
 The completeness requirements of the activation update and of a genesis at consensus version 3
 or higher (below) apply in addition to this rule; they do not change how a source is merged.
+The activation update is checked as stated, before it is merged; a genesis is checked once it is
+merged onto the defaults, except for the fields that it MUST state itself.
 The activation parameter file has no exception: its values are taken as given.
 
 **The activation update.** The update that raises the consensus version from below 3 to 3 or
@@ -445,14 +447,16 @@ At consensus version 3 or later the live threshold of the candidate validator se
 the merged parameters even when membership does not change. A signed parameter hash MUST NOT coexist
 with a validator set threshold that differs from the merged value.
 
-**A genesis at consensus version 3 or higher.** The genesis itself and
-`RequestInitChain.consensus_params` MUST be a complete, validated parameter snapshot. Both MUST
-explicitly state the voting power threshold. The genesis MUST also set
-`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; the default
-parameters of Tenderdash hold no proposer liveness pair, so Tenderdash fills in no value and
-genesis validation rejects an absent or zero value. Every other duration that the genesis omits
-keeps its default under the rule of presence, so `RequestInitChain.consensus_params` carries
-every duration. A genesis below
+**A genesis at consensus version 3 or higher.** Its resolved parameters, the genesis merged
+onto the defaults of Tenderdash under the rule of presence, MUST be a complete, validated
+parameter snapshot; `RequestInitChain.consensus_params` carries them. The genesis itself MUST
+state the voting power threshold and both `timeout.proposer_heartbeat` and
+`timeout.proposer_silence`, positive, and `RequestInitChain.consensus_params` MUST state the
+threshold. The default parameters of Tenderdash hold no proposer liveness pair, so Tenderdash
+fills in no value and genesis validation rejects an absent or zero value. Every other field
+follows the rule of presence: an omitted group and an omitted synchrony or timeout duration keep
+their defaults, while `evidence.max_age_duration` has no presence, so a stated evidence group
+that omits it sets it to zero, which is rejected. A genesis below
 version 3 may leave the threshold and the pair unset. When the `InitChain` response raises it to
 3 or higher, that response MUST be complete, and the merged result MUST be the complete,
 validated snapshot (below).
@@ -883,6 +887,9 @@ An implementation additionally tests:
   `synchrony.precision`, which takes the default precision, an ordinary update with the same
   partial synchrony group, which keeps the precision in force, and a stated zero precision in
   either, which is refused;
+* a genesis at consensus version 3 with a stated evidence group without `max_age_duration`,
+  which is refused, and one without an evidence group, which takes the default evidence
+  parameters;
 * an `InitChain` response that supplies `consensus_params` at consensus version 3 or later
   without `voting_power_threshold`, refused also when the genesis is at version 3 and states
   the threshold, and a response that omits `consensus_params`, which keeps the genesis
