@@ -136,7 +136,7 @@ Where a term exists in the Core witness DIP it is used with the same meaning.
 | Transaction | The byte string of the split form that says what to do and commits to its witness. It is what Tenderdash puts in a block. It plays the role of the base form of the Core witness DIP, commitment included |
 | Witness hash | Bytes 3 to 34 of a transaction: the SHA-256 hash of its witness, in the witness envelope of the Tenderdash specification |
 | Body | What follows the witness hash in a transaction |
-| Signed part | A transaction without its witness hash: what every signature outside a shielded bundle is made over |
+| Signed part | A transaction without its witness hash. Every signature outside a shielded bundle is made over the signed part followed by the index of its slot ([Signatures](#signatures)) |
 | Witness | The byte string of the split form that authorizes the transaction. Tenderdash carries it in the witness sidecar of the block |
 | Kind | The type of a state transition: the first byte of its legacy form |
 | Authorization slot | One thing a transaction needs a proof for: the signature of an identity key, the spend of an address input, a proof of possession, a shielded bundle |
@@ -389,7 +389,8 @@ twice, and a largest witness of the set, as the legacy form encodes it, that fit
 transition.
 
 **Slot kind 9.** The declaration puts the hash of the proof into the signed part. Every
-signature made over the signed part therefore covers every proof of the transaction, and so
+signature made over a slot message, which contains the signed part, therefore covers every
+proof of the transaction, and so
 does every bundle signature made over the split sighash; the bundle signatures of a group
 action cover the hash of their own proof only ([Shielded bundles](#shielded-bundles)). The
 content states the actions of the bundle, and their number `n` fixes the length of the entry:
@@ -461,16 +462,28 @@ transaction is never empty: Tenderdash drops an envelope beside an empty witness
 
 ### Signatures
 
-Every signature in a witness, except those of a shielded bundle, is made over the signed part of the transaction:
-`ENVELOPE_MARKER`, `ENVELOPE_VERSION` and the body, without the witness hash between them. Each scheme derives its message from those bytes as it derives
-it from the signed bytes in the legacy form: the same hash where the legacy form hashes, the
-same context string where it uses one.
+Every signature in a witness, except those of a shielded bundle, is made over the slot
+message of its slot:
 
-The id of the signing key and the declarations are therefore signed. In the legacy form the id
-of the signing key is not.
+```text
+signed part  = ENVELOPE_MARKER || ENVELOPE_VERSION || body
+slot message = signed part || varint(slot index)
+```
 
-The signatures of a shielded bundle sign a digest of the signed part, and for the bundle of a
-group action a digest of their own ([Shielded bundles](#shielded-bundles)).
+The signed part is the transaction without the witness hash. `slot index` is the position of
+the slot in [slot order](#authorization-slots), counted from 0. Each scheme derives its message
+from the slot message as it derives it from the signed bytes in the legacy form: the same hash
+where the legacy form hashes, the same context string where it uses one. No valid signed part
+is a prefix of another, because a parser refuses bytes after the last declaration, so a slot
+message names one transaction and one of its slots.
+
+The id of the signing key, the declarations and the index of each slot are therefore signed. In
+the legacy form the id of the signing key is not. A signature made for one slot does not verify
+in another slot, also where both slots name the same key.
+
+The signatures of a shielded bundle sign a digest of the signed part and of the index of the
+bundle, and for the bundle of a group action a digest of their own
+([Shielded bundles](#shielded-bundles)).
 
 ### Shielded bundles
 
@@ -504,7 +517,9 @@ split sighash = SHA256("DashPlatformSplitSighashV0" || u8(bundle index) || SHA25
 ```
 
 `bundle index` is the position of the bundle among the shielded bundle slots of the
-transaction, counted from 0. A quoted string, here and below, stands for its ASCII bytes.
+transaction, counted from 0. Together with the declarations in the signed part it names the
+slot of the bundle, so a bundle signature made over the split sighash verifies in one slot
+only. A quoted string, here and below, stands for its ASCII bytes.
 The two tags of this section end in a version, `V0`: a digest that hashes other inputs takes
 another tag. The digest that the legacy form signs, with its fields per kind, is not used. The signed part
 contains every input of it but one, and the hash of the proof as well. The exception: in the
@@ -632,8 +647,8 @@ A state transition in the split form is authorized when its pair is complete and
 1. every entry matches its declaration: the slot kind, the key type (of a key of slot kind 8
    that does not sign, by rule 5), the bound `p(m) <= checks <= n` for slot kind 4, and
    the number of signing keys of each type for slot kind 8;
-1. every signature of slot kinds 0 to 8 verifies strictly over the signed part, with the key the
-   slot names: the
+1. every signature of slot kinds 0 to 8 verifies strictly over the slot message of its slot
+   ([Signatures](#signatures)), with the key the slot names: the
    identity key with the declared id, the key of the asset lock, the key being added, the key
    or script the address commits to;
 1. for slot kind 4, the redeem script hashes to the address and all signatures matched to
@@ -867,9 +882,11 @@ A client is anything that builds, signs or submits a state transition.
   if witnesses are allowed again and it is still valid, so the client learns the outcome by
   proofs (C6). See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
-* **C2.** Each signature a client makes MUST be over the whole signed part, or, for a signature of
-  a shielded bundle, over the digest that [Shielded bundles](#shielded-bundles) defines. A signing device MUST be given, and SHOULD show,
-  the signed part including the declarations and, where there is one, the id of the signing key.
+* **C2.** Each signature a client makes MUST be over the slot message of its slot
+  ([Signatures](#signatures)), or, for a signature of a shielded bundle, over the digest that
+  [Shielded bundles](#shielded-bundles) defines. A signing device MUST be given, and SHOULD
+  show, the signed part including the declarations and, where there is one, the id of the
+  signing key, and MUST be given the index of the slot it signs for.
 * **C3.** A client MUST produce only signatures a strict verifier accepts
   ([The witness](#the-witness)). Before assembling the witness, the client normalizes an
   ECDSA signature on secp256k1 or P-384 to low-S. If `s` exceeds half the curve order `n`,
@@ -957,7 +974,7 @@ so a signer keeps the hedged signing that FIPS 204 names the default.
 | --- | --- | --- |
 | What the id covers | The base form, which holds a hash of each witness | The transaction, which holds a hash of the witness |
 | Commitment | One hash per witness input, in its `scriptSig` | One witness hash per transaction, bytes 3 to 34, checked by Tenderdash |
-| What is signed | Defined by its signature hashing rules | The transaction without the witness hash; by a shielded bundle, a digest ([Shielded bundles](#shielded-bundles)) |
+| What is signed | Defined by its signature hashing rules | The transaction without the witness hash, followed by the index of the slot; by a shielded bundle, a digest ([Shielded bundles](#shielded-bundles)) |
 | Second identifier | None | None |
 | Copies | Complete, stripped, malformed | The same terms, and an invalid witness for one that passes the envelope check |
 | Witness bytes and block size | A quarter of their size counts, and a cap of their own | Not counted, and a cap of their own |
@@ -977,7 +994,8 @@ cannot be changed alone: Tenderdash drops a pair whose witness hash does not mat
 witness. Every other byte is signed. A byte that no
 signature covered could be changed by anyone who relays the transaction, and the id would
 change with it. Signing everything else also means a witness cannot authorize another
-transaction.
+transaction, and the index of the slot in each message means a signature cannot authorize
+another slot of the same transaction.
 
 The legacy form does not sign the id of the signing key. In the split form the fee depends on
 the type of that key, so the id has to be in the transaction, and what is in the signed part is
@@ -1063,7 +1081,7 @@ signatures of a transition (of an identity key, an asset lock key, an address, a
 cover the proof, and a state transition without such a signature has nothing that does. With
 the hash of the proof in the signed part, a proof is covered in one of two ways:
 
-* a signature made over the signed part (of an identity key, an asset lock key, an address,
+* a signature made over a slot message (of an identity key, an asset lock key, an address,
   a new key) and a bundle signature made over the split sighash cover the declaration of
   every bundle of the transaction, and so every proof;
 * the bundle signatures of a group action cover the hash of their own proof and no other
@@ -1179,10 +1197,15 @@ amount, and execution compares it with state.
 * **Malleability.** The signatures do not cover the witness hash. A third party that could
   turn a valid witness into another valid one could therefore give the same authorization
   another id. Canonical encoding and strict verification exclude alternate encodings of the
-  same entry. For P2SH, byte equality across matched occurrences of a repeated key also
-  excludes a witness carrying different signatures for those occurrences. A declaration may
-  admit several signer subsets, so these checks do not guarantee a unique witness for an
-  intent. The signers can make another valid
+  same entry. The slot index in every slot message keeps a signature from verifying in another
+  slot, so a third party cannot copy or swap signatures between two slots that a key signs,
+  such as two P2SH inputs whose scripts share a key, or a P2PKH input and a P2SH input whose
+  script lists its key. Without it a signature made for one of them would verify in the other,
+  and with a randomized scheme the two signatures of one key could be swapped. For P2SH, byte
+  equality across matched occurrences of a repeated key also excludes a witness carrying
+  different signatures for those occurrences. A declaration may admit
+  several signer subsets, so these checks do not guarantee a unique witness for an intent. The
+  signers can make another valid
   witness. So can the proposer of a group action for the transaction of each other signer,
   because every signer's witness carries the proposer's bundle signatures. And so can anyone
   who has seen two witnesses for the same signed part, by combining their entries; the nonce,
@@ -1272,8 +1295,8 @@ parameter record, of `InitChain` and of the activation parameter file are in the
 
 For witnesses:
 
-* a transaction and its witness for each slot kind, with the witness hash and the transition
-  id;
+* a transaction and its witness for each slot kind, with the slot message of each signature,
+  the witness hash and the transition id;
 * a signed part signed twice with a randomized scheme, with two witnesses, two witness hashes
   and two ids, and, as an informative example, signed twice deterministically, with one id;
 * a witness beside a legacy-form transition, a pair whose witness hash does not match its
@@ -1287,6 +1310,10 @@ For witnesses:
   individually valid signatures by `K` over the same signed part. Reject entries `[A, B]` and
   accept `[A, A]`. The same equality rule applies to matched occurrences of `K` in a weighted
   two-of-four script with keys `[K, K, L, M]`;
+* a signature copied to another slot of the same transaction that names the key that made it,
+  between two P2SH inputs whose scripts share a key and between a P2PKH input and a P2SH input
+  whose script lists its key, which is refused, and the same transaction with each signature
+  made for its own slot, which is accepted;
 * P2PQSH spends with different signer subsets meeting the same counts, yielding the same fee
   and witness length. Reject counts exceeding the available keys of a type, totals unequal to
   the threshold, and witness flags with the right total but the wrong counts by type;
