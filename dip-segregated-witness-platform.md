@@ -159,9 +159,9 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `ENVELOPE_MARKER` | `0xff` | First byte of a transaction in the split form: the envelope marker of the Tenderdash specification |
 | `ENVELOPE_VERSION` | `0x01` | Second byte of a transaction in the split form: the envelope version of the Tenderdash specification |
 | `SPLIT_FORM_VERSION` | `0x00` | Version of the Platform split form, encoded as one fixed-width `u8` at the start of the body |
-| `MAX_STATE_TRANSITION_BYTES` | 65,535 | Largest state transition, Platform's `max_state_transition_size`: in the legacy form its bytes, in the split form the transaction and the witness together |
-| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below `MAX_STATE_TRANSITION_BYTES` | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
-| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least 65,539 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `MAX_STATE_TRANSITION_BYTES` | 112,000 by default | Largest state transition: in the legacy form its bytes, in the split form the transaction and the witness together. A protocol version (`PlatformVersion`) MAY set another value, lower or higher, also one per kind of state transition |
+| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below the `MAX_STATE_TRANSITION_BYTES` in force | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
+| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least the largest `MAX_STATE_TRANSITION_BYTES` in force plus 4 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
 | `WITNESS_BYTE_FEE` | 0 credits per byte (working value) | Protocol fee per billable witness byte. Set before deployment at a lower rate than the same bytes in the legacy form |
 | `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
 | `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
@@ -169,13 +169,14 @@ A stripped copy has the transition id of the complete pair and is not that state
 `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` are defaults of the protocol version. Where a
 rule of this DIP applies a limit to a block or a node, it means the value in force,
 `Block.MaxWitnessBytes` or `Block.WitnessRetention`, which a genesis or an activation parameter
-file may set otherwise. The 65,539-byte minimum applies to every positive
-`Block.MaxWitnessBytes`. After activation, zero disables witnesses.
+file may set otherwise. The minimum below applies to every positive `Block.MaxWitnessBytes`,
+with the `MAX_STATE_TRANSITION_BYTES` in force. After activation, zero disables witnesses.
 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
-verification time at that size. It MUST be at least `MAX_STATE_TRANSITION_BYTES` plus the
-4 bytes one witness of that length takes more in the sidecar (a tag byte and a 3-byte length),
-so that every valid witness fits in a block by itself. Every other transaction of the block
+verification time at that size. It MUST be at least the largest `MAX_STATE_TRANSITION_BYTES`
+in force plus the 4 bytes one witness of that length takes more in the sidecar (a tag byte and
+a 3-byte length, for any limit below 2,097,152 bytes), so that every valid witness fits in a
+block by itself: 112,004 bytes at the default. Every other transaction of the block
 takes at least 2 more bytes of the sidecar, for its entry, also an empty one. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
 
@@ -395,18 +396,20 @@ action cover the hash of their own proof only ([Shielded bundles](#shielded-bund
 content states the actions of the bundle, and their number `n` fixes the length of the entry:
 
 ```text
-entry length = 3 + (2720 + 2272 * n) + 65 * n + 65 = 2788 + 2337 * n bytes
+entry length = v + (2720 + 2272 * n) + 65 * n + 65
+             = 2788 + 2337 * n bytes  for n <= 27
+             = 2790 + 2337 * n bytes  for n >= 28
 ```
 
 * `2720 + 2272 * n` is the length of the proof of a bundle of `n` actions;
-* 3 is the `varint` in front of the proof, its length. The proof of one action has 4,992
-  bytes and a state transition has at most `MAX_STATE_TRANSITION_BYTES`, so that length is
-  always above 250 and below 65,536, which a `varint` encodes in 3 bytes;
+* `v` is the length of the `varint` in front of the proof, its length. The proof of one
+  action has 4,992 bytes, so that length is above 250, and a `varint` encodes it in 3 bytes
+  up to 27 actions (64,064 bytes) and in 5 bytes from 28 actions (66,336 bytes) on;
 * 65 is one signature as `bytes`: one byte of length and the 64 bytes of a RedPallas
   signature. There is one spend authorization signature for each action and one binding
   signature for the bundle.
 
-So `2788 = 3 + 2720 + 65` and `2337 = 2272 + 65`. Slot kind 9 is the bundle of Platform's
+So `2788 = 3 + 2720 + 65`, `2790 = 5 + 2720 + 65` and `2337 = 2272 + 65`. Slot kind 9 is the bundle of Platform's
 shielded pools as they are today, an Orchard bundle: its proof system and its signature
 scheme are fixed by the exact lengths of [The witness](#the-witness), and so is this
 length. A bundle with another proof system or another signature scheme, a post-quantum one
@@ -737,7 +740,7 @@ The fee of a state transition in the split form MUST be computed from the transa
 * for each slot other than P2SH (kind 4), multiply `WITNESS_BYTE_FEE` by the encoded length
   of its witness entry, including length prefixes. Compute that length from the declarations
   and the types of the keys they name, and for a shielded bundle slot from the number `n` of
-  actions in the content: `2788 + 2337 * n` bytes, as
+  actions in the content, as
   [Authorization slots](#authorization-slots) derives it. Charge a flat byte fee per P2SH
   entry, independent of its script or signatures. This charge is in addition to the
   verification fee.
@@ -772,14 +775,16 @@ charges the same fee.
 
 ### Size limits
 
-* A state transition MUST NOT be longer than `MAX_STATE_TRANSITION_BYTES`: in the legacy form
-  its bytes, in the split form the transaction and the witness together.
+* A state transition MUST NOT be longer than the `MAX_STATE_TRANSITION_BYTES` in force for
+  it: in the legacy form its bytes, in the split form the transaction and the witness together.
 * Where `MAX_TRANSITION_WITNESS_BYTES` is set, a witness MUST NOT be longer than it.
 * The witnesses of a block, encoded as its sidecar, MUST NOT be longer than
   `BLOCK_MAX_WITNESS_BYTES`. Witness bytes do not count against the block size limit.
 
 A transition that breaks the first or second limit is refused without a fee. Limits that need
 the witness are checked where witnesses are checked ([Node obligations](#node-obligations)).
+A node MAY apply a lower limit as a local policy of its mempool and relay, never to the
+validity of a block.
 
 ### Activation
 
