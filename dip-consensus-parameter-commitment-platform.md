@@ -62,7 +62,8 @@ This DIP specifies the Platform side of that change:
   that starts below consensus version 3, the complete update of block `A`, later updates, the
   proposer liveness durations, and the handling of the file per network.
 
-It activates with a Platform protocol version and with Tenderdash consensus version 3, in the
+It activates with Platform protocol version 16 (`ACTIVATION_VERSION`) and with Tenderdash
+consensus version 3, in the
 same hard fork as the [Segregated Witness DIP](dip-segregated-witness-platform.md). This DIP is the
 normative home of the protocol-level content; the Tenderdash commitment specification
 ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)) keeps what belongs
@@ -155,8 +156,9 @@ the rules, and where it repeats one because the implementation needs it, this DI
 
 ### Relation to the Segregated Witness DIP
 
-* Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION`, and at the same
-  Tenderdash consensus version, 3: one hard fork. Neither activates without the other, which is
+* Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION` (16), and at
+  the same Tenderdash consensus version, 3, the required consensus version of
+  `ACTIVATION_VERSION`: one hard fork. Neither activates without the other, which is
   why each lists the other in its `Requires` header; the dependency of content is as follows.
 * **Dependency direction.** The Segregated Witness DIP uses the parameter record and the
   commitment of this DIP for its two witness parameters. This DIP does not depend on the witness
@@ -394,8 +396,8 @@ On a running chain the parameter hashes around activation are:
 | Block height | Current version and `ConsensusHash` | Next version and `NextConsensusHash` |
 | --- | --- | --- |
 | `A - 1` | Below 3, historical hash | Below 3, historical hash |
-| `A` | Below 3, historical hash | 3, `FullHash` of the parameters at `H` |
-| `H` and later | 3 or higher, `FullHash` of its own parameters | 3 or higher, `FullHash` of the next parameters |
+| `A` | Below 3, historical hash | The required consensus version of the protocol version of block `A` (3 for `ACTIVATION_VERSION`), hash of the parameters at `H` under the rule of that version (`FullHash` for 3) |
+| `H` and later | 3 or higher, hash of its own parameters under the rule of their version | 3 or higher, hash of the next parameters under the rule of their version |
 
 **Presence in an update.** One rule governs every update, the activation update, the
 `InitChain` response and the genesis included. A stated value that is not legal for its field,
