@@ -5,7 +5,7 @@
   Author(s): Pasta
   Special-Thanks:
   Comments-Summary: No comments yet.
-  Status: Draft
+  Status: Proposed
   Type: Standard
   Created: 2026-03-10
   License: MIT License
@@ -115,7 +115,7 @@ each key may do.
   sub-features
 * [DIP-0014: Extended Key Derivation using 256-Bit Unsigned Integers](https://github.com/dashpay/dips/blob/master/dip-0014.md)
 * [DIP-0015: DashPay](https://github.com/dashpay/dips/blob/master/dip-0015.md), which defines the
-  `dashpay:` URI scheme this DIP extends and the bounded encryption key pairs this DIP reuses
+  encryption key pairs this DIP reuses
 * The App Connect system contract on Dash Platform (`docs/protocol/app-connect.md` in
   `dashpay/platform`)
 
@@ -176,9 +176,9 @@ App                                    Wallet                               Plat
 
 # URIs
 
-The `dashpay:` scheme is defined by DIP-15, which uses it for contact invitations. This DIP defines
-two more verbs, `connect` and `sign`, as URI hosts. `dash:` remains the BIP 21 payment scheme and is
-not used here.
+Dash wallets already use the `dashpay:` scheme for identity invitations (`dashpay://invite`). This DIP
+defines two more verbs, `connect` and `sign`, as URI hosts. `dash:` remains the BIP 21 payment scheme
+and is not used here.
 
 ## Rules Shared by Both Verbs
 
@@ -232,6 +232,9 @@ dashpay://sign?v=2&n=<m|t|d>&exp=<unix seconds>&st=<base64url(unsigned transitio
 | `st` | REQUIRED. Canonical base64url of 1 to 20,480 bytes: exactly one state transition in Platform's `StateTransition` serialization, with its own signature empty | `invalid` |
 | `app` | OPTIONAL app id, used only for display ("requested by …"). It MUST NOT be used to skip any check | `invalid` if malformed |
 
+The 20,480-byte limit on `st` belongs to this URI. It stays the same where Platform itself accepts
+larger transitions, as it does from protocol version 16.
+
 A QR code holds at most 2,953 bytes, so a longer URI, which is a transition of roughly 2 KB or more,
 works only as a link on the device that runs the wallet.
 
@@ -239,7 +242,7 @@ works only as a link on the device that runs the wallet.
 
 Earlier drafts and test builds carried requests in `dash-key:` (versions 1 and 2) and `dash-st:`
 URIs. Both schemes are obsolete. Apps MUST NOT emit them, and wallets MUST NOT accept them, on
-mainnet, and neither SHOULD do so on any other network. A grant made through `dash-key:` version 2 stays valid:
+mainnet, and SHOULD NOT do so on any other network. A grant made through `dash-key:` version 2 stays valid:
 it does not depend on the carrier it was made through.
 
 # Request Body
@@ -417,9 +420,16 @@ request.
 * The binding's budget and expiry are proposals. The wallet MAY lower or raise them and SHOULD let
   the user choose from presets. It MUST NOT drop a limit the binding asked for, and MUST refuse a
   binding whose proposed expiry has already passed as `invalid`.
+* **Protocol version 16.** From this version Platform accepts a new session key only if it is
+  ECDSA_SECP256K1, expires at most 14 days after the time of the block that adds it, and has a budget
+  of at most 10 DASH. On such a network the wallet MUST lower a longer or larger proposal to these
+  limits rather than refuse the request or let the update fail, and MUST leave a margin on the expiry
+  for the block time running behind its clock. Apps MUST expect a shorter lifetime than they proposed
+  and renew in time. Keys registered earlier keep the limits they have.
 * Presets and caps are wallet policy. Wallets SHOULD agree on them, so users see the same choices
   on every platform. Current wallets use budget presets of 0.1, 0.5 and 2 DASH with a cap of 5
-  DASH, and lifetime presets of 30, 90 and 365 days with a default of 90 and a cap of 365.
+  DASH, and lifetime presets of 30, 90 and 365 days with a default of 90 and a cap of 365. All of these
+  lifetimes are too long from protocol version 16.
 
 ## Session Keys
 
@@ -450,7 +460,8 @@ wallet answers `failed`, and the app makes a fresh request.
 Session keys are never recovered from the recovery phrase, and wallets do not scan this path when
 restoring identities.
 
-A wallet SHOULD register session keys as ECDSA_SECP256K1, and MAY register them as ECDSA_HASH160.
+A wallet SHOULD register session keys as ECDSA_SECP256K1, and MUST do so from protocol version 16,
+where Platform refuses new ECDSA_HASH160 keys. Before that it MAY register them as ECDSA_HASH160.
 Apps MUST accept both. Measured on a protocol version 14 devnet, registering one ECDSA_SECP256K1
 session key cost 17.0 M credits against 19.6 M for ECDSA_HASH160, and each signature costs
 slightly less, while every session key signs at least once.
@@ -552,8 +563,11 @@ has no contract bounds, budget or expiry. Deleting a response does not revoke ke
 
 ## Return Link
 
-`cb` is an absolute `https` URL without userinfo, at most 512 characters after decoding. A `cb`
-that breaks these rules makes the request `invalid`.
+`cb` is an absolute `https` URL without userinfo, at most 512 characters after decoding. Its host is a
+DNS name: labels of lowercase ASCII letters, digits and hyphens, separated by single dots, the last
+label starting with a letter. That leaves out IP addresses, capitals and a trailing dot, so the host
+the wallet shows is the one a browser opens. A port is allowed. A `cb` that breaks these rules makes
+the request `invalid`.
 
 Opening `cb` is the wallet's decision. The app MUST NOT depend on it, and polls either way. A
 wallet that opens it:
@@ -565,7 +579,9 @@ wallet that opens it:
   usually on another device;
 * when there is nothing to approve (a refused request, or one that failed to parse), SHOULD show
   the reason and open a valid `cb` only if the user taps an explicit "Return to `<host>`" action;
-* MUST append `ac=<status>` (see [Status Codes](#status-codes)), keeping any existing query.
+* MUST add `ac=<status>` (see [Status Codes](#status-codes)) to the query, before any fragment, keeping
+  the other parameters. Apps SHOULD NOT put an `ac` of their own in `cb`; if there is one, the last
+  one counts.
 
 `cb` carries nothing but the status.
 
@@ -652,8 +668,8 @@ the return link, and give up after about 10 minutes or 20 candidates.
    under the envelope above.
 1. Every slot is a key on `$ownerId` (by point for ECDSA_SECP256K1, by `hash160` of the point for
    ECDSA_HASH160) that is not disabled.
-1. Every session key has bounds equal to one requested authentication binding, a level allowed for
-   it, and every limit the binding asked for.
+1. Every session key has bounds equal to one requested authentication binding, the level it
+   asked for, and every limit the binding asked for.
 1. Every encryption key is MEDIUM, ECDSA_SECP256K1, bound `singleContract` to a requested encryption
    binding's contract with the same purpose, and is that contract's current key for the purpose.
 1. No key is MASTER, unbound, of another purpose, or bound to anything not requested, and no binding
@@ -687,22 +703,27 @@ request when a key nears its expiry or its budget runs out.
 example a credit transfer, a DPNS registration, a DashPay contact request, a token purchase, or an
 identity update that needs the MASTER key.
 
+1. **Versions.** The first byte of `st` is the variant of Platform's `StateTransition` enum. It is not
+   a `StateTransitionType` value: that enum numbers some transitions differently. For the types this
+   verb covers, listed below, the second byte is the structure version. The wallet looks at both
+   before it decodes the rest. A variant or structure version it does not know is `unsupported`, not
+   `invalid`, and so is a transition that is not active at the network's current protocol version.
 1. **Decode.** The wallet MUST decode the transition with a bounded decoder. It MUST refuse as
    `invalid` a transition that does not decode, that is already signed (its own signature field is
    non-empty), or that does not serialize back to exactly the bytes in `st`. Platform's decoder
    accepts more than one encoding of some values, and some of its entry points ignore bytes left over
    after the transition, so decoding alone does not show that the user is shown everything they were
-   sent. Signatures the transition carries for keys it adds are not its own signature.
-1. **Versions.** The first byte of `st` is the transition's type and, for every type this verb covers,
-   the second is its structure version. The wallet looks at these before it decodes the rest. A type or structure version the wallet does not know is
-   `unsupported`, not `invalid`, and so is a transition that is not active at the network's current
-   protocol version. For an unknown type or version the wallet SHOULD say that it may need an update.
+   sent. Signatures the transition carries for keys it adds are not its own signature. New content,
+   such as a new key type, can appear inside a type and version the wallet knows and then fails to
+   decode, so for `unsupported` and for a failure to decode alike the wallet SHOULD tell the user that
+   it may need an update.
 1. **Scope.** This verb covers transitions signed by an identity key. A transition with no identity
-   signer (identity create, identity top-up, or one funded from addresses or the shielded pool) is
-   `unsupported`.
-1. **Identity.** The transition MUST be for the identity active in the wallet. If it is for another
-   identity the wallet holds, the wallet MUST name it and ask the user to switch, and MUST NOT
-   switch silently. The wallet MUST check again after the user authenticates.
+   signer (for example identity create, identity top-up, or one funded by an asset lock, from
+   addresses or from the shielded pool) is `unsupported`.
+1. **Identity.** The transition's signing identity (for a masternode vote, the voter identity) MUST
+   be the one active in the wallet. If it is another identity the wallet holds, the wallet MUST name
+   it and ask the user to switch, and MUST NOT switch silently. The wallet MUST check again after
+   the user authenticates.
 1. **Every kind.** A wallet MUST accept every state transition type signed by an identity key that it
    can decode, and MUST NOT refuse a transition because of its kind. The user decides. A wallet that
    has no description for a kind yet shows its decoded fields (see the next rule), so support for
@@ -713,24 +734,40 @@ identity update that needs the MASTER key.
    recipient, and any non-zero `userFeeIncrease`. Where the wallet cannot describe a kind or a field
    completely, it MUST show the decoded fields rather than a summary that hides them, and MUST NOT
    offer approval from a summary line alone.
-1. **Choose the key.** The wallet MUST sign with an enabled key of the identity that has no contract
-   bounds, budget or expiry, so never with an App Connect session key, and with the purpose and
-   level Platform requires for that kind. Among the eligible keys it SHOULD prefer the lowest level
-   Platform accepts, then the lowest key id. With no eligible key it says so and answers `failed`.
+1. **Choose the key.** The wallet MUST sign with an enabled key it holds of the identity that has no
+   contract bounds, budget or expiry, so never with an App Connect session key, and with the purpose
+   and level Platform requires for that kind. Among the eligible keys it SHOULD prefer the least
+   privileged level Platform accepts (MASTER is the most privileged), then the lowest key id. With
+   no eligible key it says so and answers `failed`.
 1. **Sign as given.** The wallet changes nothing but the signature and the signing key's id, which it
    sets itself, ignoring any id in `st`. Neither field is part of the bytes that are signed. It then
    broadcasts the result.
 1. **Broadcast again.** After a broadcast whose outcome it does not know (a timeout or a lost
-   connection), the wallet MAY send the same signed bytes again, also after `exp`. If the first copy
-   landed, Platform refuses the second as a used nonce, so the wallet MUST NOT answer `stale` or
-   `failed` for a request that may already have landed; until it knows, the outcome is `pending`. The
-   same holds when the user opens the same link again. Otherwise a stale nonce or revision is `stale`,
-   and the app rebuilds the transition.
+   connection), the wallet MAY send the same signed bytes again, also after `exp`. Platform refuses a
+   second copy as already known, or as a used nonce. Neither answer says whether the first copy took
+   effect, and the wallet MUST NOT answer `stale` or `failed` because of one: it looks up the result,
+   and until it knows, the outcome is `pending`. This also holds when the user opens the same link
+   again, so the wallet SHOULD store the signed bytes before the first broadcast and keep them, across
+   restarts, until it knows the outcome.
+1. **Stale.** A nonce or revision that is out of date for any other reason is `stale`, and the app
+   rebuilds the transition.
 1. **Result.** There is no response document. The app watches Platform for the transition's effect
    until `exp` plus a few minutes. `cb`, when present, follows [Return Link](#return-link).
 1. **Asking again.** `exp` passing does not prove that a transition can no longer land; its nonce
-   having been used does. An app that rebuilds a request for the same action SHOULD keep the nonce,
-   so that at most one of the two can land.
+   having been used does. An app that asks again for the same action SHOULD first look for the effect
+   of the earlier request. If that has not landed and its nonce is still unused, the app SHOULD build
+   the new request with the same nonce, so that at most one of the two can land.
+
+The transitions signed by an identity key, by the first byte of `st`, at protocol version 16:
+
+| Byte | Transition | Byte | Transition |
+| --- | --- | --- | --- |
+| 0 | DataContractCreate | 8 | MasternodeVote |
+| 1 | DataContractUpdate | 9 | IdentityCreditTransferToAddresses |
+| 2 | Batch (documents and tokens) | 21 | ShieldFromIdentity |
+| 5 | IdentityCreditWithdrawal | 23 | IdentityKeyLimitsUpdate |
+| 6 | IdentityUpdate | 24 | ContractUserModeration |
+| 7 | IdentityCreditTransfer | 25 | ContractFeeClaim |
 
 # Status Codes
 
@@ -738,16 +775,17 @@ The `ac` value appended to a return link:
 
 | `ac` | `connect` | `sign` |
 | --- | --- | --- |
-| `ok` | Keys registered and the response published | Signed, and the broadcast was accepted |
-| `pending` | Not used | Signed and sent, but the wallet does not know yet whether it landed |
+| `ok` | Keys registered and the response published | Signed, and confirmed on Platform |
+| `pending` | Not used | Signed and sent, but the wallet does not know the result yet |
 | `declined` | The user declined | The user declined |
 | `stale` | `CREATED_AT` too old or too far ahead | `exp` passed, or the nonce or revision is out of date |
 | `unsupported` | An unknown version, even field type or binding kind, an unknown `v`, or bindings the wallet does not support yet (see [Deployment and Compatibility](#deployment-and-compatibility)) | An unknown `v`, an unknown transition type or structure version, one not active on the network, or a transition not signed by an identity key |
 | `invalid` | Malformed, or breaks a rule of this DIP | Malformed, already signed, or not in its one canonical encoding |
 | `failed` | Wrong network, no identity matching `IDENTITY_HINT`, a derived key already on the identity with other limits, or approved but registering or publishing failed | Wrong network or identity, no eligible key, or anything else |
 
-An app MUST treat an unknown `ac` value as `failed`, and keep polling. On `pending` it keeps polling
-and MUST NOT tell the user that the request failed.
+A request that breaks several rules may be answered with the status of any of them. An app MUST
+treat an unknown `ac` value as `failed`, and keep polling. On `pending` it keeps polling and MUST
+NOT tell the user that the request failed.
 
 # Security Considerations
 
@@ -824,8 +862,8 @@ shown.
   MUST refuse a request that asks for more as `unsupported`, and MUST NOT grant less than was asked
   instead. There is no way for an app to learn in advance what a wallet supports, so apps SHOULD ask
   for no more than they need, and SHOULD tell the user, when a wallet refuses a request as
-  `unsupported`, that the wallet needs an update. Wallets built before this DIP refuse CRITICAL on another binding kind, or
-  a third encryption binding, as `invalid`.
+  `unsupported`, that the wallet needs an update. Wallets built before this DIP refuse some of what
+  they do not support as `invalid`.
 * A wallet may support `connect` and not yet `sign`. It then treats `sign` as a verb it does not know
   and says that the link needs a newer version. An app cannot learn in advance whether a wallet
   supports `sign`, so it SHOULD keep offering whatever way it had before.
@@ -840,7 +878,8 @@ shown.
 
 # Test Vectors
 
-The vectors below are generated by the reference app implementation and are also in
+The `connect` vectors below are generated by the reference app implementation, and the `sign` vectors
+with Platform's SDK. All are also in
 [dip-pasta-app-connect/vectors.json](dip-pasta-app-connect/vectors.json). Implementations SHOULD
 reproduce them byte for byte. Long hex values are wrapped; join the lines.
 
@@ -945,7 +984,8 @@ of the corresponding rows above.
 An unsigned `IdentityUpdate`, serialized by Platform's own library, that adds one DECRYPTION key with
 its proof of possession. The transition is 198 bytes, on testnet, with `exp` `1798761600`,
 `app` `64VKCEsdQnHvaKxVobZ2x4u93JJzuWi1SSDFdsCbVR9s` and `cb`
-`https://yap.pr/moderation-teams/?contract=social`. It is the `sign` object in the vectors file.
+`https://yap.pr/moderation-teams/?contract=social`. Tests judge `exp` against a clock they set, for
+example `1798760000`. It is the `sign` object in the vectors file.
 
 ```text
 st
@@ -995,7 +1035,7 @@ Each is the `st` above with one change. A wallet refuses it with the status show
 | `leftoverByte` | One `00` byte appended | `invalid` |
 | `paddedInteger` | The revision `01` written as `fb 00 01`, which decodes to the same value | `invalid` |
 | `truncated` | The last byte removed | `invalid` |
-| `unknownType` | The first byte is `fa` | `unsupported` |
+| `unknownType` | The first byte is `fa`, no known variant | `unsupported` |
 | `unknownVersion` | The second byte is `7f` | `unsupported` |
 
 # Reference Implementations
@@ -1003,8 +1043,9 @@ Each is the `st` above with one change. A wallet refuses it with the status show
 * App side: `platform-auth`, `src/app-connect/` (request codec, envelope, verifier, poller, `sign`
   URIs), vendored in [Yappr](https://github.com/PastaPastaPasta/yappr).
 * `connect`: [dashwallet-ios](https://github.com/dashpay/dashwallet-ios),
-  [dash-wallet](https://github.com/dashpay/dash-wallet) and DashPay Desktop. The two mobile wallets
-  support the subset in [Deployment and Compatibility](#deployment-and-compatibility).
+  [dash-wallet](https://github.com/dashpay/dash-wallet) and
+  [DashPay Desktop](https://github.com/PastaPastaPasta/dashpay-desktop). These wallets and the app
+  library support the subset in [Deployment and Compatibility](#deployment-and-compatibility).
 * `sign`: DashPay Desktop. Yappr uses it for writes its session keys cannot sign.
 * Response contract: `packages/app-connect-contract` in
   [dashpay/platform](https://github.com/dashpay/platform).
