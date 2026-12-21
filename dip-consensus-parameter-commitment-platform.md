@@ -478,7 +478,8 @@ carries only the consensus version.
 
 ### Initial protocol version
 
-The initial protocol version of mainnet and testnet is `INITIAL_PROTOCOL_VERSION`. Every other
+The initial protocol version of mainnet and testnet is `INITIAL_PROTOCOL_VERSION`, regardless of
+the application state of their genesis documents, which Drive does not read there. Every other
 network takes its initial protocol version from the application state of its genesis document,
 a versioned structure that a later release can extend, for example:
 
@@ -489,8 +490,8 @@ a versioned structure that a later release can extend, for example:
 Drive receives these bytes, UTF-8 JSON, in `RequestInitChain.app_state_bytes`; the genesis
 document of Tenderdash holds them base64-encoded in `app_state`, which the node tooling writes.
 Drive MUST refuse to start on bytes that are not such JSON or on a structure version it does not
-know. An absent or empty application state selects the desired protocol version of the
-software. The node tooling always writes the number.
+know. An absent or empty application state selects `INITIAL_PROTOCOL_VERSION`. The node tooling
+always writes the number.
 
 ### The parameter record
 
@@ -850,7 +851,9 @@ To be added with the reference implementation, for Drive:
 
 * a genesis application state with the initial protocol version, as its JSON bytes and as the
   base64 text of the genesis document, one with an unknown structure version and one that is
-  not JSON, which Drive refuses, and an empty one;
+  not JSON, which Drive refuses, and an empty one, which selects `INITIAL_PROTOCOL_VERSION`;
+* a mainnet and a testnet genesis whose application state names another initial protocol
+  version, or is not JSON, which start at `INITIAL_PROTOCOL_VERSION`;
 * a genesis without a version group, started at `ACTIVATION_VERSION` with an activation
   parameter file, and the complete `InitChain` response that raises it to consensus version 3;
 * a genesis at consensus version 3 with a voting power threshold, both witness parameters
