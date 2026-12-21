@@ -438,14 +438,16 @@ At consensus version 3 or later the live threshold of the candidate validator se
 the merged parameters even when membership does not change. A signed parameter hash MUST NOT coexist
 with a validator set threshold that differs from the merged value.
 
-**A chain that starts at consensus version 3 or higher.** It MUST supply a complete, validated parameter
-snapshot in its genesis and `InitChain`. Both the genesis and
-`RequestInitChain.consensus_params` MUST explicitly state the voting power threshold.
-The genesis MUST also set `timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
-validation rejects an absent or zero value and Tenderdash fills in no value. Every other duration is either required or, when
-its whole group is omitted, filled with defaults when the genesis loads, so
-`RequestInitChain.consensus_params` carries every duration. A genesis below version 3 may leave
-the pair unset.
+**A genesis at consensus version 3 or higher.** The genesis itself and
+`RequestInitChain.consensus_params` MUST be a complete, validated parameter snapshot. Both MUST
+explicitly state the voting power threshold. The genesis MUST also set
+`timeout.proposer_heartbeat` and `timeout.proposer_silence` explicitly and positive; genesis
+validation rejects an absent or zero value and Tenderdash fills in no value. Every other
+duration is either required or, when its whole group is omitted, filled with defaults when the
+genesis loads, so `RequestInitChain.consensus_params` carries every duration. A genesis below
+version 3 may leave the threshold and the pair unset. When the `InitChain` response raises it to
+3 or higher, that response MUST be complete, and the merged result MUST be the complete,
+validated snapshot (below).
 
 **`ResponseInitChain.consensus_params`.** It can start a chain at version 3 or later from a
 genesis below version 3 or without a version group. A response that raises the version from
