@@ -840,7 +840,13 @@ one hard fork, the Parameter Commitment DIP activates no earlier than this preco
   or decides on a block (`CheckTx`, `PrepareProposal` and `ProcessProposal` of the Tenderdash
   specification), never when it executes a block it accepted (`FinalizeBlock`). That
   execution, also when the node repeats it, treats every split-form transition of the block as
-  authorized.
+  authorized. In `PrepareProposal` and `ProcessProposal` the checks of the keys that N2 lists
+  (that an identity key exists and is enabled and, where limits apply, has not expired and
+  satisfies its budget, and the public key stored for an address) use the state after every earlier transition of the
+  block, the state its execution will see. A transition whose key an earlier transition of
+  the block disabled is not authorized: the proposer leaves it out, and a block that contains
+  it is invalid. The cryptographic verification of a signature MAY run earlier, in parallel or
+  from a cache, because the key material under a key id is immutable (N2).
 * **N6.** A node MAY accept a committed block without its witnesses only in the cases in which the
   Tenderdash specification omits them: for the block of a trust anchor its operator
   configured and that block's proven ancestors; when it replays, at start-up, a block it
@@ -1350,6 +1356,9 @@ For witnesses:
 * a `ClaimToPool` of version 1 in each form, with the result of each form at blocks `A - 1`,
   `A` and `A + 1` of a running chain and at the initial height of a chain that starts with
   this DIP active;
+* a block in which one transition disables an identity key and a later split-form transition
+  is authorized by that key: the block is invalid, and a proposer leaves the later transition
+  out;
 * a refusal with a fee of a split-form state transition with a bundle, decided before the
   step that charges the verification fee of the bundle for a success: the fee holds that
   amount once, and is the same with and without the witness;
