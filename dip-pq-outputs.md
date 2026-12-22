@@ -34,7 +34,7 @@ devnets and regtest may signal it from genesis). Before `pqai2` is active no con
 rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
 Activation of `pqai2` is a hard fork: the coinbase payload takes a new version with it
-("Witnesses for Post-Quantum Spends", dashpay/dips#203), which a node that has not upgraded
+("Prunable Signatures for Post-Quantum Spends", dashpay/dips#203), which a node that has not upgraded
 rejects.
 
 ## The output type
@@ -172,7 +172,7 @@ the digest.
 ## Signature schemes
 
 **ML-DSA-65** (FIPS 204): key 1952 bytes, signature 3309 bytes. `ML-DSA.Verify` with an empty
-context, strictly as "Witnesses for Post-Quantum Spends" (dashpay/dips#203) specifies: the hint
+context, strictly as "Prunable Signatures for Post-Quantum Spends" (dashpay/dips#203) specifies: the hint
 decoded by `HintBitUnpack` with every check of FIPS 204, `‖z‖∞ < γ1 − β`, and exact lengths. Signers
 use 32 fresh random bytes (hedged signing).
 
