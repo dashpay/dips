@@ -7,7 +7,7 @@
   Status: Draft
   Type: Standard
   Created: 2026-12-10
-  Requires: Segregated Witness for Platform State Transitions
+  Requires: Prunable Signatures for Platform State Transitions
   License: MIT License
 </pre>
 
@@ -17,7 +17,7 @@
 1. [Motivation](#motivation)
 1. [Prior Work](#prior-work)
 1. [Specification](#specification)
-    * [Relation to the Segregated Witness DIP](#relation-to-the-segregated-witness-dip)
+    * [Relation to the Prunable Signatures DIP](#relation-to-the-prunable-signatures-dip)
     * [Terminology](#terminology)
     * [Parameters](#parameters)
     * [Consensus version and the hash rule](#consensus-version-and-the-hash-rule)
@@ -64,7 +64,8 @@ This DIP specifies the Platform side of that change:
 
 It activates with Platform protocol version 16 (`ACTIVATION_VERSION`) and with Tenderdash
 consensus version 3, in the
-same hard fork as the [Segregated Witness DIP](dip-segregated-witness-platform.md). This DIP is the
+same hard fork as the [Prunable Signatures DIP](dip-prunable-signatures-platform.md), which specifies
+prunable signatures (similar to Bitcoin's Segregated Witness, BIP 141). This DIP is the
 normative home of the protocol-level content; the Tenderdash commitment specification
 ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)) keeps what belongs
 to Tenderdash (code, ABCI semantics, validation order, genesis handling, node behaviour) and
@@ -117,7 +118,7 @@ commitment gives full nodes and light clients a hash that covers every value
 ([Verifiers and history](#verifiers-and-history)).
 
 The same hard fork adds two consensus parameters for witnesses
-([Segregated Witness DIP](dip-segregated-witness-platform.md)). A parameter that limits blocks
+([Prunable Signatures DIP](dip-prunable-signatures-platform.md)). A parameter that limits blocks
 needs to be one that every node provably applies.
 
 ## Prior Work
@@ -127,10 +128,10 @@ needs to be one that every node provably applies.
   ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), file
   `spec/consensus/consensus-params-commitment.md`), referred to below as the Tenderdash
   commitment specification
-* [Segregated Witness for Platform State Transitions](dip-segregated-witness-platform.md), the
-  Segregated Witness DIP, which activates in the same hard fork and uses the commitment for its
+* [Prunable Signatures for Platform State Transitions](dip-prunable-signatures-platform.md), the
+  Prunable Signatures DIP, which activates in the same hard fork and uses the commitment for its
   two witness parameters
-* Segregated witness in Tenderdash
+* Prunable signatures in Tenderdash
   ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673)), which defines
   the two witness fields of the block group
 * Proposer liveness of Tenderdash consensus version 2, which adds the two timeouts that the
@@ -154,18 +155,18 @@ commitment specification specifies the Tenderdash implementation of them: where 
 ABCI semantics, the order of validation, genesis handling and node behaviour. It points here for
 the rules, and where it repeats one because the implementation needs it, this DIP wins.
 
-### Relation to the Segregated Witness DIP
+### Relation to the Prunable Signatures DIP
 
 * Both DIPs activate at the same Platform protocol version, `ACTIVATION_VERSION` (16), and at
   the same Tenderdash consensus version, 3, the required consensus version of
   `ACTIVATION_VERSION`: one hard fork. Neither activates without the other, which is
   why each lists the other in its `Requires` header; the dependency of content is as follows.
-* **Dependency direction.** The Segregated Witness DIP uses the parameter record and the
+* **Dependency direction.** The Prunable Signatures DIP uses the parameter record and the
   commitment of this DIP for its two witness parameters. This DIP does not depend on the witness
   format, the sidecar or any rule about authorizing state transitions: the commitment treats
   `block.max_witness_bytes` and `block.witness_retention` as two ordinary integer fields of the
   block group. Its content depends on the two witness parameters at three places only:
-  1. the requirement of the Segregated Witness DIP that the activation set states both
+  1. the requirement of the Prunable Signatures DIP that the activation set states both
      witness parameters with positive values
      ([The activation set](#the-activation-set));
   1. the `InitChain` rules that refuse a positive witness parameter below `ACTIVATION_VERSION`
@@ -175,10 +176,10 @@ the rules, and where it repeats one because the implementation needs it, this DI
      ([Block A and later updates](#block-a-and-later-updates)).
 * **Owners.** This DIP owns `ACTIVATION_VERSION`, block `A`, the activation mechanism and every
   rule about the parameter record, the activation set and `InitChain`, including the
-  three rules just listed. The Segregated Witness DIP owns the meaning, the bounds and the
+  three rules just listed. The Prunable Signatures DIP owns the meaning, the bounds and the
   default values of the two witness parameters, and every rule about witnesses otherwise.
-* The hard fork is also held back by the ABCI transport precondition of the Segregated Witness DIP
-  ([Activation](dip-segregated-witness-platform.md#activation)), which this DIP does not repeat.
+* The hard fork is also held back by the ABCI transport precondition of the Prunable Signatures DIP
+  ([Activation](dip-prunable-signatures-platform.md#activation)), which this DIP does not repeat.
 
 ### Terminology
 
@@ -203,7 +204,7 @@ the rules, and where it repeats one because the implementation needs it, this DI
 
 | Name | Value | Meaning |
 | --- | --- | --- |
-| `ACTIVATION_VERSION` | 16 (Platform 5.2) | The Platform protocol version that activates this DIP and the Segregated Witness DIP |
+| `ACTIVATION_VERSION` | 16 (Platform 5.2) | The Platform protocol version that activates this DIP and the Prunable Signatures DIP |
 | `INITIAL_PROTOCOL_VERSION` | 1 | The first Platform protocol version, the initial protocol version of mainnet and testnet |
 | `PARAMS_HASH_DOMAIN` | the ASCII string `tenderdash/consensus-params/v2` | The domain prefix of the hash of a snapshot |
 
@@ -222,7 +223,7 @@ This table is normative: a later consensus version, even one that keeps the snap
 rejected until a specification gives its hash rule.
 
 Consensus version 3 keeps the behaviour of version 2, including the proposer selection of
-version 1 and proposer liveness, and adds the full commitment. The Segregated Witness DIP
+version 1 and proposer liveness, and adds the full commitment. The Prunable Signatures DIP
 activates at the same version.
 
 The rule is self-describing: each parameter set is hashed by its own consensus version. In the
@@ -281,7 +282,7 @@ the genesis names matter. The seven groups and their fields, by genesis JSON nam
 | `timeout` | `propose`, `propose_delta`, `vote`, `vote_delta`, `proposer_heartbeat`, `proposer_silence` |
 | `abci` | `recheck_tx` |
 
-`block.max_witness_bytes` and `block.witness_retention` are defined by the Segregated Witness
+`block.max_witness_bytes` and `block.witness_retention` are defined by the Prunable Signatures
 DIP; `0` in `max_witness_bytes` forbids witnesses. This DIP commits them and defines nothing
 else about them.
 
@@ -540,8 +541,8 @@ Drive writes the record in the transaction of the committed block, in `FinalizeB
 the state that `InitChain` stores), never when it returns an update in `PrepareProposal` or
 `ProcessProposal`, since a proposal may not be committed.
 
-The Segregated Witness DIP reads the two witness parameters from the record
-([Parameters](dip-segregated-witness-platform.md#parameters)).
+The Prunable Signatures DIP reads the two witness parameters from the record
+([Parameters](dip-prunable-signatures-platform.md#parameters)).
 
 ### The activation set
 
@@ -555,10 +556,10 @@ does not meet this rule: no hash covers them, and they can differ between nodes.
 The set states all seven groups with the required consensus version of the activation (3 for
 `ACTIVATION_VERSION`), and every value of it is taken as given under the rule of presence: a
 stated block group replaces all four of its fields, and a field it leaves out is zero. The
-Segregated Witness DIP requires both witness parameters to be stated with positive values, and
+Prunable Signatures DIP requires both witness parameters to be stated with positive values, and
 Tenderdash enforces that requirement when it validates the activation update. Their values are
-`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the Segregated Witness DIP
-([Parameters](dip-segregated-witness-platform.md#parameters)) unless a network sets others.
+`BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` of the Prunable Signatures DIP
+([Parameters](dip-prunable-signatures-platform.md#parameters)) unless a network sets others.
 
 The set MUST state `validator.threshold`: zero selects the quorum default and a positive value
 sets an override. Every current Dashmate network uses the quorum default, so the sets that
@@ -620,7 +621,7 @@ defaults, then the update Drive returns in `InitChain`, if any, onto the result.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3 or higher. On such a chain no block is an
-activation block: the rules of this DIP and of the Segregated Witness DIP stated in terms of
+activation block: the rules of this DIP and of the Prunable Signatures DIP stated in terms of
 block `A` apply to a running chain only.
 
 ### Block A and later updates
@@ -659,7 +660,7 @@ what activation changes: the required consensus version of the activation (3 for
 block `A` sets. The witness parameters have the values `BLOCK_MAX_WITNESS_BYTES` and
 `WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are
 revisited together with `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
-([Parameters](dip-segregated-witness-platform.md#parameters) of the Segregated Witness DIP); a
+([Parameters](dip-prunable-signatures-platform.md#parameters) of the Prunable Signatures DIP); a
 value chosen then goes into the set.
 
 A network that the default set does not fit, for example in its timeouts, its public key types
@@ -702,7 +703,7 @@ and validate a full next-parameter commitment. A validator MUST NOT signal
 `ACTIVATION_VERSION` or a later protocol version before it does.
 
 A node MUST NOT set the Tenderdash consensus version to 3 or higher at a protocol version lower
-than `ACTIVATION_VERSION`. Consensus version 3 activates this DIP and the Segregated Witness DIP
+than `ACTIVATION_VERSION`. Consensus version 3 activates this DIP and the Prunable Signatures DIP
 together, so a chain does not run consensus version 3 or higher without both.
 
 Both DIPs activate by the protocol upgrade mechanism of Platform; they need no deployment on the
@@ -739,7 +740,7 @@ interoperability is an upgrade requirement, not a fallback to legacy verificatio
 * **Authentication of Drive's parameter record.** The header commits to the parameters that
   Tenderdash holds, not to the record that Drive keeps ([The parameter record](#the-parameter-record)).
 * **Witness rules.** Everything about witnesses is in the
-  [Segregated Witness DIP](dip-segregated-witness-platform.md).
+  [Prunable Signatures DIP](dip-prunable-signatures-platform.md).
 
 ## Rationale
 
@@ -822,7 +823,7 @@ version (3 or higher), and an implementation may accept a set for a running chai
 * A network that is not mainnet or testnet and runs below consensus version 3 with parameters
   other than the default activation set does not keep them at block `A`
   ([Per-network handling](#per-network-handling)).
-* The Segregated Witness DIP activates in the same hard fork and is specified separately.
+* The Prunable Signatures DIP activates in the same hard fork and is specified separately.
 
 ## Security Considerations
 

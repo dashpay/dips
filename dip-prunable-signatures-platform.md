@@ -1,6 +1,6 @@
 <pre>
   DIP: XXXX
-  Title: Segregated Witness for Platform State Transitions
+  Title: Prunable Signatures for Platform State Transitions
   Chain: Platform
   Author(s): Łukasz Klimek, Ivan Shumkov
   Comments-Summary: No comments yet.
@@ -44,7 +44,8 @@
 ## Abstract
 
 A Platform state transition is submitted as two byte strings: a *transaction*, which says what
-to do, and a *witness*, which proves that the transaction is authorized. The witness holds the
+to do, and a *witness*, which proves that the transaction is authorized. This design is called
+*prunable signatures* (similar to Bitcoin's Segregated Witness, BIP 141). The witness holds the
 signatures and the public keys carried with them and, for a state transition with a shielded
 bundle, the proof and the signatures of the bundle. The transaction holds what is signed and,
 after a two-byte marker that Tenderdash defines, a hash of the witness, which Tenderdash checks. The id of a state transition is the hash of the
@@ -91,7 +92,7 @@ block loses no guarantee that names a transition by its id.
 * Witnesses for Post-Quantum Spends, the draft DIP for Dash Core in
   [dashpay/dips#203](https://github.com/dashpay/dips/pull/203), referred to below as the Core
   witness DIP
-* Segregated witness in Tenderdash, the draft specification and ADR D002 in
+* Prunable signatures in Tenderdash, the draft specification and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
   as the Tenderdash specification
 * [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md),
@@ -113,7 +114,7 @@ interpreted as described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119).
 ### Relation to the Parameter Commitment DIP
 
 * Both DIPs activate in one hard fork, as the Parameter Commitment DIP states in its
-  [Relation to the Segregated Witness DIP](dip-consensus-parameter-commitment-platform.md#relation-to-the-segregated-witness-dip),
+  [Relation to the Prunable Signatures DIP](dip-consensus-parameter-commitment-platform.md#relation-to-the-prunable-signatures-dip),
   and each lists the other in its `Requires` header.
 * **Dependency direction.** This DIP uses the parameter record and the commitment of the
   Parameter Commitment DIP for its witness parameters. The Parameter Commitment DIP does not
@@ -200,7 +201,7 @@ the parameter record, the activation set and its defaults, the `InitChain` paths
 update of block `A`, later updates and the handling per network are specified by the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#the-parameter-record).
 This DIP defines the meaning, the bounds and the defaults of the two witness parameters. It
-requires the activation of segregated witness to state both `block.max_witness_bytes` and
+requires the activation of prunable signatures to state both `block.max_witness_bytes` and
 `block.witness_retention` explicitly, with positive values, in the activation set of
 a running chain, in the set of a chain that starts active from a genesis below consensus
 version 3, and in a genesis at consensus version 3 or higher. The consensus parameter mechanism has no
