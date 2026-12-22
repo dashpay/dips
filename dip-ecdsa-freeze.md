@@ -52,8 +52,7 @@ signal that a still later release mines, and that release activates the freeze o
 both. Tests and devnets activate it by miner signalling instead (`-vbparams` with EHF off).
 
 **After `pqai2`.** `pqai2` is the deployment with which post-quantum outputs activate
-("Post-Quantum Outputs", dashpay/dips#202); where this DIP says that `pqai2` is active for a
-block, it means, as that DIP does, that `pqai2` is in force for it.
+("Post-Quantum Outputs", dashpay/dips#202).
 The deployment counts signals whatever the state of `pqai2`, but the freeze
 applies to a block only where `pqai2` is active for that block as well: without post-quantum
 outputs a frozen coin would have nowhere to go. In the same way **the freeze is locked in** for a
