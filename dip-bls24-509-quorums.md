@@ -30,7 +30,7 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 
 ## Activation
 
-`DEPLOYMENT_PQAI2` is **in force** for a block as the DIP *Witnesses for Post-Quantum Spends* defines it: the
+`DEPLOYMENT_PQAI2` is **in force** for a block as the DIP *Prunable Signatures for Post-Quantum Spends* defines it: the
 deployment is active for the block. It is scheduled after `DEPLOYMENT_PQAI`, which this DIP takes as active wherever
 `DEPLOYMENT_PQAI2` is.
 
@@ -307,7 +307,7 @@ is version 5 (the block-size state of `pqai`) followed, flat, by:
 
 | Field | Size | Description |
 |---|---|---|
-| `merkleRootWitnesses` | 32 | Merkle root over the wtxids of the block's transactions; the DIP *Witnesses for Post-Quantum Spends* defines and checks it |
+| `merkleRootWitnesses` | 32 | Merkle root over the wtxids of the block's transactions; the DIP *Prunable Signatures for Post-Quantum Spends* defines and checks it |
 | `bestCLScheme` | 1 | scheme id of the best ChainLock |
 | `bestCLProof` | CompactSize + up to 96 | its signature when the scheme is 1; empty for scheme 0, whose 96 bytes stay in `bestCLSignature` |
 | `bls24SwitchHeight` | 4, uint32 | `S` once decided, 0 before |
