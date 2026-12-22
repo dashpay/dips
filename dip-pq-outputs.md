@@ -58,7 +58,7 @@ Bech32m layout under `dash` and `tdash`, with the type byte `0x30` followed by t
 
 ## Spending
 
-The spend is the input's witness, in the form of BIP 141, as "Witnesses for Post-Quantum
+The spend is the input's witness, as "Prunable Signatures for Post-Quantum
 Spends" (dashpay/dips#203) specifies: the input's `scriptSig` is empty, the transaction id does
 not cover the witness, and a block commits to the witnesses of its transactions in its coinbase
 payload. An input without a witness does not spend this output type. That DIP limits the
@@ -82,7 +82,7 @@ initial stack's elements further.
    true element. A one-leaf tree is executed like any other.
 
 Post-quantum inputs do not count toward the legacy signature-operation limits; their checks are
-bounded by the validation budget (the witnesses DIP adds a count of its own).
+bounded by the validation budget (the prunable signatures DIP adds a count of its own).
 
 ## Leaf scripts
 
@@ -145,7 +145,7 @@ zero.
 A spend that relay policy alone refuses is reported as `non-mandatory-script-verify-flag (<reason>)`:
 `Leaf version reserved for soft-fork upgrades`, `OP_SUCCESSx reserved for soft-fork upgrades`, or
 `Too many ECDSA signature checks for the size of the witness`. An item over 16 225 bytes breaks a
-rule of the witnesses DIP and is refused as `bad-witness-size`.
+rule of the prunable signatures DIP and is refused as `bad-witness-size`.
 
 ## Signature hash
 
@@ -191,7 +191,7 @@ lets either sign: the ECDSA leaf is cheap.
 ## Relay policy and wallet
 
 - After `pqai2` activation, paying to the new output is standard. Spending it is standard if the
-  witness is within the relay limits of the witnesses DIP (25 000 bytes, and its density of ECDSA
+  witness is within the relay limits of the prunable signatures DIP (25 000 bytes, and its density of ECDSA
   checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. Before
   activation paying to it and spending it are not standard.
 - The dust threshold assumes a spend of 371 virtual bytes (41 bytes and a witness of 5275 at the
@@ -265,7 +265,7 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`.
 
 - A node refuses an AssumeUTXO snapshot of a chain on which `pqai2` is active: the background
   chain state checks the blocks below the snapshot's base and needs their witnesses for it, and
-  how it gets them, as the witnesses DIP has a node get them in initial sync, is not specified.
+  how it gets them, as the prunable signatures DIP has a node get them in initial sync, is not specified.
 
 ## Test vectors
 
