@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test vectors of the DIP "Witnesses for Post-Quantum Spends": transactions, witness Merkle
+"""Test vectors of the DIP "Prunable Signatures for Post-Quantum Spends": transactions, witness Merkle
 roots, signature operations of a witness, and a getwitnesses / witnesses exchange.
 
 Builds everything from its description with nothing but hashlib and prints tx-vectors.json.

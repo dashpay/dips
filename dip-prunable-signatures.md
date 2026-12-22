@@ -1,6 +1,6 @@
 <pre>
   DIP: XXXX
-  Title: Witnesses for Post-Quantum Spends
+  Title: Prunable Signatures for Post-Quantum Spends
   Author(s): Dash Core developers
   Comments-Summary: No comments yet.
   Status: Draft
@@ -12,12 +12,12 @@
 
 ## Abstract
 
-The spending data of a post-quantum output (signature, leaf script, control block) is a
-per-input witness, in the form of BIP 141 and BIP 144: the input's `scriptSig` is empty, the
-transaction id does not cover the witness, and a second id, the wtxid, does. A block commits to
-the witnesses of its transactions with a Merkle root over their wtxids in the coinbase payload,
-and is sent and stored without them, in the form that it has today: the witnesses of a block
-are requested, checked against that root and kept apart. Witness bytes count a sixteenth
+Prunable signatures move the spending data of a post-quantum output (signature, leaf script,
+control block) out of the `scriptSig` into a per-input witness: the input's `scriptSig` is
+empty, the transaction id does not cover the witness, and a second id, the wtxid, does. A
+block commits to the witnesses of its transactions with a Merkle root over their wtxids in the
+coinbase payload, and is sent and stored without them, in the form that it has today: the
+witnesses of a block are requested, checked against that root and kept apart. Witness bytes count a sixteenth
 towards block size and fee size and are counted against the block's signature operations.
 Transactions are announced between peers by wtxid (BIP 339) and travel with their witnesses;
 compact blocks keep their version and compute their short ids from wtxids. A node may be set
@@ -960,8 +960,8 @@ Hashes are shown as RPC shows a txid, byte-reversed.
 | 1, 2, 3 | `edded3c80db19305bc3d8f67fb565b904d9a88b337ab12a212f7859da1fdf232` |
 
    The bytes of the three transactions, in the base and in the extended form, and the roots are
-   in [`dip-pq-witness/tx-vectors.json`](dip-pq-witness/tx-vectors.json), which
-   [`dip-pq-witness/gen_tx_vectors.py`](dip-pq-witness/gen_tx_vectors.py) builds from the
+   in [`dip-prunable-signatures/tx-vectors.json`](dip-prunable-signatures/tx-vectors.json), which
+   [`dip-prunable-signatures/gen_tx_vectors.py`](dip-prunable-signatures/gen_tx_vectors.py) builds from the
    descriptions here.
 4. Signature operations of a witness (items in hex, first to last):
 
@@ -1002,8 +1002,8 @@ Hashes are shown as RPC shows a txid, byte-reversed.
 | signed with `‖z‖∞ = γ1 − β` (524,092) | `22a709db7628a189b17664f5d3c1f86c6272a9a1373a12adf4b5399fe3ea3953` | a verifier that checks `≤` |
 | signed with `‖z‖∞ = 524,163` | `cb6c6ea0940c95b04e8e793a90c6da82cbc5e48b1172962d892e590b511f3a3f` | a verifier that does not check `z` |
 
-   The last two are in [`dip-pq-witness/mldsa-z-vectors.json`](dip-pq-witness/mldsa-z-vectors.json).
-   [`dip-pq-witness/gen_mldsa_vectors.py`](dip-pq-witness/gen_mldsa_vectors.py) makes all of them with
+   The last two are in [`dip-prunable-signatures/mldsa-z-vectors.json`](dip-prunable-signatures/mldsa-z-vectors.json).
+   [`dip-prunable-signatures/gen_mldsa_vectors.py`](dip-prunable-signatures/gen_mldsa_vectors.py) makes all of them with
    the pure-Python FIPS 204 of `dilithium-py` 1.5.1. OpenSSL 3.5's ML-DSA-65 derives the same key and,
    signing deterministically, the same valid signature; it accepts that signature and refuses the
    six. NIST ACVP known answers: `src/test/data/mldsa65_acvp.json`.
