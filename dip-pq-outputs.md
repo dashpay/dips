@@ -30,11 +30,8 @@ on ECDSA alone and names post-quantum outputs as the place such coins can move t
 
 The output type and its rules activate with the second post-quantum deployment, `pqai2`
 (`Consensus::DEPLOYMENT_PQAI2`, version bit 17, EHF, `NEVER_ACTIVE` on mainnet and testnet;
-devnets and regtest may signal it from genesis). Before `pqai2` is in force, as "Witnesses for
-Post-Quantum Spends" (dashpay/dips#203) defines it (the deployment is active and so is `pqai`),
-no consensus or relay rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet
-writes no new record. Wherever this DIP says that `pqai2` is active for a block, it means that
-`pqai2` is in force for it.
+devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
+rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
 Activation of `pqai2` is a hard fork: the coinbase payload takes a new version with it
 ("Witnesses for Post-Quantum Spends", dashpay/dips#203), which a node that has not upgraded
