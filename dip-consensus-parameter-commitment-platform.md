@@ -2,7 +2,7 @@
   DIP: XXXX
   Title: Full Consensus Parameter Commitment for Platform
   Chain: Platform
-  Author(s): Łukasz Klimek
+  Author(s): Łukasz Klimek, Ivan Shumkov
   Comments-Summary: No comments yet.
   Status: Draft
   Type: Standard

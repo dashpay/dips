@@ -2,7 +2,7 @@
   DIP: XXXX
   Title: Segregated Witness for Platform State Transitions
   Chain: Platform
-  Author(s): Łukasz Klimek
+  Author(s): Łukasz Klimek, Ivan Shumkov
   Comments-Summary: No comments yet.
   Status: Draft
   Type: Standard
