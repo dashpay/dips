@@ -31,8 +31,8 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 ## Activation
 
 `DEPLOYMENT_PQAI2` is **in force** for a block as the DIP *Witnesses for Post-Quantum Spends* defines it: the
-deployment is active for the block and `DEPLOYMENT_PQAI` is active for it too. The coinbase payload version and the
-quorum types of this DIP follow that, not the state of the deployment alone.
+deployment is active for the block. It is scheduled after `DEPLOYMENT_PQAI`, which this DIP takes as active wherever
+`DEPLOYMENT_PQAI2` is.
 
 - Before `DEPLOYMENT_PQAI2` is in force nothing changes: no type of this DIP takes members, no new message is read,
   the coinbase payload stays at its previous version. An operator key on BLS24-509 registered before then (role 4
