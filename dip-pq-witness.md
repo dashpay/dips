@@ -44,18 +44,13 @@ This DIP activates together with post-quantum outputs on the v25.1 Enhanced Hard
 deployment `pqai2` (`Consensus::DEPLOYMENT_PQAI2`; `useEHF = true`). It has no deployment of its
 own.
 
-**In force.** `pqai2` is in force for a block only if the state of the deployment is active
-for that block **and** the deployment `pqai` of the DIP *Adaptive Block Size Limit* is active
-for it: coinbase payload version 6 extends version 5, which `pqai` brings. Each of the two
-stays active along a chain once it is, so `pqai2`, once in force, is in force for every later
-block. **The height from which it is in force** is the first block for which both hold, the
-larger of the two activation heights; every rule that counts from the activation of `pqai2`
-counts from that height. Wherever this DIP says that the deployment is active, or that
-witnesses are active, for a block, it means that `pqai2` is in force for it.
-`getblockchaininfo` gives `active` and `height` of the deployment in this sense, and
-`getblocktemplate` its rule; the deployment's own state stays in the object that describes its
-signalling. A node refuses to start with chain parameters under which `pqai2` is scheduled
-and `pqai` can never be active.
+**In force.** `pqai2` is in force for a block if the state of the deployment is active for
+that block. The deployment stays active along a chain once it is, so `pqai2`, once in force,
+is in force for every later block. **The height from which it is in force** is the
+deployment's activation height; every rule that counts from the activation of `pqai2` counts
+from that height. `pqai2` is scheduled after the deployment `pqai` of the DIP *Adaptive Block
+Size Limit*, and this DIP takes `pqai` as active wherever `pqai2` is: coinbase payload version
+6 extends version 5, which `pqai` brings.
 
 **Every chain.** The consensus rules of this DIP depend on `pqai2` being in force for a block,
 and on nothing else. What the DIP changes outside consensus (how a transaction is read,
