@@ -240,12 +240,12 @@ signed with the keys of the parent's list.
 - One judgement serves block and mempool: the list of the block's parent, for the height after
   it. At the tip `S + K - 1` the mempool drops spends that the next block may not carry.
 
-**Post-quantum outputs (`pqai2`).** Once the ECDSA freeze is active ("Freeze of Large ECDSA-Only
+**Post-quantum outputs.** Once the ECDSA freeze is active ("Freeze of Large ECDSA-Only
 Coins", dashpay/dips#212), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
 rests on ECDSA alone. That output is no longer a listed collateral, so it is frozen when spent. So:
 
 - A withdrawal address may be a post-quantum output from the block on which masternode payout
-  and collateral scripts may be ones: `pqai2` active and the masternode payout height reached,
+  and collateral scripts may be ones: `pqai` active and the masternode payout height reached,
   or the freeze locked in where the chain allows payouts from then on. Before that block such an
   address is `bad-protx-pq-withdrawal-address`. The move rule's collateral output then pays a
   post-quantum output, which gives the new masternode a post-quantum collateral.
