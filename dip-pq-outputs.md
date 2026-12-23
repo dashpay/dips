@@ -99,8 +99,9 @@ Version `0xd0` scripts follow the legacy rules with these changes:
   Keys are the raw public keys of FIPS 204 and FIPS 205 and the compressed secp256k1 encoding,
   with no type prefix. The key is checked first: a key of another size, or a secp256k1 key that is
   not compressed, fails the script whatever the signature. Then an empty signature pushes false
-  without failing or costing anything. A non-empty signature of the wrong size, or one that does
-  not verify, fails the script. Each `VERIFY` form is its check followed by `OP_VERIFY`.
+  without failing or costing anything. A non-empty signature is charged to the validation budget
+  before anything else is checked on it; then one of the wrong size, or one that does not verify,
+  fails the script. Each `VERIFY` form is its check followed by `OP_VERIFY`.
 - **`OP_SUCCESSx`:** the opcodes `0xc0` to `0xfe`. Found by the decoding of step 4, executed or
   not, they make the leaf succeed without running it and without the limits of step 5. A scheme
   added later takes opcodes from this range; retiring a scheme disables its opcodes and changes the
@@ -111,7 +112,9 @@ Version `0xd0` scripts follow the legacy rules with these changes:
   if they would copy an element over 520 bytes. Results of `OP_CAT` and `OP_NUM2BIN` stay at 520
   bytes. A push in the leaf script may have up to 8000 bytes (an ML-DSA-65 key is 1952); the
   initial stack is limited by step 5.
-- Minimal pushes, minimal `OP_IF`/`OP_NOTIF` arguments and a clean stack are consensus.
+- A push that is executed has to be minimal (one in a branch that is not executed need not be),
+  the argument of `OP_IF`/`OP_NOTIF` has to be minimal, and the stack has to be clean at the end:
+  these are consensus.
 - The operations (201) and stack depth (1000) limits apply to the leaf script. Its size is
   bounded by the 8000 bytes of step 5, so the script size limit (10 000) is never reached.
 
