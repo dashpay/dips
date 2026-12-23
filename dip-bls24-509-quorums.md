@@ -30,9 +30,9 @@ before the switch; that authority is the subject of the masternode-keys DIP (typ
 
 ## Activation
 
-`DEPLOYMENT_PQAI2` is **in force** for a block as the DIP *Prunable Signatures for Post-Quantum Spends* defines it: the
-deployment is active for the block. It is scheduled after `DEPLOYMENT_PQAI`, which this DIP takes as active wherever
-`DEPLOYMENT_PQAI2` is.
+`DEPLOYMENT_PQAI2` is **in force** for a block if the state of the deployment is active for that block. It is
+scheduled after `DEPLOYMENT_PQAI`, which this DIP takes as active wherever `DEPLOYMENT_PQAI2` is: coinbase payload
+version 6 extends version 5, which `pqai` brings.
 
 - Before `DEPLOYMENT_PQAI2` is in force nothing changes: no type of this DIP takes members, no new message is read,
   the coinbase payload stays at its previous version. An operator key on BLS24-509 registered before then (role 4
@@ -303,11 +303,10 @@ signature); others are refused.
 ## Coinbase payload version 6
 
 When `DEPLOYMENT_PQAI2` is in force the coinbase payload version MUST be 6 (`bad-cbtx-version` otherwise). Version 6
-is version 5 (the block-size state of `pqai`) followed, flat, by:
+is version 5 (the block-size state and the witness root of `pqai`) followed, flat, by:
 
 | Field | Size | Description |
 |---|---|---|
-| `merkleRootWitnesses` | 32 | Merkle root over the wtxids of the block's transactions; the DIP *Prunable Signatures for Post-Quantum Spends* defines and checks it |
 | `bestCLScheme` | 1 | scheme id of the best ChainLock |
 | `bestCLProof` | CompactSize + up to 96 | its signature when the scheme is 1; empty for scheme 0, whose 96 bytes stay in `bestCLSignature` |
 | `bls24SwitchHeight` | 4, uint32 | `S` once decided, 0 before |
