@@ -40,23 +40,22 @@ any other form needs a new output version and a second migration.
 
 ## Activation
 
-This DIP activates together with post-quantum outputs on the v25.1 Enhanced Hard Fork
-deployment `pqai2` (`Consensus::DEPLOYMENT_PQAI2`; `useEHF = true`). It has no deployment of its
-own.
+This DIP activates together with the adaptive block size limit and post-quantum outputs on the
+Enhanced Hard Fork deployment `pqai` (`Consensus::DEPLOYMENT_PQAI`, version bit 16;
+`useEHF = true`). It has no deployment of its own.
 
-**In force.** `pqai2` is in force for a block if the state of the deployment is active for
-that block. The deployment stays active along a chain once it is, so `pqai2`, once in force,
+**In force.** `pqai` is in force for a block if the state of the deployment is active for
+that block. The deployment stays active along a chain once it is, so `pqai`, once in force,
 is in force for every later block. **The height from which it is in force** is the
-deployment's activation height; every rule that counts from the activation of `pqai2` counts
-from that height. `pqai2` is scheduled after the deployment `pqai` of the DIP *Adaptive Block
-Size Limit*, and this DIP takes `pqai` as active wherever `pqai2` is: coinbase payload version
-6 extends version 5, which `pqai` brings.
+deployment's activation height; every rule that counts from the activation of `pqai` counts
+from that height. The DIP *Adaptive Block Size Limit* is in force for the same blocks, and
+coinbase payload version 5 holds the fields of both.
 
-**Every chain.** The consensus rules of this DIP depend on `pqai2` being in force for a block,
+**Every chain.** The consensus rules of this DIP depend on `pqai` being in force for a block,
 and on nothing else. What the DIP changes outside consensus (how a transaction is read,
 relayed and held, the messages between peers, the interfaces) is the same on every chain, and
 does not depend on whether, or for when, the chain's parameters schedule the deployment.
-Before `pqai2` is in force for the block after a node's tip, the node refuses a transaction
+Before `pqai` is in force for the block after a node's tip, the node refuses a transaction
 with a witness (`no-witness-yet`, see [Policy](#policy)) and no block has witnesses. What is
 then seen of this DIP between peers is the protocol version, and that peers of that version
 announce and request transactions by wtxid, which for every transaction but an asset unlock is
@@ -67,29 +66,29 @@ connected. A block arrives without witnesses (see [Blocks](#blocks)), and nothin
 is checked of it before it is connected; the version of its coinbase payload is checked
 against the deployment when the block is connected (`bad-cbtx-version`). Which blocks a node
 may connect does depend on the answer (rule 1 of [Who needs them](#who-needs-them)). A block
-whose parent is not connected, and that descends from no block for which `pqai2` is known to
-be in force, counts as arrived until its parent is connected and `pqai2` is found in force
+whose parent is not connected, and that descends from no block for which `pqai` is known to
+be in force, counts as arrived until its parent is connected and `pqai` is found in force
 for it; a reorganisation that then reaches it without its witnesses returns to the chain of
-most work among the blocks that have arrived. The node has then found `pqai2` in force for
+most work among the blocks that have arrived. The node has then found `pqai` in force for
 that block: it asks for the block's witnesses and takes them, although the chain it returned
 to may be below the activation again.
 
-**A node of an earlier version** follows the chain up to the first block for which `pqai2` is
-in force, and refuses that block: to it the coinbase payload, of version 6, has bytes left
-over (`bad-cbtx-payload`). Up to there it has every block, byte for byte as a node of this
+**A node of an earlier version** follows the chain up to the first block for which `pqai` is
+in force, and refuses that block: it does not know version 5 of the coinbase payload
+(`bad-cbtx-version`). Up to there it has every block, byte for byte as a node of this
 version has it, since a block did not change its form. It is sent no transaction with a
 witness. So before the activation it checks everything that it is sent, and after it nothing:
 it does not follow the chain. A node of this version needs nothing from it that it did not
 need before. It takes blocks from before the activation from it as from any peer. It cannot
-get from it a block for which `pqai2` is in force, which that node refused, nor a witness: a
+get from it a block for which `pqai` is in force, which that node refused, nor a witness: a
 peer below 70244 does not know `getwitnesses` and is not asked.
 
 **A node that is upgraded after the activation** holds the first block of the deployment as
 invalid, and its stored copy is the block. It reconsiders the blocks that it holds as invalid
-when it starts, as Dash Core does today, finds that `pqai2` is in force for that block, asks
+when it starts, as Dash Core does today, finds that `pqai` is in force for that block, asks
 peers for its witnesses and goes on. It needs no `-reindex`. Nothing at start looks at stored
 blocks for their witnesses but under rule 3 of [Who needs them](#who-needs-them): only at
-blocks for which `pqai2` is in force.
+blocks for which `pqai` is in force.
 
 ## Serialization
 
@@ -202,19 +201,19 @@ files and the transaction index, whose offsets are into the base form, stay what
 
 ## Block commitment
 
-While this DIP is in force the coinbase payload version MUST be 6 (`bad-cbtx-version`
-otherwise). Version 6 is version 5 (the block size state of the adaptive block size limit),
-whose fields are checked as they are for version 5, followed by:
+While this DIP is in force the coinbase payload version MUST be 5 (`bad-cbtx-version`
+otherwise), as the DIP *Adaptive Block Size Limit* requires for the same blocks. Version 5 is
+version 4 followed by the block size state of that DIP (20 bytes) and then by:
 
 | Field | Type | Size | Description |
 |---|---|---|---|
 | `merkleRootWitnesses` | `uint256` | 32 B | Merkle root over the wtxids of the block's transactions |
 
-and by the fields that the DIP *Long-Living Masternode Quorums on BLS24-509* gives version 6,
-after this one: `bestCLScheme`, `bestCLProof` and `bls24SwitchHeight`.
+The payload ends there. The DIP *Long-Living Masternode Quorums on BLS24-509* defines version
+6, which appends its fields after this one.
 
-A payload **has `merkleRootWitnesses`** when its version is 6 or later and, read with the
-fields of version 6, it ends with no bytes left over. The version is the first two bytes of
+A payload **has `merkleRootWitnesses`** when its version is 5 or later and, read with the
+fields of its version, it ends with no bytes left over. The version is the first two bytes of
 the payload of a coinbase of type 5; a payload shorter than that has no version.
 
 `merkleRootWitnesses` is computed as the Merkle root of the block header is (pairs hashed with
@@ -241,7 +240,7 @@ invalid, and it is fetched again. The peer that sent it is penalised as for any 
 bytes do not match its header, whether or not it was asked for the block; a peer whose compact
 block could not be completed into such a copy is not, and the block is then requested whole. A
 copy that passes is the block byte for byte, so every other failure that needs no witness, of
-this DIP or any other, is a property of the block hash. From version 6 on
+this DIP or any other, is a property of the block hash. From version 5 on
 `merkleRootAssetUnlocks` repeats what `merkleRootWitnesses` covers; it keeps its place in the
 payload and is still checked.
 
@@ -452,7 +451,7 @@ or not they checked that field.
 
 ### Who needs them
 
-1. **A node connects a block for which `pqai2` is in force only with its witnesses**, and
+1. **A node connects a block for which `pqai` is in force only with its witnesses**, and
    checks every rule. Until it has them the block is, to that node, a block that has not
    arrived: the node does not connect it, does not build on it and does not announce it, and
    a block at the same height whose witnesses it has is connected first. A block whose
@@ -471,15 +470,15 @@ or not they checked that field.
    A node that keeps the witnesses of a block of the first kind (see
    [Keeping witnesses](#keeping-witnesses)) asks for them all the same, and checks them as a
    set and no further.
-3. **Only where `pqai2` is in force.** A node asks for, waits for and keeps witnesses only of a
-   block for which `pqai2` is in force: one whose parent it has connected and for which the
+3. **Only where `pqai` is in force.** A node asks for, waits for and keeps witnesses only of a
+   block for which `pqai` is in force: one whose parent it has connected and for which the
    deployment is active, or one that descends from such a block, since the deployment stays in
    force along a chain. The version of the block's coinbase payload does not decide it. A
-   block with a payload of version 6 for which `pqai2` is not in force is invalid
+   block with a payload of version 5 for which `pqai` is not in force is invalid
    (`bad-cbtx-version`); anyone can mine one, and a node of this or of an earlier version may
    have it stored and marked invalid. No node asks a peer, waits or stops on account of the
    witnesses of such a block, neither while it runs nor when it starts and goes through the
-   blocks that it has stored. In the other direction, a block for which `pqai2` is in force
+   blocks that it has stored. In the other direction, a block for which `pqai` is in force
    and whose payload has no `merkleRootWitnesses`, or does not read in full, is invalid without
    any witness (`bad-cbtx-version`, `bad-cbtx-payload`), and none is asked for.
 4. **Masternodes.** A masternode signs a ChainLock only for a block that it connected with its
@@ -512,14 +511,14 @@ or not they checked that field.
   the last 288 blocks of its chain. Every node that checks the witnesses of blocks sets it; a
   node that uses the option of
   [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses)
-  does not. Once `pqai2` is in force for the block after its tip, a node that checks witnesses
+  does not. Once `pqai` is in force for the block after its tip, a node that checks witnesses
   makes its outbound connections for blocks to peers that set the bit, so that it has peers
   to ask at the tip; before that it connects as today, since peers of earlier versions do not
   set it. The bit says nothing about deeper blocks.
 - **Masternodes** keep the witnesses of every block above their **retention point**: the
   block that lies two weeks of work, as `-assumevalid` measures them, below the block that
   the major release before the one they run has as its default for `-assumevalid`. Where
-  `pqai2` came into force above that block, this is every block that has witnesses. By
+  `pqai` came into force above that block, this is every block that has witnesses. By
   default a node checks scripts above the assumed-valid block of its release and, below it,
   for the blocks within two weeks of work of the best header that it knows. So a masternode
   has every witness that a node of its own major release or of the one before needs,
@@ -557,7 +556,7 @@ takes its blocks from peers that set `NODE_WITNESS`.
 
 - It takes transactions with their witnesses and checks them for its mempool, as every node
   does.
-- It asks for the witnesses of no block. It connects a block for which `pqai2` is in force,
+- It asks for the witnesses of no block. It connects a block for which `pqai` is in force,
   checked without its witnesses, once the block has a ChainLock: one for the block itself or
   for a block that descends from it. Until then the block has not arrived to it, as under rule
   1 of [Who needs them](#who-needs-them), so its tip is the latest ChainLocked block.
@@ -596,7 +595,7 @@ invalid block final: it makes final a double spend of the forger's own coins, or
 nodes as above. With it a forged ChainLock moves anyone's post-quantum coins in the eyes of
 the nodes that use it. ChainLocks
 are signed on BLS12-381 and, after the switch, on BLS24-509. Both are pairing-based and neither
-is post-quantum, and coinbase payload version 6 has a place for those two schemes only. So the
+is post-quantum, and the coinbase payload has a place for those two schemes only. So the
 option replaces the check of a post-quantum signature by the check of one that is not, for
 exactly the nodes that use it. It is still more than a light client checks. A ChainLock scheme
 that is post-quantum would change this; it is not part of this DIP and needs a later version
@@ -733,7 +732,7 @@ has for it. The messages and their version are those of BIP 152 as Dash uses it 
   [Who needs them](#who-needs-them), or has dropped them) announces the block by its header
   and answers a request for a compact block with the `block` message, as it does today for a
   block too deep for a compact block.
-- **Before `pqai2` is in force** no transaction has a witness, and the wtxid of every
+- **Before `pqai` is in force** no transaction has a witness, and the wtxid of every
   transaction is its txid, an asset unlock apart, whose wtxid is its instance hash. Short ids
   are then what they are without this DIP, and compact blocks are exchanged with peers below
   70244 as before. Nothing is negotiated.
@@ -897,8 +896,8 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
 ## Compatibility
 
 - **Nodes that have not upgraded** follow the chain until the first block for which the
-  deployment is active and stop there: to them its coinbase payload, of version 6, has bytes
-  left over (`bad-cbtx-payload`). This DIP is a hard fork. Such a node is sent blocks as
+  deployment is active and stop there: they do not know version 5 of the coinbase payload
+  (`bad-cbtx-version`). This DIP is a hard fork. Such a node is sent blocks as
   before and no transaction with a witness, and once it is upgraded it goes on from the blocks
   that it has (see [Activation](#activation)).
 - **Signing devices, wallets and libraries.** The forms are those of BIP 141 and BIP 144: an
@@ -1007,15 +1006,14 @@ Hashes are shown as RPC shows a txid, byte-reversed.
    the pure-Python FIPS 204 of `dilithium-py` 1.5.1. OpenSSL 3.5's ML-DSA-65 derives the same key and,
    signing deterministically, the same valid signature; it accepts that signature and refuses the
    six. NIST ACVP known answers: `src/test/data/mldsa65_acvp.json`.
-6. A coinbase payload of version 6, 265 bytes: height 160, `merkleRootMNList` 32 bytes
+6. A coinbase payload of version 5, 259 bytes: height 160, `merkleRootMNList` 32 bytes
    `0x11`, `merkleRootQuorums` 32 bytes `0x22`, `bestCLHeightDiff` 3, a `bestCLSignature` of 96
    zero bytes, `creditPoolBalance` 1,000, `merkleRootAssetUnlocks` 32 bytes `0x44`, the block
    size state `blockSizeControl` `0x0102030405060708`, `blockSizeBuffer` `0x1112131415161718`
-   and `blockSizeCounted` `0x21222324`, `merkleRootWitnesses` 32 bytes `0x55`, `bestCLScheme`
-   0, an empty `bestCLProof` and `bls24SwitchHeight` 0. In hex, with a repeated byte written
-   once and its count after it: `0600 a0000000 11`×32 `22`×32 `03 00`×96 `e803000000000000
-   44`×32 `0807060504030201 1817161514131211 24232221 55`×32 `00 00 00000000`. The same
-   bytes with one byte removed or added at the end do not read as a payload.
+   and `blockSizeCounted` `0x21222324`, and `merkleRootWitnesses` 32 bytes `0x55`. In hex,
+   with a repeated byte written once and its count after it: `0500 a0000000 11`×32 `22`×32
+   `03 00`×96 `e803000000000000 44`×32 `0807060504030201 1817161514131211 24232221 55`×32.
+   The same bytes with one byte removed or added at the end do not read as a payload.
 7. A `getwitnesses` exchange and the check of a set, for a block of a coinbase and the
    transactions of vectors 1, 2 and 3, at indexes 0 to 3. The block hash is serialized as
    `SHA256("block")`, `496aca80e4d8f29fb8e8cd816c3afb48d3f103970b3a2ee1600c08ca67326dee`, and
