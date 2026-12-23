@@ -35,8 +35,8 @@ for the new addresses, without changing what existing indexes hold.
 
 ## Activation
 
-This DIP has no deployment of its own. The deployment that defines post-quantum outputs (the v25.1
-deployment, `DEPLOYMENT_PQAI2`) decides what may be paid to the address, not whether the address
+This DIP has no deployment of its own. The deployment that defines post-quantum outputs
+(`DEPLOYMENT_PQAI`) decides what may be paid to the address, not whether the address
 exists:
 
 - **The address is defined on every network**, whether or not it schedules the deployment: a
