@@ -28,14 +28,14 @@ on ECDSA alone and names post-quantum outputs as the place such coins can move t
 
 ## Activation
 
-The output type and its rules activate with the second post-quantum deployment, `pqai2`
-(`Consensus::DEPLOYMENT_PQAI2`, version bit 17, EHF, `NEVER_ACTIVE` on mainnet and testnet;
-devnets and regtest may signal it from genesis). Before `pqai2` is active no consensus or relay
+The output type and its rules activate with the deployment `pqai`
+(`Consensus::DEPLOYMENT_PQAI`, version bit 16, EHF, `NEVER_ACTIVE` on mainnet and testnet;
+devnets and regtest may signal it from genesis), together with the adaptive block size limit
+(dashpay/dips#199) and prunable signatures (dashpay/dips#203). Before `pqai` is active no consensus or relay
 rule changes, `OP_2 <32 bytes>` is a non-standard script, and a wallet writes no new record.
 
-Activation of `pqai2` is a hard fork: the coinbase payload takes a new version with it
-("Prunable Signatures for Post-Quantum Spends", dashpay/dips#203), which a node that has not upgraded
-rejects.
+Activation of `pqai` is a hard fork: the coinbase payload takes a new version with it
+(dashpay/dips#199, dashpay/dips#203), which a node that has not upgraded rejects.
 
 ## The output type
 
@@ -190,17 +190,17 @@ lets either sign: the ECDSA leaf is cheap.
 
 ## Relay policy and wallet
 
-- After `pqai2` activation, paying to the new output is standard. Spending it is standard if the
+- After `pqai` activation, paying to the new output is standard. Spending it is standard if the
   witness is within the relay limits of the prunable signatures DIP (25 000 bytes, and its density of ECDSA
   checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. Before
   activation paying to it and spending it are not standard.
 - The dust threshold assumes a spend of 371 virtual bytes (41 bytes and a witness of 5275 at the
   witness discount of 16): 1242 duffs at the default rate (P2PKH: 546).
 - A spend refused only for an upgrade hook does not get the relaying peer punished.
-- **From the block for which `pqai2` is active**, the wallet sends its change to a post-quantum
+- **From the block for which `pqai` is active**, the wallet sends its change to a post-quantum
   address. Post-quantum change and payouts are relied on only from then.
 - A governance proposal's collateral transaction may also have post-quantum outputs, such as
-  change, when it is mined in a block for which `pqai2` is active. Its other outputs are still
+  change, when it is mined in a block for which `pqai` is active. Its other outputs are still
   P2PKH or unspendable, and the burn it must carry is unchanged.
 
 ## Masternode payouts
@@ -255,7 +255,7 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`.
 
 ## Compatibility
 
-- Nodes: hard fork at `pqai2`.
+- Nodes: hard fork at `pqai`.
 - Light clients and explorers: must parse the `OP_2 <32 bytes>` script and its address
   (dashpay/dips#204).
 - Dash Platform: masternode payouts to the new outputs stay closed on mainnet and testnet until
@@ -263,7 +263,7 @@ New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`.
 
 ## Open issues
 
-- A node refuses an AssumeUTXO snapshot of a chain on which `pqai2` is active: the background
+- A node refuses an AssumeUTXO snapshot of a chain on which `pqai` is active: the background
   chain state checks the blocks below the snapshot's base and needs their witnesses for it, and
   how it gets them, as the prunable signatures DIP has a node get them in initial sync, is not specified.
 
