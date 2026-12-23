@@ -27,13 +27,14 @@ This DIP activates with the `pqai` Enhanced Hard Fork deployment (`Consensus::DE
 
 ## Coinbase Payload (`cbTx`) Version 5
 
-While the rules are in force (see Activation), the coinbase special transaction payload version MUST be `5`; otherwise version 5 is invalid (`bad-cbtx-version` in both cases). Version 5 appends three little-endian fields **immediately after the version 4 fields** (20 bytes total), and the payload ends there: a payload with fewer or more bytes is invalid (`bad-cbtx-payload`). Later features append their fields after these, or take version 6.
+While the rules are in force (see Activation), the coinbase special transaction payload version MUST be `5`; otherwise version 5 is invalid (`bad-cbtx-version` in both cases). Version 5 appends four little-endian fields **immediately after the version 4 fields** (52 bytes total), and the payload ends there: a payload with fewer or more bytes is invalid (`bad-cbtx-payload`). The first three (20 bytes) are the state of this DIP. The fourth belongs to the DIP *Prunable Signatures for Post-Quantum Spends*, which activates with the same deployment. Later features take version 6.
 
 | Field | Type | Size | Description |
 |---|---|---|---|
 | `blockSizeControl` | `uint64` | 8 B | `control` state the block was mined under (units of 1/256 byte) |
 | `blockSizeBuffer` | `uint64` | 8 B | `buffer` state the block was mined under (units of 1/256 byte) |
 | `blockSizeCounted` | `uint32` | 4 B | Sum of serialized sizes of all non-coinbase transactions in this block |
+| `merkleRootWitnesses` | `uint256` | 32 B | Merkle root over the wtxids of the block's transactions, as the DIP *Prunable Signatures for Post-Quantum Spends* defines and checks it |
 
 The 80-byte block header does not change. Because `blockSizeCounted` excludes the coinbase transaction and the pre-block `(control, buffer)` state is committed, a mining pool can build its own coinbase around the `getblocktemplate` payload without running the algorithm; a pool that changes the template's transactions sets `blockSizeCounted` to the size of the ones it includes.
 
@@ -103,7 +104,7 @@ While the rules are not in force (when judged from a connected parent), blocks a
 
 ### With Witnesses
 
-Once the witness rules of the DIP *Prunable Signatures for Post-Quantum Spends* are active, every size in this DIP is a virtual size, `vsize = ceil(weight / 16)` as that DIP defines it: rule 4 bounds the block's virtual size by `limit(expected)` (`S` in that DIP), and `blockSizeCounted` (rule 3) is the sum of the virtual sizes of transactions `1..n`. The state transition, the parameters and the ceiling are unchanged and are read in virtual bytes. Before the witness rules are active, the virtual size of every block and transaction equals its serialized size, so nothing changes. A block is sent and stored without its witnesses, so its serialized size stays within `limit(expected)` under the witness rules as well.
+The witness rules of the DIP *Prunable Signatures for Post-Quantum Spends* activate with the same deployment, so every size in this DIP is a virtual size, `vsize = ceil(weight / 16)` as that DIP defines it: rule 4 bounds the block's virtual size by `limit(expected)` (`S` in that DIP), and `blockSizeCounted` (rule 3) is the sum of the virtual sizes of transactions `1..n`. The state transition, the parameters and the ceiling are unchanged and are read in virtual bytes. The virtual size of a transaction without a witness, and of a block without witnesses, equals its serialized size. A block is sent and stored without its witnesses, so its serialized size stays within `limit(expected)` under the witness rules as well.
 
 ## Compatibility
 
