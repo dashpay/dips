@@ -92,9 +92,13 @@ block loses no guarantee that names a transition by its id.
 * Witnesses for Post-Quantum Spends, the draft DIP for Dash Core in
   [dashpay/dips#203](https://github.com/dashpay/dips/pull/203), referred to below as the Core
   witness DIP
-* Prunable signatures in Tenderdash, the draft specification and ADR D002 in
+* Prunable signatures in Tenderdash, the draft specification
+  [`spec/core/prunable-signatures.md`](https://github.com/dashpay/tenderdash/blob/34665308f9fa4e70d0fb48819aa7fb863e93bce9/spec/core/prunable-signatures.md)
+  and ADR D002 in
   [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673), referred to below
-  as the Tenderdash specification
+  as the Tenderdash specification. **Pre-release note:** until that pull request merges, the
+  links to the specification pin a commit of it. Before this DIP is final they are to pin the
+  Tenderdash release tag that contains it
 * [Full Consensus Parameter Commitment for Platform](dip-consensus-parameter-commitment-platform.md),
   referred to below as the Parameter Commitment DIP: the commitment of all consensus parameters in
   the block header, Drive's parameter record and the activation of Tenderdash consensus version 3,
@@ -160,12 +164,15 @@ A stripped copy has the transition id of the complete pair and is not that state
 | `ENVELOPE_MARKER` | `0xff` | First byte of a transaction in the split form: the envelope marker of the Tenderdash specification |
 | `ENVELOPE_VERSION` | `0x01` | Second byte of a transaction in the split form: the envelope version of the Tenderdash specification |
 | `SPLIT_FORM_VERSION` | `0x00` | Version of the Platform split form, encoded as one fixed-width `u8` at the start of the body |
-| `MAX_STATE_TRANSITION_BYTES` | 112,000 by default | Largest state transition: in the legacy form its bytes, in the split form the transaction and the witness together. A protocol version (`PlatformVersion`) MAY set another value, lower or higher, also one per kind of state transition |
-| `MAX_TRANSITION_WITNESS_BYTES` | optional; if set, below the `MAX_STATE_TRANSITION_BYTES` in force | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
-| `BLOCK_MAX_WITNESS_BYTES` | to be set before activation, at least the largest `MAX_STATE_TRANSITION_BYTES` in force plus 4 | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
-| `WITNESS_BYTE_FEE` | set by the protocol fee schedule | Protocol fee per billable witness byte, at a lower rate than the same bytes in the legacy form. Example values: 844 credits per billable witness byte, about one eighth of a rate of 6,750 credits per transaction byte in both forms, and a flat 1,671 billable bytes per P2SH entry (1,410,324 credits), the largest entry a valid P2SH slot can have: sixteen keys, each pushed with `OP_PUSHDATA4`, and sixteen signatures |
-| `WITNESS_RETENTION` | to be set before activation | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
-| `ACTIVATION_VERSION` | Defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
+| `MAX_STATE_TRANSITION_BYTES` | 65,535 bytes by default; 112,000 bytes for kinds 0 and 1 (data contract create and update) | Largest state transition: in the legacy form its bytes, in the split form the transaction and the witness together. A later protocol version (`PlatformVersion`) MAY set other values, lower or higher, also one per kind of state transition |
+| `MAX_TRANSITION_WITNESS_BYTES` | not set; if a later protocol version sets it, below the `MAX_STATE_TRANSITION_BYTES` in force | Largest witness of one transaction, counted inside `MAX_STATE_TRANSITION_BYTES`. Each protocol version (`PlatformVersion`) defines whether the limit applies and its value for every node. Without it a witness is bounded by the total alone |
+| `BLOCK_MAX_WITNESS_BYTES` | 1,048,576 bytes (1 MiB) | Default of `Block.MaxWitnessBytes` of the Tenderdash specification: largest witness sidecar of a block |
+| `WITNESS_BYTE_FEE` | 844 credits per byte | Protocol fee per billable witness byte, at a lower rate than the same bytes in the legacy form: about one eighth of the fee per transaction byte, which is 6,750 credits in both forms. A P2SH entry is billed as a flat 1,671 bytes (1,410,324 credits), the length of the largest entry a valid P2SH slot can have: sixteen keys, each pushed with `OP_PUSHDATA4`, and sixteen signatures |
+| `WITNESS_RETENTION` | 100,000 blocks | Default of `Block.WitnessRetention` of the Tenderdash specification: minimum number of the latest blocks whose witness sidecars a node keeps, of those it holds. An operator may keep more with a node-local setting, which is not a consensus value |
+| `ACTIVATION_VERSION` | 16, defined by the Parameter Commitment DIP | The Platform protocol version that activates this DIP together with the Parameter Commitment DIP |
+
+The size limits, the retention and the fees in this table are the values of
+`ACTIVATION_VERSION`. A later protocol version may set others.
 
 `BLOCK_MAX_WITNESS_BYTES` and `WITNESS_RETENTION` are defaults of the protocol version. Where a
 rule of this DIP applies a limit to a block or a node, it means the value in force,
@@ -176,8 +183,8 @@ with the `MAX_STATE_TRANSITION_BYTES` in force. After activation, zero disables 
 `BLOCK_MAX_WITNESS_BYTES` is chosen from measurements of proposal propagation and of signature
 verification time at that size. It MUST be at least the largest `MAX_STATE_TRANSITION_BYTES`
 in force plus 4 bytes, so that every valid witness fits in a block by itself: in the sidecar a
-witness takes a tag byte and its length as a protobuf varint more, 4 bytes at the default limit, where
-the minimum is 112,004 bytes. Every other transaction of the block
+witness takes a tag byte and its length as a protobuf varint more, 4 bytes at the limit of 112,000
+bytes, so the minimum at `ACTIVATION_VERSION` is 112,004 bytes. Every other transaction of the block
 takes at least 2 more bytes of the sidecar, for its entry, also an empty one. Together with the block size limit it MUST stay within the
 bound the Tenderdash specification sets for the two.
 
@@ -220,7 +227,7 @@ positive after Tenderdash merges the genesis parameters with the application's
 value is zero or negative. A later block parameter update may disable witnesses by setting
 `block.max_witness_bytes` to zero. While zero is in force, a block MUST contain no witness
 envelope and MUST omit `WitnessPartSetHeader`. It carries no sidecar. See
-[Block validity in the Tenderdash specification](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#block-validity).
+[Block validity in the Tenderdash specification](https://github.com/dashpay/tenderdash/blob/34665308f9fa4e70d0fb48819aa7fb863e93bce9/spec/core/prunable-signatures.md#block-validity).
 
 ### Encoding
 
@@ -322,7 +329,7 @@ witness hash = SHA256(witness)
 * `witness hash` is `hash32` of the SHA-256 hash of the witness bytes.
 
 A split-form transaction has at least one slot. A transaction whose declarations give zero
-slots is refused without a fee, before any other rule.
+slots is refused without a fee.
 
 A parser MUST refuse an `ENVELOPE_VERSION` or a `SPLIT_FORM_VERSION` it does not know, a number
 of slots that differs from the number the content requires, a declaration of a slot kind the
@@ -367,7 +374,9 @@ position `i` made by the key at position `p(i)` of the script, with
 `p(1) < p(2) < ... < p(m)`. It holds no placeholder and no other entry. `checks` is a signed upper bound. Counting positions from 1, the entry MUST satisfy
 `p(m) <= checks <= n`. The verifier need never try a key beyond position `checks`.
 The positions are those of that walk: the verifier tries the keys in script order and matches
-each signature to the first key, after the previous match, under which it verifies.
+each signature to the first key, after the previous match, under which it verifies. A key the
+walk reaches that is not a valid compressed point of the curve makes the entry invalid, as in
+the legacy form.
 
 **Slot kind 7.** The public key is part of the transaction. Storing it for the address is an
 effect of the state transition, applied when the transition executes successfully, as when a
@@ -852,10 +861,12 @@ one hard fork, the Parameter Commitment DIP activates no earlier than this preco
   from a cache, because the key material under a key id is immutable (N2).
 * **N6.** A node MAY accept a committed block without its witnesses only in the cases in which the
   Tenderdash specification omits them: for the block of a trust anchor its operator
-  configured and that block's proven ancestors; when it replays, at start-up, a block it
+  configured and for the blocks below it; when it replays, at start-up, a block it
   already applied and recorded a witness status for; and when it processes a block it saved
   with the status `omitted` and has not applied yet. It then skips the authorization of
-  split-form transitions and MUST apply every other rule that does not read the witness.
+  split-form transitions and MUST apply every other rule that does not read the witness. The
+  node confirms the ancestry of the blocks below a trust anchor when it reaches the anchor, and
+  relies on their commits until then.
 * **N7.** A node whose operator turned on sidecar pruning MAY delete the witnesses of blocks it
   has applied and keep the blocks, outside the retention window that the Tenderdash
   specification sets from `Block.WitnessRetention`, a minimum that its node-local setting may
@@ -878,11 +889,15 @@ A client is anything that builds, signs or submits a state transition.
   the hash of the same set, the client can use the verified limit for the next block too.
   If the hash changed, the client needs a set matching `NextConsensusHash` to authenticate
   the new limit. The client SHOULD use the split form only for a transition that has one and
-  a verified positive `block.max_witness_bytes`, and SHOULD use the legacy form if the limit
-  is zero or cannot be verified for the next block. A transition built using a stale limit
+  a positive `block.max_witness_bytes`, verified for the next block where the client can verify
+  it, and SHOULD use the legacy form if the limit is zero. A client that cannot verify the limit
+  MAY assume `BLOCK_MAX_WITNESS_BYTES` for a transition that no asset lock funds, if it handles
+  the refusal `-32008` as below. A transition built using a stale limit
   may be refused if the limit changes before inclusion. If `block.max_witness_bytes` is zero,
   the node MUST return a distinct refusal for a submitted pair with a witness. Tenderdash RPC
-  calls it `WitnessesForbidden` (`-32008`), and a gateway MUST preserve that distinction.
+  calls it `WitnessesForbidden` (`-32008`) and returns it before activation too, for any
+  submission with a witness. A gateway MUST preserve that distinction. The other codes a client
+  handles are listed after C10.
   On that refusal the client MAY sign and submit the same intent once in the legacy form,
   using the same nonce or asset-lock outpoint or, where neither protects the transition, the
   same notes (C9). The forms have different ids, but at most one can succeed. Where an asset
@@ -893,7 +908,7 @@ A client is anything that builds, signs or submits a state transition.
   it has also verified, as above, that `block.max_witness_bytes` is zero for the next block.
   A verified zero holds for that block only. The pair the client sent can be included later,
   if witnesses are allowed again and it is still valid, so the client learns the outcome by
-  proofs (C6). See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/c54448f66d36683a83f5bd33aaebc02bb1e9630f/spec/core/segregated-witness.md#rpc) and
+  proofs (C6). See [Tenderdash RPC](https://github.com/dashpay/tenderdash/blob/34665308f9fa4e70d0fb48819aa7fb863e93bce9/spec/core/prunable-signatures.md#rpc) and
   [Verifiers and history](dip-consensus-parameter-commitment-platform.md#verifiers-and-history).
 * **C2.** Each signature a client makes for the witness of a split-form transaction MUST be
   over the slot message of its slot ([Signatures](#signatures)), or, for a signature of a
@@ -952,12 +967,23 @@ A client is anything that builds, signs or submits a state transition.
   SHOULD keep them until the action is closed and give them to the other signers. An action
   proposed in the split form cannot be confirmed while witnesses are forbidden.
 
+**Refusal codes.** The error codes of Tenderdash RPC that concern a pair and its witness. Except
+for `-32009` they answer a submission; `broadcast_tx_async` returns before the pair is checked
+and reports none of them.
+
+| Code | Name | Meaning |
+| --- | --- | --- |
+| `-32001` | `TxTooLarge` | The transaction is longer than the node accepts, or the witness, as one entry of a sidecar, is longer than the `Block.MaxWitnessBytes` in force |
+| `-32006` | `TxAlreadyCommitted` | A transaction with this id was committed; the error data is the height. It is a hint, not evidence (C6) |
+| `-32007` | `TxMalformed` | The pair is malformed ([Terminology](#terminology)), a stripped pair included |
+| `-32008` | `WitnessesForbidden` | The pair has a witness, and this DIP is not active yet or `block.max_witness_bytes` is zero (C1) |
+| `-32009` | `WitnessNotHeld` | The answer to a request for the witness sidecar of a block: the node does not hold it (C8) |
+
 ### Out of scope
 
-* **Fee amounts and a verification budget per block.** The protocol fee schedule MUST set the
-  value of `WITNESS_BYTE_FEE` and the flat P2SH amount before deployment; the values in
-  [Parameters](#parameters) are examples. A per-block signature verification budget is a
-  separate decision.
+* **A verification budget per block.** [Parameters](#parameters) sets the fee amounts of
+  `ACTIVATION_VERSION`, `WITNESS_BYTE_FEE` and the flat P2SH amount included. A per-block
+  signature verification budget is a separate decision.
 * **Asset lock proofs of post-quantum spends.** This DIP does not change asset lock proofs, and
   it activates independently of the Core witness DIP. Once the Core witness DIP is active, an
   asset lock transaction that spends a post-quantum output has a base and an extended form.
@@ -1210,7 +1236,9 @@ amount, and execution compares it with state.
   rule in [Execution and fees](#execution-and-fees) is what prevents this, and an
   implementation SHOULD test every block with witnesses and without them, comparing the complete
   results, and test that a block with the same header and witnesses that do not match its
-  witness hashes is rejected.
+  witness hashes is rejected. Below a trust anchor the node learns only at the anchor whether the
+  blocks it applied are the anchor's ancestors, so a mistyped anchor hash stops it there and not
+  earlier (N6).
 * **Unauthorized transitions in a block.** Every node executes the split-form transitions of a
   block it accepted as authorized, and a node that omits witnesses accepts a committed block
   without checking them. A rule that let an unauthorized
@@ -1246,7 +1274,7 @@ amount, and execution compares it with state.
   applies to the peers it accepts transactions from. Peer limits and
   penalties are out of scope of this DIP and of the Tenderdash specification.
 * **Filling the witness space.** The cost of filling a sidecar depends on the witness byte rate,
-  the flat P2SH amount and the verification fees. At the example rate of 844 credits per
+  the flat P2SH amount and the verification fees. At the rate of 844 credits per
   billable byte, 1,000,000 witness bytes pay at least 844,000,000 credits (0.00844 Dash) in byte
   charges, besides the verification fees and the charge for the bytes of the transaction.
   `BLOCK_MAX_WITNESS_BYTES` bounds the effect to delaying
@@ -1313,11 +1341,57 @@ accepted it, so a party that may need that proof also keeps the witness.
 
 ## Test Vectors
 
-To be added with the reference implementation. The vectors of the parameter commitment, of the
-parameter record, of `InitChain` and of the activation set are in the
+The vectors below are pinned in the tests of the reference implementation, the crate `rs-dpp` of
+Dash Platform. **Pre-release note:** the links pin the Platform commit that activates protocol
+version 16. Before this DIP is final they are to pin a Platform release tag. The vectors of the
+parameter commitment, of the parameter record, of `InitChain` and of the activation set are in the
 [Parameter Commitment DIP](dip-consensus-parameter-commitment-platform.md#test-vectors).
 
-For witnesses:
+**State transitions.**
+[`split_form/vectors.json`](https://github.com/dashpay/platform/blob/ec8cba972a15b51b263ea8f0bd84bb8e44799683/packages/rs-dpp/src/state_transition/split_form/vectors.json)
+holds five state transitions, which cover slot kinds 0, 1, 2 and 9. Each has its legacy form, its
+transaction, witness, signed part, witness hash and transition id, the slot message of each
+signature of slot kinds 0 to 2, and for each shielded bundle the hash of the proof and the split
+or group sighash. Lengths are in bytes:
+
+| State transition | Slot kinds, in order | Transaction | Witness | Transition id |
+| --- | --- | --- | --- | --- |
+| Identity credit transfer | `0` | 113 | 66 | `98efca89375772bd179d5b9242c2b5deec24eb303df272f227271f315a3cc661` |
+| Identity create, three keys with a proof of possession | `1`, `2`, `2`, `2` | 527 | 264 | `0b2490a3cf33640e2a32052bbd0704953791dfde63d75772b0d6edbd4a7b1617` |
+| Shielded transfer | `9` | 799 | 7,462 | `8def81333966e8d5fbab5eadd772f011d17e20e5a7dfd5181802611f1313ee12` |
+| Token shielded transfer with shielded fee | `9` (token), `9` (fee) | 1,620 | 14,924 | `0eb8d1938d7b64db5712e3f626ffa31836da1dd490d7bbc841cd25cc6a2fec6f` |
+| Batch, the proposal of a group action with one `MintToPool` | `0`, `9` (group sighash) | 948 | 7,528 | `7ed3b700d52ab2c6657dbb3fdfa73ae5d6968c3263a8ad2b5f06bdb4783d373f` |
+
+The first of them in full. The signing key has the id 251, `fb00fb` as a `varint`, and is the
+ECDSA key on secp256k1 `02989c0b76cb563971fdc9bef31ec06c3560f3249d6ee9e5d83c57625596e05f6f`:
+
+```text
+transaction   = ff012ee4bf8281029062c2064c1b6ec51f4ca4e18472fd911cfd8c0cd9d92577a90500070011111111111111111111111111111111111111111111111111111111111111112222222222222222222222222222222222222222222222222222222222222222fc0012d6872a070100fb00fb
+witness       = 4120ed4776841bc71a60dcc6a77459a33f8c6f6d8ce0f0b4afe0785190afdaf94cce2e5fc91e36506f1b0548dfd3f523a44272bdaf47c57147f311d80e99e4191295
+witness hash  = 2ee4bf8281029062c2064c1b6ec51f4ca4e18472fd911cfd8c0cd9d92577a905
+signed part   = ff0100070011111111111111111111111111111111111111111111111111111111111111112222222222222222222222222222222222222222222222222222222222222222fc0012d6872a070100fb00fb
+slot message  = ff0100070011111111111111111111111111111111111111111111111111111111111111112222222222222222222222222222222222222222222222222222222222222222fc0012d6872a070100fb00fb00
+transition id = 98efca89375772bd179d5b9242c2b5deec24eb303df272f227271f315a3cc661
+```
+
+**Digests of shielded bundles.** The split and group sighash are pinned in
+[`split_sighash.rs`](https://github.com/dashpay/platform/blob/ec8cba972a15b51b263ea8f0bd84bb8e44799683/packages/rs-dpp/src/shielded/split_sighash.rs),
+the bundle commitment in
+[`bundle_commitment.rs`](https://github.com/dashpay/platform/blob/ec8cba972a15b51b263ea8f0bd84bb8e44799683/packages/rs-dpp/src/shielded/bundle_commitment.rs).
+`[b; n]` stands for `n` bytes of the value `b`:
+
+| Digest | Input | Value |
+| --- | --- | --- |
+| Split sighash | An empty signed part, bundle index 0 | `dbc781b7591e49de9667cbda860992741fe5a5778777944e8c423337a5761278` |
+| Split sighash | An empty signed part, bundle index 1 | `021824db21f0840f8b0473a2dc51ab8b0f79202cee24c2aa076a3c910584a47b` |
+| Split sighash | The signed part `ff0100`, bundle index 0 | `de71936aca6183a5e09298b7526a9f9da5c0c055aca3cf058bda8c97533d8751` |
+| Split sighash | The signed part `ff0100`, bundle index 1 | `56921fb9a14f3c313647f30e7a38a339ae5a634b3ceead1c8433dfbf57acd246` |
+| Group sighash | Bundle digest `[0x11; 32]`, action id `[0x22; 32]`, hash of the proof `[0x33; 32]` | `81f9cb7d9f46340b8258df87323edee38929d4e7150e1999b656b8fcc173b52c` |
+| Bundle commitment | Two actions, `s = 1` and `s = 2`, each with the nullifier `[s; 32]`, `rk` `[s + 1; 32]`, `cmx` `[s + 2; 32]`, `cv_net` `[s + 3; 32]` and an encrypted note of the 216 bytes `s`, `s + 1`, ..., `s + 215`; flags `0x02` (outputs only), value balance -1,000, anchor `[0x09; 32]` | `65f1b176fb673862148d280af34b50c02dcbcd2f233be11ade66ac77d0a2c925` |
+
+**To be added.** Vectors for the address slots, slot kinds 3 to 8, and for the cases below that the
+published vectors do not cover are to be added before this DIP is final. The complete set, for
+witnesses:
 
 * a transaction and its witness for each slot kind, with the slot message of each signature
   of slot kinds 0 to 8, the split sighash with its bundle index, or the group sighash, of each
@@ -1334,6 +1408,8 @@ For witnesses:
 * a P2SH redeem script that lists a key more than once, the two-of-three script with keys
   `[K, K, L]` and `checks = 3`: its entries `[sigK, sigL]` and `[sigK, sigK]` are refused in
   the split form, and the legacy form accepts both;
+* a P2SH one-of-two script whose first key is not a valid compressed point of the curve, with a
+  signature by the second key and `checks = 2`, which is refused in both forms;
 * a signature copied to another slot of the same transaction that names the key that made it,
   between two P2SH inputs whose scripts share a key and between a P2PKH input and a P2SH input
   whose script lists its key, which is refused, and the same transaction with each signature

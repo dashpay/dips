@@ -125,14 +125,17 @@ needs to be one that every node provably applies.
 
 * Full Consensus Parameter Commitment, the Tenderdash specification of the Tenderdash side of
   this change
-  ([dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593), file
-  `spec/consensus/consensus-params-commitment.md`), referred to below as the Tenderdash
-  commitment specification
+  ([`spec/consensus/consensus-params-commitment.md`](https://github.com/dashpay/tenderdash/blob/ce58ec8907b66f0f8e3f3d0ab058117678ea125d/spec/consensus/consensus-params-commitment.md)
+  in [dashpay/tenderdash#1593](https://github.com/dashpay/tenderdash/pull/1593)), referred to
+  below as the Tenderdash commitment specification. **Pre-release note:** until the pull requests
+  of this specification and the next one merge, each link pins a commit of its pull request.
+  Before this DIP is final both are to pin the Tenderdash release tag that contains them
 * [Prunable Signatures for Platform State Transitions](dip-prunable-signatures-platform.md), the
   Prunable Signatures DIP, which activates in the same hard fork and uses the commitment for its
   two witness parameters
 * Prunable signatures in Tenderdash
-  ([dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673)), which defines
+  ([`spec/core/prunable-signatures.md`](https://github.com/dashpay/tenderdash/blob/34665308f9fa4e70d0fb48819aa7fb863e93bce9/spec/core/prunable-signatures.md)
+  in [dashpay/tenderdash#1673](https://github.com/dashpay/tenderdash/pull/1673)), which defines
   the two witness fields of the block group
 * Proposer liveness of Tenderdash consensus version 2, which adds the two timeouts that the
   commitment covers ([Proposer liveness durations](#proposer-liveness-durations))
@@ -661,7 +664,39 @@ block `A` sets. The witness parameters have the values `BLOCK_MAX_WITNESS_BYTES`
 `WITNESS_RETENTION` unless the network sets others. The timeout and synchrony values are
 revisited together with `BLOCK_MAX_WITNESS_BYTES` and the other witness limits before activation
 ([Parameters](dip-prunable-signatures-platform.md#parameters) of the Prunable Signatures DIP); a
-value chosen then goes into the set.
+value chosen then goes into the set, and the table and the hashes below change with it.
+
+At `ACTIVATION_VERSION` the maximum block size changes too: activation halves `block.max_bytes`,
+from the 2,097,152 bytes (2 MiB) of the mainnet and testnet genesis to 1,048,576 bytes (1 MiB).
+Witness bytes do not count against it; they have a limit of their own, `block.max_witness_bytes`.
+
+The activation sets of `ACTIVATION_VERSION`, by genesis JSON name. The default set has the same
+values as the set of mainnet:
+
+| Field | Mainnet and the default set | Testnet |
+| --- | --- | --- |
+| `block.max_bytes` | 1,048,576 | 1,048,576 |
+| `block.max_gas` | 57,631,392,000 | 57,631,392,000 |
+| `block.max_witness_bytes` | 1,048,576 | 1,048,576 |
+| `block.witness_retention` | 100,000 | 100,000 |
+| `evidence.max_age_num_blocks` | 100,000 | 100,000 |
+| `evidence.max_age_duration` | 172,800 s | 172,800 s |
+| `evidence.max_bytes` | 0 | 0 |
+| `validator.pub_key_types` | `["bls12381"]` | `["bls12381"]` |
+| `validator.threshold` | 0 (quorum default) | 0 (quorum default) |
+| `version.consensus` | 3 | 3 |
+| `synchrony.message_delay` | 70 s | 32 s |
+| `synchrony.precision` | 1 s | 0.5 s |
+| `timeout.propose` | 50 s | 30 s |
+| `timeout.propose_delta` | 5 s | 1 s |
+| `timeout.vote` | 10 s | 2 s |
+| `timeout.vote_delta` | 1 s | 0.5 s |
+| `timeout.proposer_heartbeat` | 1 s | 1 s |
+| `timeout.proposer_silence` | 5 s | 5 s |
+| `abci.recheck_tx` | true | true |
+| `FullHash` of the set | `b70bc006b06c08313954c2d19cc8e748b86d6e70cdae419ccdbec2f9cfd29e37` | `5ed2b564420605f0159f08f75679e210366a13c2767048881de78bc58bf17930` |
+
+The canonical encodings of both sets are in [Test Vectors](#test-vectors).
 
 A network that the default set does not fit, for example in its timeouts, its public key types
 or its voting power threshold, gets its own parameters in one of two ways:
@@ -863,7 +898,11 @@ version (3 or higher), and an implementation may accept a set for a running chai
 ## Test Vectors
 
 Cross-language conformance vectors of the Tenderdash commitment specification are in
-[`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/master/spec/consensus/consensus-params-commitment-vectors.json):
+[`consensus-params-commitment-vectors.json`](https://github.com/dashpay/tenderdash/blob/v3.0.0-dev.1/spec/consensus/consensus-params-commitment-vectors.json)
+of Tenderdash `v3.0.0-dev.1`. The Rust implementation tests against
+[the same file](https://github.com/dashpay/rs-tenderdash-abci/blob/v3.0.0-dev.1/abci/tests/data/consensus-params-commitment-vectors.json)
+in `rs-tenderdash-abci` `v3.0.0-dev.1`. **Pre-release note:** before this DIP is final both links
+are to pin the release tags. The file holds
 valid complete snapshots with their encodings and hashes, and invalid encodings with the reason
 each is refused. An implementation MUST reproduce the encodings and hashes of valid complete
 snapshots and reject invalid inputs. A version 3 input that omits either liveness duration or
@@ -898,6 +937,22 @@ version below 3 or unknown, a duplicate singular field, an unknown tag, descendi
 non-minimal varint, an explicit zero scalar (including field 8) or `false`, a wrong wire type, a
 truncated length and invalid UTF-8.
 
+**The activation sets.** The encodings and hashes of the sets in
+[Per-network handling](#per-network-handling), mainnet and the default set first, then testnet.
+Drive builds the sets in
+[`activation.rs`](https://github.com/dashpay/platform/blob/ec8cba972a15b51b263ea8f0bd84bb8e44799683/packages/rs-drive-abci/src/execution/engine/consensus_params_update/v3/activation.rs)
+and pins both hashes in
+[its tests](https://github.com/dashpay/platform/blob/ec8cba972a15b51b263ea8f0bd84bb8e44799683/packages/rs-drive-abci/src/execution/engine/consensus_params_update/v3/tests.rs);
+these links are to pin a Platform release tag as well:
+
+```text
+EncodeV2 = 080310808040188082e5d8d60120a08d06288080f89492a5273a08626c7331323338314880f8cce28402508094ebdc035880e8eda1ba016080e497d0126880c8afa025708094ebdc03780180018094ebdc03880180e497d01290018080409801a08d06
+FullHash = b70bc006b06c08313954c2d19cc8e748b86d6e70cdae419ccdbec2f9cfd29e37
+
+EncodeV2 = 080310808040188082e5d8d60120a08d06288080f89492a5273a08626c733132333831488080e59a775080cab5ee015880d88ee16f608094ebdc036880a8d6b9077080cab5ee01780180018094ebdc03880180e497d01290018080409801a08d06
+FullHash = 5ed2b564420605f0159f08f75679e210366a13c2767048881de78bc58bf17930
+```
+
 An implementation additionally tests:
 
 * every mapped scalar and each list element and its order mutated, including a change from the quorum
@@ -920,7 +975,7 @@ An implementation additionally tests:
   of RPC answers, which the vectors do not cover; these node tests are listed in the Tenderdash
   commitment specification ("Required verification before runtime release").
 
-To be added with the reference implementation, for Drive:
+To be added before this DIP is final, for Drive:
 
 * a genesis application state with the initial protocol version, as its JSON bytes and as the
   base64 text of the genesis document, one with an unknown structure version and one that is
@@ -937,11 +992,10 @@ To be added with the reference implementation, for Drive:
   required consensus version of the initial protocol version, which a test protocol version
   that requires another consensus version exercises. It also refuses a start below `ACTIVATION_VERSION` whose request has
   consensus version 3 or a positive witness parameter;
-* the activation set of each network that Drive holds, with its hash: each states the required
-  consensus version, both witness parameters and the voting power threshold, and Tenderdash
-  accepts it as the update of block `A`. Also sets that are not valid as an activation set:
-  one whose consensus version is not the required consensus version, one that leaves a witness
-  parameter out or states it as zero, and one that omits the voting power threshold.
+* each activation set above as the update of block `A`, which Tenderdash accepts. Also sets that
+  are not valid as an activation set: one whose consensus version is not the required consensus
+  version, one that leaves a witness parameter out or states it as zero, and one that omits the
+  voting power threshold.
 
 ## Copyright
 
