@@ -38,6 +38,7 @@ The key types `5'` to `12'` are located in the following sub-paths:
 | ------------- | ---- | -------- |
 | `5'` | Hardened tree | `0'/key type'/identity index'/key index'` - Identity Authentication<br>`6'/key type'/identity id'/request id'` - Application Session Authentication<br>`7'/key type'/identity id'/contract id'/key purpose'/rotation'` - Application Encryption |
 | `5'` | P-384 tree | `0'/10'/identity index'/key index'` - Identity Authentication |
+| `15'` | Hardened tree | `account'/key type'/user id'/friend id'/index'` - DashPay Receiving Keys |
 | `15'` | P-384 tree | `account'/10'/user id/friend id/index` - DashPay Incoming Funds |
 | `17'` | Hardened tree | `account'/key_class'/key type'/index'` - Platform Payment Addresses |
 | `17'` | P-384 tree | `account'/key_class'/10'/index` - Platform Payment Addresses |

@@ -23,6 +23,7 @@
    1. [The Hardened Tree](#the-hardened-tree)
    1. [Key Material](#key-material)
    1. [Hardened Tree Paths](#hardened-tree-paths)
+   1. [DashPay Receiving Addresses](#dashpay-receiving-addresses)
    1. [The P-384 Tree](#the-p-384-tree)
    1. [P-384 Tree Paths](#p-384-tree-paths)
    1. [Wallet Behavior](#wallet-behavior)
@@ -45,6 +46,8 @@ It adds two derivation trees next to the existing BIP32 tree. All three start fr
 * The **P-384 tree** derives ECDSA keys on the NIST P-384 curve. It is BIP32 moved to P-384 with a wider hash output, so it has extended public keys and public derivation.
 
 The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md), [DIP-15](dip-0015.md) and [DIP-17](dip-0017.md). The key type level of a path is the key type number of Dash Platform. Existing secp256k1 and BLS derivation does not change.
+
+This DIP also defines the post-quantum addresses that a DashPay user gives to a contact.
 
 ## Motivation
 
@@ -252,7 +255,48 @@ m / 9' / coin_type' / 17' / account' / key_class' / key_type' / index'
 
 This DIP defines the derivation of Platform payment keys and not their addresses. [DIP-18](dip-0018.md) encodes the hash of a compressed secp256k1 public key or of a script. It defines no encoding for a key of the hardened tree or of the P-384 tree. How such a key becomes a Platform address has to be defined by another DIP.
 
+**DashPay receiving keys** ([DIP-15](dip-0015.md)):
+
+```text
+m / 9' / coin_type' / 15' / account' / key_type' / user_id' / friend_id' / index'
+```
+
+`user_id'` and `friend_id'` are 256-bit levels: the 32-byte identifiers of the two identities, in the order DIP-15 gives them. The user receives with these keys what the friend pays. `account'` and `index'` are 32-bit levels. [DashPay Receiving Addresses](#dashpay-receiving-addresses) defines the addresses made from these keys.
+
 Which key types Dash Platform accepts for which purpose is a rule of Dash Platform and not of this DIP. The derivation is defined for every key type of the hardened tree at every path above.
+
+### DashPay Receiving Addresses
+
+The hardened tree has no extended public key to give to a contact. A user gives a contact addresses instead. Each address is an output `OP_2 <root>` on the Core chain, as [dashpay/dips#202](https://github.com/dashpay/dips/pull/202) specifies. That proposal is a draft. This section follows it at commit `dc0f873`.
+
+The address at index `i` commits to two keys of the [DashPay path](#hardened-tree-paths). Both have the same `account'`, `user_id'`, `friend_id'` and `index' = i'`:
+
+* the ML-DSA-65 key at key type level `5'`, which is the one the user spends with, and
+* the SLH-DSA-SHA2-128s key at key type level `8'`, a fallback for when the user no longer relies on ML-DSA.
+
+Each key has a leaf script of its own, and the two leaves form one tree:
+
+```text
+script_5 = 0x4d 0xa0 0x07 || ML-DSA-65 public key (1952 bytes) || 0xbc
+script_8 = 0x20 || SLH-DSA-SHA2-128s public key (32 bytes) || 0xbe
+root     = branch_hash(leaf_hash(script_5), leaf_hash(script_8))
+```
+
+`leaf_hash`, with leaf version `0xd0`, and `branch_hash` are those of dashpay/dips#202. `branch_hash` sorts its two inputs, so the order of the leaves does not matter.
+
+The keys of this path MUST NOT be used in an address of another form, such as one with a single leaf. The path has no level that names the form, so another form needs a path of its own.
+
+**Addresses of a contact request.** From protocol version 16 of Dash Platform, a `privateContactRequestV2` document carries 16 roots in its `addressRoots` field. The top four bits of its `accountReference` are its version `v`, from 0 to 15. The request carries the roots at the indexes `16·v` to `16·v + 15`, in ascending order:
+
+| Request to one contact | `v` | Indexes |
+| ---------------------- | --- | ------- |
+| first | 0 | 0 to 15 |
+| second | 1 | 16 to 31 |
+| sixteenth | 15 | 240 to 255 |
+
+A wallet restored from the mnemonic therefore derives the same roots from the account number, the two identifiers and the version, and has to store nothing else. How `accountReference` is computed is defined by Dash Platform (proposed in [dashpay/platform#7788](https://github.com/dashpay/platform/pull/7788)) and not by this DIP. It depends on the roots, so a wallet derives the roots first.
+
+**Before activation.** The Core chain does not enforce the rules of these outputs before the deployment of dashpay/dips#202 is active, and until then anyone can spend one. A wallet MUST NOT pay to such an address before that. A root of 32 zero bytes is no address. Requests made by development versions carry such roots, and a wallet MUST NOT pay to them at any time.
 
 ### The P-384 Tree
 
@@ -336,7 +380,7 @@ m / 9' / coin_type' / 15' / account' / 10' / user_id / friend_id / index
 
 `user_id` and `friend_id` are non-hardened 256-bit levels: the 32-byte identifiers of the two identities, in the order DIP-15 gives them. `index` is a non-hardened 32-bit level. The extended public key at `.../user_id/friend_id` is the one a contact would receive, and it derives the public keys of the payment addresses. This path differs from the secp256k1 path of DIP-15 in the key type level `10'` after `account'`.
 
-The DashPay path cannot be used in contact requests yet. The `encryptedPublicKey` field of the DIP-15 `contactRequest` document is fixed at 96 bytes: a 16-byte initialization vector and 80 bytes of ciphertext, which hold a 4-byte parent fingerprint, a 32-byte chain code and a 33-byte secp256k1 public key. A P-384 public key is 49 bytes, so the chain code and public key alone are 81 bytes, and encrypted in the same way they need 112 bytes. P-384 contact requests need a change to the DashPay data contract and a serialized form of the extended public key. This DIP defines neither.
+This DashPay path of the P-384 tree cannot be used in contact requests yet. The `encryptedPublicKey` field of the DIP-15 `contactRequest` document is fixed at 96 bytes: a 16-byte initialization vector and 80 bytes of ciphertext, which hold a 4-byte parent fingerprint, a 32-byte chain code and a 33-byte secp256k1 public key. A P-384 public key is 49 bytes, so the chain code and public key alone are 81 bytes, and encrypted in the same way they need 112 bytes. P-384 contact requests need a change to the DashPay data contract and a serialized form of the extended public key. This DIP defines neither.
 
 This DIP also does not define which addresses are made from the keys of the DashPay path. The secp256k1 keys of DIP-15 receive funds on the Core chain. Dash Core verifies no P-384 signatures, so a P-384 key cannot receive Core chain funds unless Dash Core adds that support. A Platform address for a P-384 key needs an address encoding, which is not defined either, as noted above.
 
@@ -363,6 +407,8 @@ This DIP also does not define which addresses are made from the keys of the Dash
 * **No invalid index in the P-384 tree.** The value added to the parent key is reduced into the range `1` to `n - 1`, so the only failure is a zero sum.
 * **256-bit levels hashed whole.** A level is a 256-bit level because its path says so, not because of its value. The input lengths differ, so a 256-bit child can never equal a 32-bit child of the same parent. The identifiers used at these levels are 32-byte hashes.
 * **Hardened index for Platform addresses in the hardened tree.** The tree has no other kind of child.
+* **Two keys in a DashPay address.** A contact keeps the addresses it was given, and a request cannot be changed or deleted. A fallback key cannot be added to an address later, so each address has one from the start. It costs the payer nothing: the output is the same 32 bytes.
+* **Indexes from the version of the request.** The version is already in the request, so a wallet needs no counter of its own, and two requests to one contact never carry the same address.
 
 ## Backwards Compatibility
 
@@ -383,7 +429,7 @@ The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore
 * `crypto/src/ecdsa_p384.rs`: the reduction of 72 bytes to a P-384 private key.
 * `crypto/src/slh_dsa.rs`: the expansion of the SLH-DSA-SHA2-128s seed.
 
-It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620). The test vectors below are the vectors its tests pin, except hardened vectors 15 and 16, which say where they come from.
+It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620). The DashPay path of the hardened tree and the leaf scripts are proposed in [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) and [dashpay/rust-dashcore#1739](https://github.com/dashpay/rust-dashcore/pull/1739), which are not merged yet. The test vectors below are the vectors its tests pin, except hardened vectors 15 to 20 and the DashPay address vectors, which say where they come from.
 
 ## Security Considerations
 
@@ -401,6 +447,7 @@ It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-das
 
 * An extended P-384 public key lets its holder derive every address below it and link them to each other. Wallets SHOULD share one only where that is intended, as for a DashPay contact.
 * Keys of the hardened tree cannot be linked to each other through the derivation. Their public keys are linked by how they are used on Dash Platform, for example by being registered on one identity.
+* A contact that is given DashPay addresses of the hardened tree learns those addresses only. Unlike an extended public key, they do not let it derive or link any other address of the user.
 * The advice of DIP-17 against reusing addresses applies to Platform addresses of every key type.
 
 ## Test Vectors
@@ -608,6 +655,88 @@ key material        = 11014b8c4f0b9782ef93e687d5935afe91bfd19bc9321124b7fb740b46
 SHA-256(public key) = 6815727c287f5def757a4b5d0f183c292f0c2e035cb58c3a31a5899099be3dac
 ```
 
+The four vectors that follow are at the DashPay path. There `0x11..11` is the user identifier and `0x22..22` the friend identifier. Vectors 17 and 18 are the ones [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) pins. All four were also computed from this specification with Python's standard library and the key generation of OpenSSL 4.1.0.
+
+#### Hardened vector 17: DashPay receiving key, ML-DSA-65, mainnet
+
+```text
+path                = m/9'/5'/15'/0'/5'/0x11..11'/0x22..22'/0'
+key type            = 5 (ML_DSA_65)
+k                   = d48fc906fd6fb609612c86ac3398f5befd85aff316f35a549348906e230e9e57
+c                   = 7aebcaf93712fe99a4924a3f9a107325cc723f193d5aebec8f58c2b10865536c
+key material        = c804e73e50bb239953889490c5108529eb6658ac171ac190ec4417257982c05d
+SHA-256(public key) = 2a21b1e59b84a89f6b599c30fb3515efdf4cdafd4866913c882c580343e05002
+```
+
+#### Hardened vector 18: DashPay receiving key, ML-DSA-65, testnet, account 3, index 17
+
+```text
+path                = m/9'/1'/15'/3'/5'/0x11..11'/0x22..22'/17'
+key type            = 5 (ML_DSA_65)
+k                   = 07cfa4d139895ef0b97eaec9cf65edeb2aa0734b83845b682136328dfaeca39e
+c                   = 464e5ad7bb1abf51bde97228e023e93342935559bbb6bb28dbeb4cabf193eb43
+key material        = c59a498fad73a9eb7bf22da673baca80da99e56235741517cc16aaff3abadfc6
+SHA-256(public key) = 62760efb2d95ae58cb67e4fa849e9fc219b19a72103450643f7961f8f7715fb1
+```
+
+#### Hardened vector 19: DashPay receiving key, SLH-DSA-SHA2-128s, mainnet
+
+```text
+path                = m/9'/5'/15'/0'/8'/0x11..11'/0x22..22'/0'
+key type            = 8 (SLH_DSA_SHA2_128S)
+k                   = 7af7b47f3e2b830fde44f83d41ea5bc1e71aacdf56c71896d38747a133ba3265
+c                   = 5785433ee0c640e43d3c882a65a7378dcae59da0d14becf02803653b5a9a1f69
+key material        = 85c9de46a4eebe1ed68a2af89001ae31928949c90bf0e7c8c0d1915e461b80bb
+SHA-256(public key) = 3338da11b88b6f636c415561ad3ae10f54d801767fe1b5a4a8255fa5f3b771b2
+```
+
+#### Hardened vector 20: DashPay receiving key, SLH-DSA-SHA2-128s, testnet, account 3, index 17
+
+```text
+path                = m/9'/1'/15'/3'/8'/0x11..11'/0x22..22'/17'
+key type            = 8 (SLH_DSA_SHA2_128S)
+k                   = 0a250fc33a86391dd89c19516c628f3cf01ea65a315e66bd323f1c76df9c2a4b
+c                   = 11dc276633ec0ac4176446ef3c5c403baec3a4c54c17f89ff8135f871407e4e4
+key material        = 586cc129fa6c5b8e064ce135e18fe55ba100a824e5150b7a921c7baaba88c26a
+SHA-256(public key) = 60f7af39c8717808430a9a1448a6d3c5bf47f48c028dd727e16c05f45c2639ff
+```
+
+### DashPay Address Vectors
+
+These roots were computed in the same way as hardened vectors 17 to 20. The same program gives the leaf hashes and the root of the vectors in dashpay/dips#202.
+
+#### DashPay address 1: mainnet, account 0, index 0 (hardened vectors 17 and 19)
+
+```text
+leaf_hash(script_5) = 789891590fb721e1920e1aa8aef5cefc5cc9cd5cda570f3e3b15ecf6d71c3597
+leaf_hash(script_8) = 832b265b0fb145b72feec7949f186823f2ed0d6e63423bf67c8189dd33916842
+root                = 0d084fab5f8958d59a4f4c787f6a87ff1fd9ed8ad0e3ad9ca71a7c60ab9a7f47
+```
+
+#### DashPay address 2: testnet, account 3, index 17 (hardened vectors 18 and 20)
+
+```text
+leaf_hash(script_5) = f9102cb465c3da822e532bc670643264f79962c015a694ae60a1f405740e6ccd
+leaf_hash(script_8) = f3a4fc62293d0e6bf9f24c328c2b0376165b25f7ee8383cf0668b84c27cd923c
+root                = e614ba6cd68438e54e5f154696cfa75501c6d6626b45573bcec27f10acb1e672
+```
+
+#### The addresses of two contact requests, mainnet, account 0
+
+`addressRoots` is the 16 roots one after another, 512 bytes.
+
+```text
+version 0, indexes 0 to 15
+first root            = 0d084fab5f8958d59a4f4c787f6a87ff1fd9ed8ad0e3ad9ca71a7c60ab9a7f47
+last root             = 6cc57d3f897464b8a0600990c003051897cdb8857595eaf3d477acad56eabd58
+SHA-256(addressRoots) = 1518f065c22e09cf51e2ca6ea6825b739f76527acfded092988562a643b8656f
+
+version 1, indexes 16 to 31
+first root            = 42fd9a8c7569f0dd1872715a8f82f5e4cd16bd4eb06076403b968cd380e321f1
+last root             = 3ddfd8a132fe6cab61949a57c3dd3354d34ee7a7b36d70c5739131136db1451e
+SHA-256(addressRoots) = 27cec63846648b25c8da582a43c97fde7255debf96843d9f6dced4831382ee3f
+```
+
 ### P-384 Tree Vectors
 
 Master key:
@@ -725,7 +854,7 @@ This DIP comes with the following changes, which register the new levels and poi
 
 * [DIP-9](dip-0009.md) states that a feature path can name a node of the hardened tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5'` to `12'` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
 * [DIP-13](dip-0013.md) lists the key types `5'` to `12'` at the path of identity authentication keys.
-* [DIP-15](dip-0015.md) notes the P-384 path under feature `15'` and that contact requests cannot carry its extended public key yet.
+* [DIP-15](dip-0015.md) notes the P-384 path under feature `15'`, that contact requests cannot carry its extended public key yet, and the path of the hardened tree for post-quantum receiving addresses.
 * [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the hardened tree and of the P-384 tree.
 * [DIP-18](dip-0018.md) limits its rule on the P2PKH encoding to secp256k1 keys.
 
