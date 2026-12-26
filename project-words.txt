@@ -20,6 +20,7 @@ Corestar
 cryptocoin
 DAPI
 dapk
+dashcore
 dashpay
 DEVNET
 Dfinity
@@ -37,6 +38,7 @@ ECDH
 ecdh
 evonode
 evonodes
+FIPS
 getblocks
 GETDATA
 getheader
@@ -46,6 +48,7 @@ getqrinfo
 grindable
 hashpower
 hashrate
+HKDF
 HMAC
 inlock
 IPFS
@@ -60,6 +63,7 @@ Masternode
 malleate
 malleated
 malleation
+MLDSA
 masternodes
 mainnet
 MERKLEBLOCK
@@ -95,6 +99,7 @@ qvvec
 qwatch
 receival
 regtest
+secp
 RIPEMD
 sendheaders
 SEPA
