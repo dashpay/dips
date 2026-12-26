@@ -655,7 +655,7 @@ key material        = 11014b8c4f0b9782ef93e687d5935afe91bfd19bc9321124b7fb740b46
 SHA-256(public key) = 6815727c287f5def757a4b5d0f183c292f0c2e035cb58c3a31a5899099be3dac
 ```
 
-The four vectors that follow are at the DashPay path. There `0x11..11` is the user identifier and `0x22..22` the friend identifier. Vectors 17 and 18 are the ones [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) pins. All four were also computed from this specification with Python's standard library and the key generation of OpenSSL 4.1.0.
+The four vectors that follow are at the DashPay path. There `0x11..11` is the user identifier and `0x22..22` the friend identifier. Vectors 17 and 20 are the ones [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) pins. All four were also computed from this specification with Python's standard library and the key generation of OpenSSL 4.1.0.
 
 #### Hardened vector 17: DashPay receiving key, ML-DSA-65, mainnet
 
@@ -719,6 +719,22 @@ root                = 0d084fab5f8958d59a4f4c787f6a87ff1fd9ed8ad0e3ad9ca71a7c60ab
 leaf_hash(script_5) = f9102cb465c3da822e532bc670643264f79962c015a694ae60a1f405740e6ccd
 leaf_hash(script_8) = f3a4fc62293d0e6bf9f24c328c2b0376165b25f7ee8383cf0668b84c27cd923c
 root                = e614ba6cd68438e54e5f154696cfa75501c6d6626b45573bcec27f10acb1e672
+```
+
+#### DashPay address 3: mainnet, account 0, index 255, the last one of the sixteenth request
+
+```text
+leaf_hash(script_5) = 745c286c9acbc7dcb883728b7511fe9ac2212afca2892ce71b659d0fd4c7cafe
+leaf_hash(script_8) = 7ea07b1da59389c0e8b55c14adbc649caf30fdb49d1486e3b2e0eede2c5ad7f9
+root                = 0de33c711b4b30c6bdfb0fc44fd7ea182c9396e438d748ad7a5353aceefdbacb
+```
+
+#### DashPay address 4: mainnet, account 0, index 0, user `0x22..22` and friend `0x11..11`
+
+```text
+leaf_hash(script_5) = c09f37b059e66850171b45a3600a09e5c0b4ed522f96a16492d24e3555c81fe9
+leaf_hash(script_8) = eb0cd0a5a0ee4ce3b30be3f8800ffd6837ad1c347979aebedab0712d330df3ce
+root                = fb80c86a2c6092af8729e97130554c3f40176e758c3d74c9bd0d08fa3de924c9
 ```
 
 #### The addresses of two contact requests, mainnet, account 0
