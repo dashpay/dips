@@ -296,6 +296,10 @@ The keys of this path MUST NOT be used in an address of another form, such as on
 
 A wallet restored from the mnemonic therefore derives the same roots from the account number, the two identifiers and the version, and has to store nothing else. How `accountReference` is computed is defined by Dash Platform (proposed in [dashpay/platform#7788](https://github.com/dashpay/platform/pull/7788)) and not by this DIP. It depends on the roots, so a wallet derives the roots first.
 
+**Paying a contact.** Of the requests of this type that one user sent to one contact, the contact pays to the latest, in the order Dash Platform stores them. A later request replaces the earlier one without asking the contact again, so the advice of DIP-15 for a further `contactRequest` from the same identity does not apply here. Within a request, the contact pays to the root with the lowest index that it has seen no payment to. Once all 16 have been paid, it picks one of them uniformly at random for each payment.
+
+The user watches all 16 roots of a request, and SHOULD keep watching those of its earlier requests, because the contact may pay before it has read the latest one. What follows the sixteenth request to one contact is not defined yet. Nor does this DIP define how such a request ranks against a `contactRequest` of DIP-15 from the same user.
+
 **Before activation.** The Core chain does not enforce the rules of these outputs before the deployment of dashpay/dips#202 is active, and until then anyone can spend one. A wallet MUST NOT pay to such an address before that. A root of 32 zero bytes is no address. Requests made by development versions carry such roots, and a wallet MUST NOT pay to them at any time.
 
 ### The P-384 Tree
