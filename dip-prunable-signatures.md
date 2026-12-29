@@ -38,6 +38,16 @@ the special transaction payload, the coinbase payload, and transactions that hav
 must ship with post-quantum outputs: once those are active with their data in the `scriptSig`,
 any other form needs a new output version and a second migration.
 
+A block is sent and stored fully apart from its witnesses, unlike in BIP 144, for two reasons:
+
+- **The limit on the length of a message does not bound them.** A witness byte counts a
+  sixteenth towards the block size, so a block at a limit of 2 MB can have close to 32 MB of
+  witnesses, and one at the ceiling of 8 MB close to 128 MB. A message is limited to 9 MiB, and
+  a packet of the v2 transport of BIP 324 to 16 MiB. Sent apart, a block fits in one message as
+  it does today, and its witnesses come in as many messages as they need, from as many peers.
+- **They can be pruned.** A node can take, keep and serve a block without its witnesses, and
+  fetch the witnesses later without the block.
+
 ## Activation
 
 This DIP activates together with the adaptive block size limit and post-quantum outputs on the
