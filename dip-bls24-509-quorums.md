@@ -100,7 +100,7 @@ holds the generators by value and refuses to run with others; RELIC 0.8.0 has th
 sum of signatures of one message is verified under the plain sum of the keys, which is FastAggregateVerify (section
 3.3.4). The keys whose signatures are summed are operator keys, and each is used only after its proof of possession
 has been verified; quorum public keys and public key shares are derived from the verification vectors of the DKG. The
-proof of possession is the one below, over `m_pop`, where the draft's PopProve (section 3.3.2) signs the encoded key.
+proof of possession is the draft's, PopProve and PopVerify (sections 3.3.2 and 3.3.3).
 
 **Hash to G1.** RFC 9380 `hash_to_curve`, random-oracle variant: `expand_message_xmd` with SHA-384, `L = 88`,
 two field elements, Shallue-van de Woestijne with `Z = 2`, `sgn0` the parity, cofactor clearing by
@@ -130,9 +130,9 @@ IKM = ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 SK  = 00224187a348d517dbdcdb40be93d4af6a75377e625a718567800f3f55760071234880a08da6ed0a0f10d036c3042fb7b993769b
 ```
 
-**Proof of possession.** As defined for role 4 in the masternode-keys DIP: `proof = sk * H_pop(m_pop)` over the
-32-byte `m_pop` that names the chain, the anchor (the proTxHash, or the registration's own hash) and the key's
-identifier. Every operator key on BLS24-509 in any masternode list entry entered with a verified proof; this is what
+**Proof of possession.** `proof = sk * H_pop(pk)` over the 256-byte encoding of the public key; valid iff
+`e(proof, g2) == e(H_pop(pk), pk)`, with `proof` and `pk` in their groups and neither the point at infinity. It is what
+an entry of role 4 of the masternode-keys DIP carries. It names no masternode and no chain. Every operator key on BLS24-509 in any masternode list entry entered with a verified proof; this is what
 makes the plain sum below sound.
 
 **Threshold operations** are DIP-6's with integers modulo the new `r`. A member's id is the 32 bytes of its
@@ -349,9 +349,8 @@ The reference implementation of the curve is the `bells` crate of dashpay/base-s
   refused encodings of points, hashes to G1, signatures, sums and threshold recoveries, computed by RELIC and by
   kamel78/efficient-rust-pairings.
 
-These vectors and this DIP have the same curve, generators, encodings, hash to G1, tags, signatures and `KeyGen`.
-The corpora prove possession of a key over its encoding, as the draft's PopProve does, so their proofs of possession
-are not those over `m_pop` above. They have no serialised examples of the messages and payloads of this DIP.
+These vectors and this DIP have the same curve, generators, encodings, hash to G1, tags, signatures, proofs of
+possession and `KeyGen`. They have no serialised examples of the messages and payloads of this DIP.
 
 Dash Core is to take its implementation of the curve from dashpay/base-sdk. Until Dash Core can consume base-sdk,
 it builds the stand-alone library dashpay/bls24 (dashpay/dash#8389), so that the code that uses the curve can be
