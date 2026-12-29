@@ -26,7 +26,7 @@ it. A break of that size of pairing group would let a forger sign for any quorum
 Guillevic, IACR CiC 1(3), 2024) keeps the same construction, implementation and protocol shape at a 409-bit group
 order and a target field of 12,216 bits. It is a defence against a break that reaches BLS12-381 after the switch.
 It protects nothing against an adversary who can forge the keys that authorise the registration of the new key
-before the switch; that authority is the subject of the masternode-keys DIP (type 19, role 4).
+before the switch; that authority is the subject of the masternode-keys DIP (dashpay/dips#200, role 4).
 
 ## Activation
 
@@ -229,7 +229,7 @@ of this curve. Verifiers apply the same rule with the masternode list they check
 role 4 of the entry's key entries, and the entry holds it nowhere else.
 
 A key on BLS24-509 never signs a provider transaction. The operator's BLS12-381 key signs its provider transactions
-(`ProUpServTx`, `ProUpRevTx`, and its registration of its own keys in a ProUpPqTx of the masternode-keys DIP) until
+(`ProUpServTx`, with which it also registers its own keys as the masternode-keys DIP describes, and `ProUpRevTx`) until
 `S`, whether or not the masternode has a key of this curve; while `DEPLOYMENT_PQAI2` is in force and before `S` an empty
 BLS signature there is invalid (`bad-protx-sig-before-switch`). From `S` no BLS key authorises a provider
 transaction: a `ProUpServTx` or `ProUpRevTx` carries the empty BLS signature, encoded as its zero bytes, and the
@@ -237,11 +237,11 @@ operator's lattice key (role 3 of the masternode-keys DIP) authorises it alone. 
 masternode without that key, is invalid (`bad-protx-bls-retired`); another encoding of the empty signature is a
 signature that fails.
 
-From `A` the owner's first lattice key, where an ECDSA owner key signs for it (the masternode-keys DIP's bootstrap),
+From `A` a `ProUpRegTx` that the ECDSA owner key signs, which can give a masternode its first lattice owner key,
 does not name another operator key on BLS24-509 than the one the masternode has, if it has one
 (`bad-protx-bls24-auth-key-set`). A secp256k1 key could otherwise put a key of its own in the place of the
 masternode's in that same transaction, and with it take the masternode's seats in the quorums that form before `S` and
-sign from it. A bootstrap that names no such key leaves the masternode's as it is.
+sign from it. A `ProUpRegTx` that names no such key leaves the masternode's as it is.
 
 `mnauth` keeps its 96-byte BLS12-381 signature; from `A` a signature of the same challenge by the node's key of this
 curve (64 bytes) may follow it, and the masternode-keys DIP's lattice signature may follow either. What is left of
