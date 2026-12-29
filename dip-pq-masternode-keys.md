@@ -77,7 +77,7 @@ None of these is an option.
 
 | Purpose | `body` | Signed by |
 |---|---|---|
-| `DashPQMN/pop/v1` | `anchorType (1) || anchor (32) || keyId (32)` | the new key (proof of possession) |
+| `DashPQMN/pop/v1` | `anchorType (1) || anchor (32) || keyId (32)` | the new ML-DSA key (proof of possession) |
 | `DashPQMN/protx/v1` | `txType (2) || proTxHash (32) || sigHash (32)` | the owner or operator lattice key |
 | `DashPQMN/vote/v1` | `proTxHash (32) || voteSignatureHash (32)` | the voting key (funding), the operator key (other votes) |
 | `DashPQMN/gobject/v1` | `proTxHash (32) || objectSignatureHash (32)` | the operator lattice key |
@@ -86,15 +86,21 @@ None of these is an option.
 - **Anchors:** type 1 is the masternode's `proTxHash` (in `ProUpPqTx`). Type 2 is
   `SHA256d(keyIDOwner (20) || pubKeyOperator (48, basic scheme) || keyIDVoting (20))` of a
   registration (in `ProRegTx`).
-- **Proofs of possession.** An ML-DSA key signs `m_pop`. A BLS24-509 key's proof is
-  `sk * H_pop(m_pop)` over the 32 bytes of `m_pop` alone (the frozen form), checked with
-  `VerifyPossession(pk, proof, m_pop)`. A key that is the point at infinity is refused.
+- **Proofs of possession.** An ML-DSA key signs `m_pop`, the message of purpose
+  `DashPQMN/pop/v1`. A BLS24-509 key's proof is the one of the BLS signature draft
+  (draft-irtf-cfrg-bls-signature-07, sections 3.3.2 and 3.3.3, PopProve and PopVerify):
+  `sk * H_pop(pk)` over the 256-byte encoding of the public key and nothing else. A key or a
+  proof that is the point at infinity is refused. The proof names no masternode, role or chain,
+  so the anchor does not enter it, and one proof serves every transaction that registers the
+  key. Whoever sees a key with its proof can therefore register both for another masternode
+  while no masternode holds the key. The key's owner loses nothing but the use of that key
+  (`bad-protx-dup-key`) and makes another.
 - The operator lattice key and the BLS24-509 key are each one masternode's at a time
   (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
 - A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the operator lattice
   key and the owner or the voting key is refused (`bad-protx-pq-key-reuse`): the owner and voting
   keys are kept off the server, and the operator key lives on it. Keys distinct across masternodes are recommended too,
-  though no rule checks that: a key's proof of possession leaves the choice to its holder.
+  though no rule checks that: the proof of possession of an ML-DSA key leaves the choice to its holder.
 
 ## Masternode state
 
@@ -500,14 +506,14 @@ The consent text is the exception: it is read by a person, and has both hashes a
 them.
 
 - **BLS24-509, from the library's frozen set** (`src/bls24/vectors/signatures.json`,
-  `prove_possession/00`; checked in `pqmn_keys_tests`):
-  - secret 2 (52 bytes, big-endian); `chainId` `8081…9f`; anchor type 1, anchor `4041…5f`
+  `prove_possession/01`; checked in `pqmn_keys_tests`):
+  - secret 2 (52 bytes, big-endian)
   - `keyId` = `19678b8ffd79d699da2cdbd3897033dc1fbd926ee49f906218c066600723202e`
-  - `m_pop` = `73b3ca16f1732e133cdbddb5519d047b3812cc8d09b55203dedc047bbf38ec33`
-  - proof = `84895a09bc659d1d6f014c6f0b084566d079de93c0ec6498f844b6e55ff2e4d05a7df6f3d22cc5c9bb22b644c33b59b4cea57fc09d81230761c5de7acc332cfe`
-  - The same key for anchor type 2, anchor `7f99…5d23`, has `m_pop` `448b…219f` and proof `949b…72e7`.
-  - `verify_possession/02` to `/10` are refused: another chain, another anchor, another key,
-    the signature tag, the pre-freeze form, the other ordinate, infinity.
+  - proof = `91ec18d02fd48ee1827aaac80ce9c044d12c9093b48f952a7717afd98c5025e783380cc58c5df1e079abe5b3210479003728ae1adcd3035f0b62c5d498764eb4`
+  - `verify_possession/02` to `/12` are refused: another key's proof, the key's encoding signed
+    with another secret, the proof offered for the key's negative, the signature tag, a 32-byte
+    message in place of the key's encoding, the other ordinate, infinity as key, proof or both,
+    a key or a proof outside its group.
 - **Key entry, role 4:** `04 fd0001 <256> 40 <64>`, 325 bytes.
 - **Sizes:**
 
