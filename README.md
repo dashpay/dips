@@ -48,6 +48,7 @@ Number | Layer | Title | Owner | Type | Status
 [30](dip-0030.md) | Consensus | Replay Attack Prevention and State Transition Nonces | Samuel Westrich | Standard | Proposed
 [31](dip-0031.md) | Consensus | Platform Proof of Service | Ivan Shumkov, Pasta | Standard | Proposed
 [35](dip-0035.md) | Consensus | Decentralized Masternode Shares | Pasta | Standard | Proposed
+[TBD](dip-quantumexplorer-pq-key-derivation.md) | Applications | Derivation of Post-Quantum and P-384 Keys in Hierarchical Deterministic Wallets | Samuel Westrich | Standard | Draft
 
 ## License
 
