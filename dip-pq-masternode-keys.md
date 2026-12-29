@@ -287,8 +287,8 @@ first lattice key with its old key after these heights.
 
 In a block, a transaction must also be authorised by the state that the block has built so far.
 A key that a block registers signs from the next block on, and a key that a block replaces
-signs nothing behind its replacement (`bad-protx-pq-auth`). An operator's transaction is also
-invalid behind one that gave the masternode another BLS12-381 key (`bad-protx-sig`).
+signs nothing behind its replacement (`bad-protx-pq-auth`). An operator's transaction of version 4
+is also invalid behind one that gave the masternode another BLS12-381 key (`bad-protx-sig`).
 
 ### Version of the masternode list
 
@@ -520,28 +520,19 @@ ChainLock on its branch.
   - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
     followed by the ML-DSA-65 signature (3,405 B), and both must verify.
   - A change of either key removes the votes that key signed, as today.
-  - **What decides a superblock.** From `A` on, a vote counts for the block at a superblock
-    height only if the keys its masternode has in the list of that block's parent signed it (the
-    voting key for a funding vote on a proposal, the operator keys otherwise). A trigger counts
-    as it was accepted: its maker's signature is checked when the trigger arrives, and a later
-    change of the maker's operator keys, or its leaving the list, does not void it. The rule for
-    votes holds for BLS and ECDSA keys as for lattice keys. The tally depends on the objects a node
-    holds and on the parent's list, and not on when an object arrived or on whether the votes
-    of a masternode whose keys changed have been removed yet. Two nodes that do not hold the
-    same votes can still differ until the votes reach both, as they could before. A masternode
-    whose keys changed after it voted for a trigger votes again.
-  - Where `pqai` can activate but is not active yet, a vote or trigger of the new sizes is
-    dropped without penalty. Where it cannot activate (mainnet and testnet today), such a message
-    is malformed as it is without this specification. From `A` on, a vote or trigger whose
-    signature has the size of a lattice key that its masternode's entry does not name, or of the
-    key that a lattice key took the place of, is dropped without penalty: it was signed a block
-    before or after the keys were registered. Where the object a vote is for is known, only the
-    sizes of the key that vote needs are judged so. A signature of the size the entry asks for
-    that its key did not make is penalised as an invalid signature always was, also where a
-    lattice key was replaced by another and the vote is of the key before. Only a trigger has
-    the longer signature; another governance object with one is malformed.
-  - Orphan votes with lattice signatures have a cache of 8,192 entries. Each masternode has a
-    share of 32 votes per key, and a full share keeps its newest votes.
+  - **What decides a superblock.** A vote counts only if the keys its masternode has in the list
+    that the tally is made for signed it (the voting key for a funding vote on a proposal, the
+    operator keys otherwise). For a superblock that is the list of the block's parent. A trigger
+    counts as it was accepted: its maker's signature is checked when the trigger arrives, and a
+    later change of the maker's operator keys, or its leaving the list, does not void it. The
+    rule for votes holds for BLS and ECDSA keys as for lattice keys. Two nodes that do not hold
+    the same votes can still differ until the votes reach both. A masternode whose operator keys
+    changed after it voted for a trigger votes again with the next block.
+  - A vote with a lattice signature of a masternode that has no lattice key for it, or one without
+    of a masternode that has, is dropped without penalty: it was signed a block before or after
+    the keys were registered. Any other signature that does not verify is penalised as before.
+    Only a trigger has the longer signature; another governance object with one is malformed.
+  - A node keeps up to 10,000 votes on objects it does not know, of any kind of signature.
 - **`mnauth`.** A masternode with an operator lattice key appends `CompactSize || sig` over the
   `mnauth` message.
   - For `G` blocks after `operatorKeyHeight`, the BLS signature alone is accepted.
@@ -553,54 +544,32 @@ ChainLock on its branch.
     without it (the connection is older than the key), sends a further `MNAUTH` with both
     signatures once its tip reaches `operatorKeyHeight + 1 + (n mod s)`, where `s = max(G / 4, 1)`
     and `n` is the first 8 bytes of its `proTxHash` as a little-endian number, and again once
-    its tip reaches that height plus `s` and plus `2 * s`: at most one a block, and none from
-    `operatorKeyHeight + G`. A peer that had not connected the block with the key when one
-    arrived reads a later one. Its connections outlast the grace, also when many masternodes
-    register their keys in one block; at `operatorKeyHeight + G` only masternodes still without
-    their key lose theirs.
+    its tip reaches that height plus `s` and plus `2 * s`. A peer that had not connected the block
+    with the key when one arrived reads a later one. So its connections outlast the grace, also
+    when many masternodes register their keys in one block.
   - A BLS-only connection never takes the place of one with both keys; one with both keys
     replaces an older BLS-only one. A node closes a connection that authenticated with a lattice
     key other than the one the entry names.
-  - A lattice signature that fails where the key is required (from `operatorKeyHeight + G`, in
-    a further `MNAUTH` of a peer authenticated by its BLS key alone, or in one after a `MNAUTH`
-    that was refused without a score) scores 10. Within the grace, a first `MNAUTH` whose BLS
-    signature verifies and whose lattice signature does not authenticates by the BLS key alone.
-  - Where `pqai` is active at the receiver's tip, a further `MNAUTH` is read: from a peer that
-    is authenticated for the same masternode by its BLS key alone; from a peer authenticated
-    with the lattice key, one whose lattice signature verifies against that key, which is
-    ignored, at most twice on a connection; and after one that was refused without a score (the
-    lattice signature missing), one whose lattice signature verifies. Where the receiver's list
-    names no lattice key for the masternode (it is a block behind), the further `MNAUTH` of a
-    peer authenticated by its BLS key alone is ignored. Any other further `MNAUTH` scores 100,
-    and so does every further `MNAUTH` where `pqai` is not active at the receiver's tip.
-  - A masternode whose operator lattice key is mined in the activation block meets that last
-    rule only at a peer that is two or more blocks behind at that moment, and connects anew.
-  - If a reorganisation mines a masternode's operator lattice key at another height, the
-    masternode sends no further `MNAUTH` on connections on which it had already sent one for
-    the earlier height. A peer that read none of them closes such a connection at
-    `operatorKeyHeight + G`, and the masternode connects anew.
+  - A node reads at most four `MNAUTH` on a connection; the fifth scores 100. Of a peer that is
+    authenticated already, a further one must name the same masternode and carry a lattice
+    signature, or it scores 100. It is ignored where the receiver's list names no lattice key for
+    the masternode, because the receiver may be a block behind.
+  - A lattice signature that fails scores 10 in a further `MNAUTH`, and in a first one from
+    `operatorKeyHeight + G`. Before that height, a first `MNAUTH` whose BLS signature verifies
+    and whose lattice signature does not authenticates by the BLS key alone.
   - The operator node holds its key from `-masternodepqkey=<seed>`.
   - `masternode status` reports `MISSING` or `MISMATCH`.
 
 ## Cost of the key checks in a block
 
-Every node checks the lattice signatures and proofs of possession of the provider
-transactions of a block. Each counts against the block's budget, whether or not it is checked
-(a transaction may fail before it). Its weight is the instructions a check retires, in
-thousands, measured with `bench_dash` (x86-64, GCC `-O2`, the median of repeated runs; time on
-the same machine in brackets):
+A signature or proof of an ML-DSA-65 key takes 71 µs to check and has 3,309 bytes. That is less
+time per byte than an ECDSA signature takes, so the size limit of a block is enough. A BLS24-509
+proof of possession takes 7.9 ms and has 325 bytes with its key (both times measured with
+`bench_dash` on one x86-64 machine). A 2 MB block of registrations with such keys would take about 25 seconds.
 
-| Check | Weight | |
-|---|---|---|
-| ML-DSA-65 signature or proof (roles 1, 2 and 3) | 1,941 | (71 µs) |
-| BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
-
-The checks a transaction asks for follow from its payload alone: each entry of `pqKeys` by its
-role (an entry of no known role at the role 4 weight), and each `pqSig` and `pqMoveSig` that is
-not empty at the ML-DSA-65 weight, whatever the size of its key. A block's
-total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
-against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
-`bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
+So the `pqKeys` of all provider transactions of a block may have at most **100** entries of role 4:
+less than a second of a node's time. A block with more is `bad-blk-bls24-keys`, before any of its
+keys is checked. A miner's template stays within the limit.
 
 Within a transaction the proofs of possession are checked last: after every check of the list,
 the collateral and the inputs hash, and after the authorising signature. A node's mempool checks
@@ -619,8 +588,9 @@ before a proof is checked for it.
 - **Wallets and hardware.** Wallets sign the consent text with `signmessage`. A hardware wallet
   that shows only a hash requires the user to compute it on a second machine.
 - **Open before mainnet.**
-  - The global orphan-vote cache evicts the entry it has held longest. Today anyone with as
-    many old votes as it has entries can churn it, which delays votes but loses none.
+  - The global orphan-vote cache evicts the entry it has held longest. A masternode that signs
+    enough votes on objects that do not exist can churn it. That delays votes and loses
+    none.
   - A Dash Ledger app that shows the message text.
 
 ## Planned extension: authorisation by a collateral leaf
