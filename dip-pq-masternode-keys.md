@@ -161,12 +161,25 @@ block:
 
 | `nAuth` | Allowed when | May | Reject |
 |---|---|---|---|
-| 1 | no lattice owner key, not shared | must set an owner key; may set any other key and the address. **Clears roles 3 and 4 unless it names them again**; from the second deployment (`pqai2`) it must name the masternode's role 4 key again if it has one | `bad-protx-pq-auth`, `-bootstrap`, `bad-protx-bls24-auth-key-set` |
+| 1 | no lattice owner key, not shared | must set an owner key; may set or replace any other key, and set or replace the address. From the second deployment (`pqai2`) it may not name another role 4 key than the one the masternode has, if it has one | `bad-protx-pq-auth`, `-bootstrap`, `bad-protx-bls24-auth-key-set` |
 | 2 | `pqAuth` is the owner key | set, replace any key; set or replace the address | `bad-protx-pq-auth`, `-sig` |
 | 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
 
-The operator's BLS12-381 key may thus set the post-quantum operator keys only while none is
-set. From then on only the owner sets or replaces them. The
+No transaction changes a key it does not name. The owner and the operator of an existing
+masternode thus add their keys in two transactions, in either order: the owner its owner and
+voting keys (`nAuth` 1), the operator its own (`nAuth` 3). Neither waits for the other or needs
+the other's keys.
+
+The operator's BLS12-381 key may set the post-quantum operator keys only while none is
+set. From then on only the owner sets or replaces them. Until the operator has registered its
+keys, whoever holds the BLS12-381 key can register others; the owner replaces those by naming
+the right ones (`nAuth` 1 or 2) or by appointing an operator again.
+
+A mempool holds one `ProUpPqTx` of a masternode at a time, with one exception: one of `nAuth` 3
+waits next to one of `nAuth` 1 or 2 that names no operator key (role 3 or 4), if no key is
+named by both. A block may carry those two in either order.
+
+The
 wallet sets both roles in one transaction when it is given both keys (`protx pq_register_operator`). A
 `ProUpRegTx` that appoints another operator, a `ProUpSharedRegTx` that does, and a `ProUpRevTx`
 clear both operator keys with the other operator fields. A shared masternode has no owner key:
