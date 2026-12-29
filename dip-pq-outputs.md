@@ -184,8 +184,8 @@ empty context.
 
 **Every scheme is a leaf, and choosing one is a wallet's choice.** Consensus accepts ML-DSA-65 and
 SLH-DSA-SHA2-128s. A wallet commits to a primary leaf and any fallback leaf in one output. The
-Core wallet's default is one ML-DSA-65 leaf, or an ML-DSA-65 leaf with an SLH-DSA-SHA2-128s leaf
-that is spent only when the owner chooses not to rely on ML-DSA.
+Core wallet's default is an ML-DSA-65 leaf, which signs, and an SLH-DSA-SHA2-128s leaf as a backup
+in case ML-DSA-65 has to be disabled (see [Wallet keys](#wallet-keys)).
 
 **Hybrids** need no mechanism. Both keys in one leaf
 (`<ecdsa key> OP_CHECKSIGVERIFY <ML-DSA-65 key> OP_CHECKMLDSA65SIG`) require both signatures. A leaf for each key
@@ -200,8 +200,8 @@ lets either sign: the ECDSA leaf is cheap.
 - The dust threshold assumes a spend of 371 virtual bytes (41 bytes and a witness of 5275 at the
   witness discount of 16): 1242 duffs at the default rate (P2PKH: 546).
 - A spend refused only for an upgrade hook does not get the relaying peer punished.
-- **From the block for which `pqai` is active**, the wallet sends its change to a post-quantum
-  address. Post-quantum change and payouts are relied on only from then.
+- A wallet sends its change to a post-quantum address at the earliest **from the block for which
+  `pqai` is active**: before it, anyone can spend such an output (see [Defaults](#defaults)).
 - A governance proposal's collateral transaction may also have post-quantum outputs, such as
   change, when it is mined in a block for which `pqai` is active. Its other outputs are still
   P2PKH or unspendable, and the burn it must carry is unchanged.
@@ -225,36 +225,156 @@ address instead.
 
 ## Wallet keys
 
-Descriptor wallets with private keys that hold their mnemonic. The keys come from the BIP 39 seed
-through the hardened tree of `key-wallet` (`dashpay/rust-dashcore`, branch
-`feat/key-wallet-hardened-pq-derivation`; Core matches its commit `d57ba6ed19da`), shared with
-Platform's post-quantum keys:
+This section is about wallets. It changes no consensus rule.
+
+ML-DSA-65 and SLH-DSA key pairs are generated from a seed. Nobody can derive a public key from an
+earlier one, so there is no extended public key, and every new address needs a secret.
+
+### Derivation
+
+Keys come from the hardened tree of the hardened key derivation DIP (dashpay/dips#206), with its
+master node, its children and its key material. The tree starts from the BIP39 seed.
+
+A wallet does not use hardened children of its BIP32 tree instead. It stores and shows extended
+public keys of that tree. Whoever can compute a secp256k1 private key from its public key would
+have the private key of such a node, and with the chain code next to it every hardened child too.
+
+### Payment path
 
 ```
-master       = HMAC-SHA512(key = "PQ seed", data = seed)
-child(n, i)  = HMAC-SHA512(key = chain_code(n), data = 0x00 || secret(n) || ser32_be(i | 2^31))
-key(n, type) = HKDF-SHA256(salt = empty, ikm = secret(n), info = "Dash hardened " || type name, L = 32)
-path         = m/9'/coin'/F'/account'/shape'/change'/key_type'/index'
+m / 9' / coin_type' / 64' / account' / form' / change' / key_type' / index'
 ```
 
-The 32-byte key is ML-DSA-65's seed `ξ`. For SLH-DSA-SHA2-128s it is expanded with HKDF-SHA256,
-info `"SLH-DSA-SHA2-128s"`, into 48 bytes: `SK.seed`, `SK.prf` and `PK.seed`, 16 bytes each. A
-secp256k1 key in a leaf is the 32 bytes themselves. It is derived in this tree, not
-by BIP 32, because a descriptor wallet stores its BIP 32 master public key unencrypted. The
-wallet has one account and no change chain. The shape is the address type: 1 ML-DSA-65, 2 SLH-DSA-SHA2-128s,
-3 hybrid (ECDSA and ML-DSA-65 in one leaf), 4 either of ECDSA and ML-DSA-65, 5 either of ML-DSA-65
-and SLH-DSA-SHA2-128s (`address_type` `mldsa65-slhdsa128s`). Its level keeps one key out of several addresses. **F (`64'`), the shape level
-and the key type of a secp256k1 key in a leaf (`0`) are placeholders**
-until `key-wallet` defines them. Platform's numbers are used where
-`key-wallet` has them: ML-DSA-65 `5`, SLH-DSA-SHA2-128s `8` (type name `SLH_DSA_SHA2_128S`). The derivation follows the hardened key derivation DIP
-(dashpay/dips#206) and changes with it.
+Every level is hardened.
 
-A wallet without its mnemonic has no post-quantum addresses: the tree starts from the seed, and a
-BIP 32 fallback would put the keys under a master key whose public half the wallet file holds. It
-is told so once post-quantum outputs are active on its chain; before that it loads as it does
-without this DIP.
+| Level | Value |
+|---|---|
+| `coin_type'` | `5'` on mainnet, `1'` on every other network |
+| `64'` | the DIP-9 feature index of layer-1 post-quantum payments |
+| `account'` | from `0'` |
+| `form'` | the script tree of the address, see below |
+| `change'` | `0'` for addresses given to others, `1'` for change |
+| `key_type'` | the key type of dashpay/dips#206: `5'` for ML-DSA-65, `8'` for SLH-DSA-SHA2-128s |
+| `index'` | from `0'`, the same for all keys of one address |
 
-New RPCs: `pqgetnewaddress`, `pqkeypoolrefill`, `pqgetwalletinfo`, `getpqinfo`.
+**Form.** One key is in the addresses of one form only. If a key were in two forms, spending from one
+address would show the link to the other.
+
+| `form'` | Script tree | Descriptor |
+|---|---|---|
+| `1'` | one ML-DSA-65 leaf | `mr(mldsa65(KEY))` |
+| `2'` | one SLH-DSA-SHA2-128s leaf | `mr(slhdsa128s(KEY))` |
+| `5'` | an ML-DSA-65 leaf and an SLH-DSA-SHA2-128s leaf | `mr({mldsa65(KEY),slhdsa128s(KEY)})` |
+
+`3'` and `4'` are reserved. The leaf scripts are `<key> OP_CHECKMLDSA65SIG` and
+`<key> OP_CHECKSLHDSA128SSIG`, with leaf version `0xd0`.
+
+A wallet that restores a mnemonic looks for payments in every form that it supports, on both change
+levels.
+
+### Defaults
+
+These are the defaults of Dash Core v25.0. Another wallet may choose others, as long as it restores
+all forms.
+
+- A new post-quantum address has form `5'`: an ML-DSA-65 leaf, which signs, and an
+  SLH-DSA-SHA2-128s leaf as a backup. The backup costs 2 virtual bytes per spend and cannot be added
+  to an address later. If ML-DSA-65 has to be disabled, the coins can still be spent.
+- Change goes to a post-quantum address only in a wallet that has been asked for a post-quantum
+  address before. Otherwise a second wallet that was restored from the same mnemonic, and does not
+  know these paths yet, would show a balance that is too low.
+
+### Text form and public name of a node
+
+A node of the tree is its 32-byte secret `k` followed by its 32-byte chain code `c`. It has two text
+forms, both in Base58Check.
+
+| | Payload | Version bytes, mainnet | Version bytes, other networks |
+|---|---|---|---|
+| Secret | `k \|\| c`, 64 bytes | `37e27e9c`, text starts with `pqsk` | `3c894cd8`, `tpqs` |
+| Name | 32 bytes, below | `1099acfe`, `pqid` | `11fba7d8`, `tpqi` |
+
+```
+name = HKDF-SHA256(salt = "", IKM = k || c, info = "Dash hardened node id", L = 32)
+```
+
+The secret gives every key below the node and needs the care of a private key. The name identifies
+the node. No key and no other node can be computed from it. The first 4 bytes of the name are the
+fingerprint of the node where a key origin needs one.
+
+A wallet that holds a node, but not the seed, can derive every key below that node.
+
+### Descriptors
+
+`mr(TREE)` describes a post-quantum output. `TREE` is `mldsa65(KEY)`, `slhdsa128s(KEY)`, or
+`{TREE,TREE}` for a branch. `KEY` is one of:
+
+- a public key in hex: 1952 bytes for ML-DSA-65, 32 bytes for SLH-DSA-SHA2-128s;
+- a node, by its secret or by its name, followed by hardened steps and optionally by `/*h` for all
+  its children.
+
+A step that is not hardened is an error. A descriptor with a node's name can be shown and stored.
+Expanding it needs the secret, or public keys that were computed with the secret before.
+
+### Watch-only wallets
+
+A wallet without the secret cannot make an address. What it can do depends on what it is given:
+
+| Given | It can |
+|---|---|
+| addresses | see payments and balances |
+| public keys, or descriptors with public keys | also estimate fees and prepare a spend that the holder of the secret signs |
+| a descriptor with a node's name | nothing more, until it also has the public keys |
+
+To watch future payments it needs the public keys of future addresses in advance.
+
+### Wallet test vectors
+
+Mnemonic `abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about`,
+no passphrase. The master node is that of the vectors of dashpay/dips#206.
+
+```
+master secret       0dfed934f180600c7f52c0d0ba4d13345ec80186f8edff3b31e329e3c0c4c001
+master chain code   119f6564fd75049d5c2175c456a932cf294d1cd6fde515787000a1cf5ed3cccd
+name                99be4a3370b3b03c3338a187bd665452ab46dda62455bd26f409d7a370ba0261
+secret, mainnet     pqskVt9nwpw6vyhcd3jxfMtKq1gPb4mbKQiUCPR8cd3UsqikWy7MM4WcUAFkg2egK8tPZ7ymyJQMTv54fCrUGycCMrHZFdigMY
+name, mainnet       pqidWVcSQea7DdiqDvm22pNnSfyw3MxPZP9iGDt5MBVnSvw2uoJtjY
+secret, others      tpqsW1UDMWAdbk4SwGuHBocqeJocmMn9EFeeo2QMSgHkMbgyL3XTZgxNAMCgQXZjXpf8P8LXyGEkFThQBnvkmvNDwC516PjEuv
+name, others        tpqiVCZJ1jWJtApJDM2r1HaKCpxwFvWrXMfztZCRWBADdric8pyJ8B
+```
+
+Mainnet, form 1, first address for payments from others:
+
+```
+path                m/9'/5'/64'/0'/1'/0'/5'/0'
+node secret         f7e8727d057af6c2f53fd9b5a998a9dc27fac1709ca92644c18c7f1048510ec0
+node chain code     762e2329892e1b94a8b10a696d6c73495fe15ce3e49f5266299d3a36e3db2440
+key material        d574b08dc26dfaf5e6755d2c061bb49b7cc0930e0993b421892d0fa380baf571
+SHA-256(public key) e82b19b99992f4073e9180a44b181c9b57600c329fb412175243bb059cf3958d
+leaf hash = root    fd9fca48b19f6a92f057d238e1adcf1d41b32d6fc9d18b70652011db992a4981
+address             dash1xr7eljjgkx0k4yhs2lfr3cddeuw5rveddlyarzmsv5sprkue9fycz8chrp7
+```
+
+Test networks, form 5, fourth change address:
+
+```
+path                m/9'/1'/64'/0'/5'/1'/5'/3'
+node secret         19f13d228a0b9f8dafcba9f50939b83fa4decccb7069e13baf83553c6928b6a6
+node chain code     cdeb8149e1272060d3bf186a0b186a65aaa8910070f3ad32e286472c1321b3c2
+key material        7fb0f3df675cb77800770f719c1908d6a593b39637247af39ccafc1cf2bb1502
+SHA-256(public key) 4c96593dafd277772996ebe67edfcb22619e7bc3213018048bab97b4dd2f336e
+leaf hash           7778488792f23b4ff0c7813e4a43e853b8c2f13bfc978df4068538183fb23333
+
+path                m/9'/1'/64'/0'/5'/1'/8'/3'
+node secret         50204e4ef8c72a635c7b1b531b62f26ca5ed65ee916814a124b8b6f8559b6703
+node chain code     18455b50f4993205a36419b105b64271a85fe5fff125b1af8a2e0b6971f226af
+key material        87efdc174227bd8e9ff114d1690ae9293fc5a5dad78b5cc1abb771eff82bf4b2
+SHA-256(public key) 1ba9044dfd6ab346cd33f1c62bc526998c6a5273f2a51153e79c1d4916e4fb26
+leaf hash           c714783d8442895ba168aba3489fa517e89e98a7afeba0f53c75a9421e13adff
+
+root                a29d436691f7c1f250459d9042dc0b5f1fd5f6339e7f87db7a7dcd7bf7f8c6b3
+address             tdash1xz3f6smxj8murujsgkweqskupd03l40kxw08lp7m0f7u67lhlrrtxl0yy7h
+```
 
 ## Compatibility
 
@@ -323,9 +443,8 @@ input 1, leaf B, OP_CHECKMLDSA65SIG, ALL                67152944e649a921e1b2abdb
 ML-DSA-65 and SLH-DSA-SHA2-128s known answers: NIST ACVP. Strict ML-DSA-65 verification: the
 vectors of dashpay/dips#203.
 
-Key derivation: `src/wallet/test/hardenedtree_tests.cpp` checks the master node and the eight
-paths that `key-wallet` pins (`key-wallet/src/derivation_hardened.rs` at `d57ba6ed19da`), from the mnemonic
-`abandon … about`. `key-wallet`'s own tests give the same values.
+Key derivation: the vectors of dashpay/dips#206, and those of the payment path under
+[Wallet keys](#wallet-keys).
 
 ## Copyright
 
