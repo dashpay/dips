@@ -405,17 +405,16 @@ ChainLock on its branch.
   - With an `operatorKeyId`, operator-signed votes and triggers carry the BLS signature
     followed by the ML-DSA-65 signature (3,405 B), and both must verify.
   - A change of either key removes the votes that key signed, as today.
-  - **What decides a superblock.** From `A` on, a trigger counts for the block at a superblock
-    height only if its masternode is in the list of that block's parent and the operator keys
-    named there signed it; a vote counts only if the keys its masternode has in that list signed
-    it (the voting key for a funding vote on a proposal, the operator keys otherwise). This
-    holds for BLS and ECDSA keys as for lattice keys. The tally depends on the objects a node
+  - **What decides a superblock.** From `A` on, a vote counts for the block at a superblock
+    height only if the keys its masternode has in the list of that block's parent signed it (the
+    voting key for a funding vote on a proposal, the operator keys otherwise). A trigger counts
+    as it was accepted: its maker's signature is checked when the trigger arrives, and a later
+    change of the maker's operator keys, or its leaving the list, does not void it. The rule for
+    votes holds for BLS and ECDSA keys as for lattice keys. The tally depends on the objects a node
     holds and on the parent's list, and not on when an object arrived or on whether the votes
     of a masternode whose keys changed have been removed yet. Two nodes that do not hold the
     same votes can still differ until the votes reach both, as they could before. A masternode
-    whose keys changed after it voted for a trigger votes again. If the masternode that made a
-    trigger gets other operator keys, another masternode makes the trigger anew and the
-    masternodes vote for that one.
+    whose keys changed after it voted for a trigger votes again.
   - Where `pqai` can activate but is not active yet, a vote or trigger of the new sizes is
     dropped without penalty. Where it cannot activate (mainnet and testnet today), such a message
     is malformed as it is without this specification. From `A` on, a vote or trigger whose
