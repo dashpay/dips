@@ -426,10 +426,12 @@ is wrong.
   their order.
 - **From several peers.** A node SHOULD ask another peer for what a peer does not answer within
   a few seconds, and still take what the first one sends later, so that a silent peer does not
-  hold the block back. Dash Core waits 2 seconds, asks up to three peers at once for different
-  entries, and prefers outbound peers, for which it keeps one of the three places. It asks a
-  peer that did not have the witnesses again after 10 seconds, and disconnects one that does
-  not answer in the time that it allows for a block.
+  hold the block back. It SHOULD NOT ask a peer for more before that peer has answered, also not
+  for another block, so that a silent peer does not delay every block of a sync. Dash Core
+  schedules these requests as it does those for transactions: it waits 2 seconds, prefers
+  outbound peers and asks two peers at once for different entries of a large block. It asks a
+  peer that gave nothing of what is missing again after 10 seconds, and disconnects one that
+  does not answer in the time that it allows for a block.
 - A block none of whose transactions has a witness has the wtxids that the node computes
   itself. The root shows it, and nothing is asked.
 
