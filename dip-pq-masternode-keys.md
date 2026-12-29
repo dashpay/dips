@@ -206,9 +206,8 @@ signed with the keys of the parent's list.
 
 - **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1; from the first block in which the ECDSA
   freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`;
-  "Provider transactions" in "Freeze of Large ECDSA-Only Coins", dashpay/dips#212). The script is P2PKH or P2SH, or a
-  post-quantum output where masternode payout scripts may be ones (see below), and is not the
-  collateral's own. The collateral is a P2PKH output. The masternode is not shared.
+  "Provider transactions" in "Freeze of Large ECDSA-Only Coins", dashpay/dips#212). The script is P2PKH, P2SH or a
+  post-quantum output (dashpay/dips#202), and is not the collateral's own. The collateral is a P2PKH output. The masternode is not shared.
   `collateralSig` is the collateral key's message signature over:
 
       <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
@@ -218,7 +217,14 @@ signed with the keys of the parent's list.
   `<proTxHash>` and `<txid>` are 64 lower-case hexadecimal digits as RPCs and wallets show a
   transaction id, which is the reverse of the serialized byte order. `<n>` is decimal.
 
-  It has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
+  This consent and the owner's signature on the transaction are all that an address needs,
+  whatever its script. The owner key alone cannot name an address, so whoever holds the
+  collateral's key is neither robbed nor locked out by it. The address itself signs nothing: a
+  P2PKH or P2SH address does not prove either that someone can spend from it, and a
+  post-quantum output commits to a tree of scripts, no key of which speaks for all of them. The
+  holder of the collateral's key compares the address in the text with the one its wallet shows.
+
+  The signature has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
   then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
   other encoding of the same signature, which recovers the same key, is
   `bad-protx-pq-withdrawal-consent`
@@ -233,7 +239,8 @@ signed with the keys of the parent's list.
   `h` = tip + 1):
   - *Spend rule:* a transaction that spends the collateral pays the address at least the
     collateral's value; collaterals with the same address add up
-    (`bad-collateral-withdrawal-address`).
+    (`bad-collateral-withdrawal-address`). An output pays the address if its script has the
+    same bytes as `withdrawalScript`, whatever the kind of the address.
   - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`
     (`bad-protx-pq-move-auth`), and the output it names as its collateral pays the address
     (`bad-protx-pq-move`), so the address's key stays unpublished. A payment to the address
@@ -263,19 +270,22 @@ signed with the keys of the parent's list.
 Coins", dashpay/dips#212), a withdrawal to a P2PKH or P2SH address makes a new output of the collateral's value that
 rests on ECDSA alone. That output is no longer a listed collateral, so it is frozen when spent. So:
 
-- A withdrawal address may be a post-quantum output from the block on which masternode payout
-  and collateral scripts may be ones: `pqai` active and the masternode payout height reached,
-  or the freeze locked in where the chain allows payouts from then on. Before that block such an
-  address is `bad-protx-pq-withdrawal-address`. The move rule's collateral output then pays a
-  post-quantum output, which gives the new masternode a post-quantum collateral.
-- A registration that brings its collateral may hold it in a post-quantum output from the same
-  block. A registration on a collateral that exists still needs a P2PKH collateral, whose key
+- A withdrawal address may be a post-quantum output from `A` on, as it may be P2PKH or P2SH.
+  It needs no height of its own: `pqai` also activates the rules that protect what is paid to
+  such an output, so no address can be set before they are in force.
+- A registration that brings its collateral may hold it in a post-quantum output from the block
+  on which masternode payout and collateral scripts may be ones: `pqai` active and the
+  masternode payout height reached, or the freeze locked in where the chain allows payouts from
+  then on. Until that block a collateral cannot be moved to a post-quantum withdrawal address,
+  because the output that the move rule asks for is refused as a collateral
+  (`bad-protx-collateral-dest`): it is withdrawn there, and the masternode registered anew with
+  another collateral. From that block on the move gives the new masternode a post-quantum
+  collateral. A registration on a collateral that exists still needs a P2PKH collateral, whose key
   signs it (`bad-protx-collateral-dest`), and from the freeze on it is refused altogether.
 - A post-quantum collateral gets no withdrawal address (`bad-protx-pq-withdrawal-collateral`):
   no ECDSA key controls it, and no key consents for it. A spend of it checks a post-quantum
   signature, which the freeze does not apply to.
-- The RPC shows a post-quantum withdrawal address as `pqWithdrawalAddress`, in place of
-  `withdrawalAddress`, as it does for payout and collateral addresses.
+- The RPC shows the withdrawal address as `withdrawalAddress`, whatever its kind.
 
 ## InstantSend
 
@@ -545,6 +555,14 @@ them.
   for the masternode whose `proTxHash` is serialized as `201f…0201` and the collateral outpoint
   serialized as `403f…2221 01000000`. The valid encoding (header `0x20` = 27 + recid 1 + 4) is
   `209e0e5ecf9f3d0c950ff0ca382e0dafac2c46fa2d950b4da615436671e9762faa260208b0b093c1d40916a416bd36a126a4ef0e31532a304acc6ba63467d50529`.
+- **Consent signature for a post-quantum address** (regtest), with the same collateral key,
+  masternode and collateral. `withdrawalScript` is
+  `5220404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f`; the text is
+
+      tdash1xpqyzsjrg3z5v36gf99yknzdfe84q52j2d2924jhtpv45k6ut40978e7dgz is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1, chain regtest)
+
+  and the valid encoding (header `0x1f` = 27 + recid 0 + 4) is
+  `1ff7c600f607bdb48bba7c590491e70e52d3e872fbc4091a0998e768ba29d153c723ecd4e1f2137112ced4943d3aa00955156651fe2e19eb61d04aef440cb1d8a9`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `mldsa_tests`.
 
