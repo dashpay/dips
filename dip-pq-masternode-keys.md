@@ -13,8 +13,7 @@
 ## Abstract
 
 A masternode can register an ML-DSA (FIPS 204) owner key, voting key and operator key, and the
-operator's BLS24-509 key, in one new special transaction (`ProUpPqTx`, type 19) or in its
-`ProRegTx`. Once an owner lattice key is registered, the ECDSA owner key signs nothing for the
+operator's BLS24-509 key, with version 4 of the provider transactions. Once an owner lattice key is registered, the ECDSA owner key signs nothing for the
 masternode. The owner can give the collateral a **predefined withdrawal address**: from `K`
 blocks after it is first set, a spend of the collateral must pay that address its full value.
 After a deadline, a masternode without its lattice keys is banned. The rules activate with
@@ -32,8 +31,8 @@ the owner chose in advance.
 ## Activation
 
 - All rules below apply from the first block in which `DEPLOYMENT_PQAI` (EHF, bit 16) is
-  active. Its activation height is called `A`. Before it, type 19 is an unknown type, no
-  payload is larger than today, and nothing in this document runs: every InstantSend lock is
+  active. Its activation height is called `A`. Before it, version 4 of a provider transaction
+  is refused (`bad-protx-version`), no payload that is valid is larger than today, and nothing in this document runs: every InstantSend lock is
   develop's. Whether a rule applies is decided by `pqai` being active at the tip, not by its
   being scheduled.
 - **Deadline `T = A + D`.** `D` is a chain parameter: 1,000 blocks on regtest, 4,000 on devnets,
@@ -83,7 +82,7 @@ None of these is an option.
 | `DashPQMN/gobject/v1` | `proTxHash (32) || objectSignatureHash (32)` | the operator lattice key |
 | `DashPQMN/mnauth/v1` | `proTxHash (32) || mnauthSignHash (32)` | the operator lattice key |
 
-- **Anchors:** type 1 is the masternode's `proTxHash` (in `ProUpPqTx`). Type 2 is
+- **Anchors:** type 1 is the masternode's `proTxHash` (in `ProUpRegTx` and `ProUpServTx`). Type 2 is
   `SHA256d(keyIDOwner (20) || pubKeyOperator (48, basic scheme) || keyIDVoting (20))` of a
   registration (in `ProRegTx`).
 - **Proofs of possession.** An ML-DSA key signs `m_pop`, the message of purpose
@@ -97,7 +96,7 @@ None of these is an option.
   (`bad-protx-dup-key`) and makes another.
 - The operator lattice key and the BLS24-509 key are each one masternode's at a time
   (`bad-protx-dup-key`). Owner and voting keys may be shared, as `keyIDVoting` may today.
-- A `ProRegTx` section or `ProUpPqTx` that would leave one key id as both the operator lattice
+- A transaction that would leave one key id as both the operator lattice
   key and the owner or the voting key is refused (`bad-protx-pq-key-reuse`): the owner and voting
   keys are kept off the server, and the operator key lives on it. Keys distinct across masternodes are recommended too,
   though no rule checks that: the proof of possession of an ML-DSA key leaves the choice to its holder.
@@ -120,7 +119,7 @@ A state whose `pq` is null is stored as today. Otherwise bit 18 (`0x40000`) of t
 `nVersion` is set and `pq` follows the last field; in a state diff `pq` is the field of mask
 bit `0x4000000`, written whole. `withdrawalScript` and `lockSetHeight` are both set or both
 unset; a state that has one without the other is refused when read. The ML-DSA public keys are
-kept in a table by identifier and travel in the snapshot section. The full set is owner, voting
+kept in a table by identifier and travel in the snapshot. The full set is owner, voting
 and operator, or operator alone for a shared masternode. Role 4 is not part of it.
 
 No rule of this specification reads `classicalAuthHeight`. It is recorded because the list does
@@ -130,82 +129,184 @@ after that height.
 
 ## Transactions
 
-**`CPqKeyEntry`:** `role (1) || pubKey (CompactSize + n) || pop (CompactSize + n)`, sizes as in
-the table: 5,268 / 5,268 / 5,268 / 325 bytes. Entries are in ascending role order, each role at
-most once, and at most four of them.
+The keys are carried by version 4 of `ProRegTx`, `ProUpServTx`, `ProUpRegTx` and `ProUpRevTx`
+(special transaction types 1 to 4). Version 4 is valid from `A` on and has all fields of
+version 3. Its new fields are set in bold below. Versions 1 to 3 keep their fields and bytes.
 
-**`CPqAuth`:** `pubKey || sig`, each `CompactSize + n`, where an empty one is two zero bytes.
-The key's identifier must be the one the state names.
+### Common structures
 
-**`ProUpPqTx` (type 19), version 1:**
+**`MnKeyEntry`**, a key as it is registered:
 
-| Field | |
-|---|---|
-| `proTxHash` (32) | |
-| `nAuth` (1) | 1 ECDSA owner key (bootstrap), 2 lattice owner key, 3 operator's BLS12-381 key |
-| `keys` | count (0 to 4) and `CPqKeyEntry`s, anchor type 1 |
-| `withdrawalOp` (1) | 0 none, 1 set or replace; any other value `bad-protx-pq-withdrawal` |
-| `withdrawalScript`, `collateralSig` | only if `withdrawalOp` = 1 |
-| `inputsHash` (32) | |
-| `vchSig` | 65 B ECDSA for `nAuth` 1; empty for 2; 96 B BLS12-381 basic scheme for 3 |
-| `pqAuth` | empty for 1 and 3; the lattice owner key over the `protx` message for 2 |
-
-Any other `nVersion` is `bad-protx-version`. A type 19 with no key entry and `withdrawalOp` 0
-does nothing and is `bad-protx-pq-empty`. The limit for its payload is 21,600 bytes; the largest
-valid one is 21,567. Who may do what,
-judged against the masternode's state in the list of the block's parent (in the mempool, the
-tip's list), as every provider transaction is. In a block the transaction must also still be
-authorised by the state the block has built so far. So a key that a block registers signs from
-the next block on, and a key that a block replaces signs nothing behind its replacement in that
-block:
-
-| `nAuth` | Allowed when | May | Reject |
+| Field | Type | Size | |
 |---|---|---|---|
-| 1 | no lattice owner key, not shared | must set an owner key; may set or replace any other key, and set or replace the address. From the second deployment (`pqai2`) it may not name another role 4 key than the one the masternode has, if it has one | `bad-protx-pq-auth`, `-bootstrap`, `bad-protx-bls24-auth-key-set` |
-| 2 | `pqAuth` is the owner key | set, replace any key; set or replace the address | `bad-protx-pq-auth`, `-sig` |
-| 3 | **the masternode has neither an operator lattice key nor a BLS24-509 key**, and the transaction has at least one key entry | set role 3, role 4 or both; nothing else | `bad-protx-pq-auth` |
+| `role` | uint8 | 1 | 1 to 4 |
+| `pubKey` | byte[] | 3 + 1,952, or 3 + 256 for role 4 | CompactSize and the public key |
+| `pop` | byte[] | 3 + 3,309, or 1 + 64 for role 4 | CompactSize and the proof of possession |
 
-No transaction changes a key it does not name. The owner and the operator of an existing
-masternode thus add their keys in two transactions, in either order: the owner its owner and
-voting keys (`nAuth` 1), the operator its own (`nAuth` 3). Neither waits for the other or needs
-the other's keys.
+An entry has 5,268 bytes, or 325 for role 4. `pqKeys` is a CompactSize count and that many
+entries, in ascending order of their roles, each role at most once (`bad-protx-pq-key`). More
+than four do not parse.
 
-The operator's BLS12-381 key may set the post-quantum operator keys only while none is
-set. From then on only the owner sets or replaces them. Until the operator has registered its
-keys, whoever holds the BLS12-381 key can register others; the owner replaces those by naming
-the right ones (`nAuth` 1 or 2) or by appointing an operator again.
+**`MnKeySignature`**, a signature of a registered ML-DSA key:
 
-A mempool holds one `ProUpPqTx` of a masternode at a time, with one exception: one of `nAuth` 3
-waits next to one of `nAuth` 1 or 2 that names no operator key (role 3 or 4), if no key is
-named by both. A block may carry those two in either order.
+| Field | Type | Size | |
+|---|---|---|---|
+| `pubKey` | byte[] | 1, or 3 + 1,952 | the key that signed. Its identifier must be the one the state names |
+| `sig` | byte[] | 1, or 3 + 3,309 | signature over the `protx` message |
 
-The
-wallet sets both roles in one transaction when it is given both keys (`protx pq_register_operator`). A
-`ProUpRegTx` that appoints another operator, a `ProUpSharedRegTx` that does, and a `ProUpRevTx`
-clear both operator keys with the other operator fields. A shared masternode has no owner key:
-once one of its operator's two keys is set, the other is set only after the share owners appoint
-an operator again. Its wallet therefore asks the operator for both keys at once, and warns the
-share owners of a registration that carries role 4 alone.
+It has 5,267 bytes, or two zero bytes where nothing is signed with such a key.
 
-**`ProRegTx`.** After `vchSig` it may end in a section: `count || CPqKeyEntry... || pqMoveAuth`,
-with anchor type 2. A present but empty section is malformed. The section may add 21,397 bytes
-to the 10,000-byte limit. The keys are part of `sigHash`. A shared registration may carry roles
-3 and 4 only (`bad-protx-pq-shared`). A registration may carry role 4 alone. From `S_q` a
-registration must carry its full set (`bad-protx-pq-keys-required`).
+The **`sigHash`** of a payload is the double SHA256 of its fields without `vchSig`, `sig`,
+`pqSig` and `pqMoveSig`. The ECDSA, BLS and ML-DSA signatures of one payload all sign it, the
+last inside the `protx` message. The new keys and the withdrawal address are thus signed.
 
-**`ProUpRegTx`, `ProUpServTx`, `ProUpRevTx`.** Each may end in a `CPqAuth`. Once the masternode
-has an owner lattice key, a `ProUpRegTx` has an empty `vchSig` and is signed by that key
-(`bad-protx-pq-ecdsa-retired`). Once it has an operator lattice key, the operator's
-transactions carry the BLS signature and that key's signature. A `CPqAuth` for a key the
-masternode does not have is `bad-protx-pq-auth`. In a block, a `ProUpServTx` or `ProUpRevTx` is
-also invalid behind a transaction of that block that gave the masternode another operator key:
-another BLS key (`bad-protx-sig`) or another lattice key, or none (`bad-protx-pq-auth`). It was
-signed with the keys of the parent's list.
+### ProRegTx, version 4
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `nVersion` | uint16 | 2 | 4 |
+| `nType` | uint16 | 2 | 0 regular, 1 EvoNode |
+| `nMode` | uint16 | 2 | 0 |
+| `collateralOutpoint` | COutPoint | 36 | |
+| `netInfo` | extended network information | variable | as in version 3 |
+| `keyIDOwner` | uint160 | 20 | hash of the ECDSA owner key |
+| `pubKeyOperator` | byte[48] | 48 | BLS12-381 operator key, basic scheme |
+| `keyIDVoting` | uint160 | 20 | hash of the ECDSA voting key |
+| `nOperatorReward` | uint16 | 2 | |
+| `payouts` | uint8 count, entries | variable | each `scriptPayout` (CompactSize + n) and `reward` (uint16) |
+| `shares` | uint8 count, entries | variable | shared masternode only, else count 0: each `amount` (int64), `scriptRefund`, `scriptReward`, `keyIDOwner` |
+| `joinSigs` | byte[65] each | 65 x shares | signature of each share owner |
+| `nEarlyPeriodBlocks` | uint32 | 4 | |
+| `nEarlyPenalty` | int64 | 8 | |
+| `inputsHash` | uint256 | 32 | |
+| `platformNodeID` | uint160 | 0 or 20 | EvoNode only |
+| **`pqKeys`** | MnKeyEntry[] | variable | keys to register, anchor type 2 |
+| `vchSig` | byte[] | variable | signature of the collateral's key, empty for a collateral of its own |
+| **`pqMoveSig`** | MnKeySignature | 2 or 5,267 | see "The predefined withdrawal address" |
+
+A shared masternode has no owner key, and its share owners set its voting key. So its
+registration carries roles 3 and 4 only (`bad-protx-pq-shared`), and the consent hash that the
+share owners sign ends, in version 4, with `pqKeys`. A registration may carry role 4 alone. From
+`S_q` on a registration must carry its full set (`bad-protx-pq-keys-required`).
+
+### ProUpServTx, version 4
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `nVersion` | uint16 | 2 | 4 |
+| `nType` | uint16 | 2 | 0 regular, 1 EvoNode |
+| `proTxHash` | uint256 | 32 | |
+| `netInfo` | extended network information | variable | as in version 3 |
+| `scriptOperatorPayout` | script | variable | |
+| `inputsHash` | uint256 | 32 | |
+| `platformNodeID` | uint160 | 0 or 20 | EvoNode only |
+| **`pqKeys`** | MnKeyEntry[] | variable | the operator's first keys, anchor type 1 |
+| `sig` | byte[96] | 96 | BLS12-381 signature of the operator, basic scheme |
+| **`pqSig`** | MnKeySignature | 2 or 5,267 | signature of the operator's ML-DSA key |
+
+### ProUpRegTx, version 4
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `nVersion` | uint16 | 2 | 4 |
+| `proTxHash` | uint256 | 32 | |
+| `nMode` | uint16 | 2 | 0 |
+| `pubKeyOperator` | byte[48] | 48 | BLS12-381 operator key, basic scheme |
+| `keyIDVoting` | uint160 | 20 | hash of the ECDSA voting key |
+| `payouts` | uint8 count, entries | variable | as in `ProRegTx` |
+| `inputsHash` | uint256 | 32 | |
+| **`pqKeys`** | MnKeyEntry[] | variable | keys to set or replace, anchor type 1 |
+| **`withdrawalScript`** | script | variable | withdrawal address to set or replace. Empty: no change |
+| **`collateralSig`** | byte[] | 1 or 66 | consent of the collateral's key to `withdrawalScript`. Empty without one |
+| `vchSig` | byte[] | 1 or 66 | signature of the ECDSA owner key |
+| **`pqSig`** | MnKeySignature | 2 or 5,267 | signature of the ML-DSA owner key |
+
+### ProUpRevTx, version 4
+
+| Field | Type | Size | Description |
+|---|---|---|---|
+| `nVersion` | uint16 | 2 | 4 |
+| `proTxHash` | uint256 | 32 | |
+| `nReason` | uint16 | 2 | |
+| `inputsHash` | uint256 | 32 | |
+| `sig` | byte[96] | 96 | BLS12-381 signature of the operator, basic scheme |
+| **`pqSig`** | MnKeySignature | 2 or 5,267 | signature of the operator's ML-DSA key |
+
+### Size
+
+The payload of a provider transaction of version 4 may have 31,498 bytes: the 10,000 of every
+other payload and the 21,498 that the new fields of the largest one take, a `ProUpRegTx` with
+all four roles, a withdrawal address and a `pqSig`.
+
+### Who signs
+
+Who has to sign follows from the masternode's state in the list of the block's parent (in the
+mempool, the tip's list), as for every provider transaction.
+
+| Transaction | The masternode has | Signatures |
+|---|---|---|
+| `ProUpRegTx` | no ML-DSA owner key | `vchSig`; `pqSig` is empty |
+| `ProUpRegTx` | an ML-DSA owner key | `pqSig` of that key; `vchSig` is empty |
+| `ProUpServTx`, `ProUpRevTx` | no ML-DSA operator key | `sig`; `pqSig` is empty |
+| `ProUpServTx`, `ProUpRevTx` | an ML-DSA operator key | `sig`, and `pqSig` of that key |
+
+A transaction of version 3 or lower cannot carry a `pqSig` and is refused where one is needed.
+A `ProUpRegTx` with an ECDSA signature where the ML-DSA key signs is
+`bad-protx-pq-ecdsa-retired`. A missing `pqSig`, one of another key, or one where the masternode
+has no such key is `bad-protx-pq-auth`, and one that does not verify is `bad-protx-pq-sig`.
+
+### Who sets which key
+
+- **The owner** sets and replaces keys of every role, with a `ProUpRegTx`. The keys that the
+  ECDSA owner key sets must include the owner key (`bad-protx-pq-bootstrap`), which takes its
+  place from the next block on. From the second deployment (`pqai2`) the ECDSA owner key may
+  not name another role 4 key than the one the masternode has, if it has one
+  (`bad-protx-bls24-auth-key-set`).
+- **The operator** adds its own keys, roles 3 and 4, with a `ProUpServTx`, and only while the
+  masternode has neither (`bad-protx-pq-auth`). A `ProUpServTx` names no other role
+  (`bad-protx-pq-key`). The same transaction may revive the masternode. Until the operator has
+  registered its keys, whoever holds its BLS12-381 key can register others. The owner replaces
+  those by naming the right ones, or by appointing an operator again.
+- **A key that a transaction does not name stays.** So the owner and the operator of an
+  existing masternode add their keys in two transactions, in either order, and neither needs the
+  other's keys.
+- **A change of the BLS12-381 operator key** (`ProUpRegTx`, `ProUpSharedRegTx`) and a
+  `ProUpRevTx` remove both operator keys with the operator's other fields. A `ProUpRegTx` that
+  names another BLS12-381 key may name the new operator's keys as well. One that repeats the BLS12-381
+  key resets nothing of the operator and does not ban the masternode.
+- A shared masternode has no owner key. Once one of its operator's two keys is set, the other is
+  set only after the share owners appoint an operator again. Its wallet therefore asks the
+  operator for both at once.
+
+In a block, a transaction must also be authorised by the state that the block has built so far.
+A key that a block registers signs from the next block on, and a key that a block replaces
+signs nothing behind its replacement (`bad-protx-pq-auth`). An operator's transaction is also
+invalid behind one that gave the masternode another BLS12-381 key (`bad-protx-sig`).
+
+### Version of the masternode list
+
+The version of a masternode's state is also the version of its entry in the simplified
+masternode list. Version 4 adds nothing to that entry, so it leads to the state that version 3
+leads to, and the entry's bytes and hash do not change.
+
+One case differs. The state of an EvoNode is raised to version 3 by a `ProUpServTx` only, because
+its Platform addresses have to be spelled out. A `ProUpRegTx` of version 3 is refused before
+that. A `ProUpRegTx` of version 4 that has one payout and repeats the operator key is accepted and
+leaves the state at its version, so that the owner's keys do not wait for the operator.
+
+### Mempool
+
+This is a policy of nodes and not a rule for blocks. Two updates of the owner, or two of the
+operator, do not wait together if one of them sets keys. An update of the owner and one of the
+operator wait together, unless both name the same key. A `ProUpServTx` that sets keys is not
+taken while an update waits that changes the operator's keys. The reverse is taken, and a miner
+puts the `ProUpServTx` first, which is the one valid order. So nobody who holds an operator key
+can keep the owner's update out.
 
 ## The predefined withdrawal address
 
-- **Set** by `nAuth` 1 or 2 with `withdrawalOp` = 1; from the first block in which the ECDSA
-  freeze is active, only by `nAuth` 2, the lattice owner key (`bad-protx-pq-auth-retired`;
+- **Set** by a `ProUpRegTx` with a `withdrawalScript`; from the first block in which the ECDSA
+  freeze is active, only by one that the lattice owner key signs (`bad-protx-pq-auth-retired`;
   "Provider transactions" in "Freeze of Large ECDSA-Only Coins", dashpay/dips#212). The script is P2PKH, P2SH or a
   post-quantum output (dashpay/dips#202), and is not the collateral's own. The collateral is a P2PKH output. The masternode is not shared.
   `collateralSig` is the collateral key's message signature over:
@@ -241,20 +342,20 @@ signed with the keys of the parent's list.
     collateral's value; collaterals with the same address add up
     (`bad-collateral-withdrawal-address`). An output pays the address if its script has the
     same bytes as `withdrawalScript`, whatever the kind of the address.
-  - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveAuth`
+  - *Move rule:* a `ProRegTx` that spends the collateral carries `pqMoveSig`
     (`bad-protx-pq-move-auth`), and the output it names as its collateral pays the address
     (`bad-protx-pq-move`), so the address's key stays unpublished. A payment to the address
     in another output does not stand in for it. The collateral's key signs an input of that
     `ProRegTx`, so a move needs a signer that signs special transactions with their payload.
     A collateral whose key is held by a device that signs only ordinary transactions and
     messages is withdrawn to the address instead and registered anew from there.
-- **`pqMoveAuth`** is the owner lattice key's signature over the `protx` message of the new
+- **`pqMoveSig`** is the owner lattice key's signature over the `protx` message of the new
   registration, with the `proTxHash` of the masternode whose collateral it spends. A `ProRegTx`
   may carry it from `A` on, with or without an address on that collateral. The masternode then
   leaves the list with the transaction, and the new one starts without an address. Such a
   `ProRegTx`:
   - has its collateral among its own outputs, and is not a shared masternode;
-  - carries a role 1 key in its section;
+  - carries a role 1 key;
   - spends the collateral of exactly one masternode with a lattice owner key, the one that
     signs (`bad-protx-pq-move`). That holds in the list of the block's parent and in the list
     as the block has built it, and it is the same masternode in both: a block in which an
@@ -307,12 +408,12 @@ unchanged.
   collateral.** A block is final here when it is in the chain that the node judges by and is
   ChainLocked or `nInstantSendKeepLock` blocks deep in it (24 on mainnet, 6 elsewhere), whether
   ChainLocks are enabled or not. For InstantSend, a
-  `ProUpPqTx` with `withdrawalOp` = 1 counts as a spend of the collateral of the masternode it
+  `ProUpRegTx` with a `withdrawalScript` counts as a spend of the collateral of the masternode it
   names, in addition to its own inputs. As for two transactions that spend one coin:
   - a node that holds a lock on a transaction that spends the collateral refuses the
-    `ProUpPqTx` (`tx-txlock-conflict`) and a block that carries it (`conflict-tx-lock`), unless
+    `ProUpRegTx` (`tx-txlock-conflict`) and a block that carries it (`conflict-tx-lock`), unless
     that block is ChainLocked; a ChainLocked block removes the lock and every lock that builds
-    on it. A block that carries the `ProUpPqTx` and a spend of the collateral is judged by that
+    on it. A block that carries the `ProUpRegTx` and a spend of the collateral is judged by that
     spend alone;
   - a lock that arrives for a transaction that spends the collateral, or that spends from an
     unconfirmed transaction that does, while the block at `S` is in the chain and not final, is
@@ -320,9 +421,9 @@ unchanged.
     looked up in the tip's list and in the list before every block of the chain that the node
     knows to hold a spend of it. That is decided before the lock is stored; a node that cannot
     read a list it needs for it does not take the lock;
-  - a mempool holds such a `ProUpPqTx` or a spend of that collateral, whichever it saw first
+  - a mempool holds such a `ProUpRegTx` or a spend of that collateral, whichever it saw first
     (`protx-dup`, `txn-mempool-conflict`), a package does not hold both
-    (`package-protx-pq-not-alone`), and a lock on the spend removes the `ProUpPqTx`.
+    (`protx-conflicting-package`), and a lock on the spend removes the `ProUpRegTx`.
 - **Once that block is final, a lock on a spend of the collateral does not bind.** A node
   disregards and removes a lock, with every lock that builds on it, if one of the lock's inputs
   is the collateral of a masternode that has a withdrawal address set in a final block. It asks
@@ -480,10 +581,9 @@ the same machine in brackets):
 | ML-DSA-65 signature or proof (roles 1, 2 and 3) | 1,941 | (71 µs) |
 | BLS24-509 proof of possession (role 4) | 206,551 | (7.9 ms) |
 
-The checks a transaction asks for follow from its payload alone: each key entry of a `ProRegTx`
-or `ProUpPqTx` by its role (an entry of no known role at the role 4 weight), and each non-empty
-`CPqAuth` (`pqMoveAuth`, `pqAuth` of a `ProUpRegTx`, `ProUpServTx`, `ProUpRevTx` or `ProUpPqTx`)
-at the ML-DSA-65 weight, whatever the size of its key. A block's
+The checks a transaction asks for follow from its payload alone: each entry of `pqKeys` by its
+role (an entry of no known role at the role 4 weight), and each `pqSig` and `pqMoveSig` that is
+not empty at the ML-DSA-65 weight, whatever the size of its key. A block's
 total may be at most **20,655,100**, 100 proofs of role 4: about a second of a node's time,
 against about 25 seconds for a 2 MB block of registrations without a budget. A block over it is
 `bad-blk-pq-key-checks`, before any of its keys is checked. A miner's template stays within it.
@@ -496,7 +596,7 @@ before a proof is checked for it.
 ## Compatibility
 
 - **Nodes.** Before activation, nothing changes for nodes or peers. From `A`, nodes without
-  this specification reject type 19 and larger payloads. On mainnet and testnet `pqai` is
+  this specification reject version 4 of the provider transactions. On mainnet and testnet `pqai` is
   `NEVER_ACTIVE` until its dates are set.
 - **Stored format.** A data directory of a node with this code differs only in states that
   carry `pq`.
@@ -513,7 +613,7 @@ before a proof is checked for it.
 
 Not part of this specification's rules, and not required for its activation. Once post-quantum
 outputs are specified (dashpay/dips#202), a masternode whose collateral is such an output may be
-authorised by a leaf of the collateral's own tree, beside `CPqAuth`: the leaf script, its control
+authorised by a leaf of the collateral's own tree, beside `MnKeySignature`: the leaf script, its control
 block and the leaf's initial stack, checked against the collateral's root under the leaf rules of
 that DIP, over the message of the use it authorises.
 Provider transactions and governance votes would accept it in place of the owner and voting
@@ -541,8 +641,11 @@ them.
 
   | Item | Bytes |
   |---|------|
-  | Largest `ProUpPqTx` payload | 21,567 |
-  | Largest `ProRegTx` section | 21,397 |
+  | `MnKeyEntry`, roles 1 to 3 | 5,268 |
+  | `MnKeySignature` | 5,267 |
+  | New fields of the largest `ProUpRegTx` | 21,498 |
+  | New fields of the largest `ProRegTx` | 21,397 |
+  | New fields of the largest `ProUpServTx` | 5,596 |
   | State growth with keys | 111 |
 
 - **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
