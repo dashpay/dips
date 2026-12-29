@@ -238,10 +238,10 @@ masternode without that key, is invalid (`bad-protx-bls-retired`); another encod
 signature that fails.
 
 From `A` the owner's first lattice key, where an ECDSA owner key signs for it (the masternode-keys DIP's bootstrap),
-names the masternode's operator key on BLS24-509 again if it has one: a bootstrap that leaves it out or names
-another is invalid (`bad-protx-bls24-auth-key-set`). A secp256k1 key could otherwise take a masternode's key on
-this curve away, or put its own in its place, and with it the masternode's seats in the quorums that form before
-`S` and sign from it.
+does not name another operator key on BLS24-509 than the one the masternode has, if it has one
+(`bad-protx-bls24-auth-key-set`). A secp256k1 key could otherwise put a key of its own in the place of the
+masternode's in that same transaction, and with it take the masternode's seats in the quorums that form before `S` and
+sign from it. A bootstrap that names no such key leaves the masternode's as it is.
 
 `mnauth` keeps its 96-byte BLS12-381 signature; from `A` a signature of the same challenge by the node's key of this
 curve (64 bytes) may follow it, and the masternode-keys DIP's lattice signature may follow either. What is left of
