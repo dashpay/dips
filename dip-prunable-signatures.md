@@ -254,8 +254,8 @@ this DIP or any other, is a property of the block hash. From version 5 on
 `merkleRootAssetUnlocks` repeats what `merkleRootWitnesses` covers; it keeps its place in the
 payload and is still checked.
 
-`merkleRootWitnesses` is not checked of a copy of a block. It is checked of the witnesses of
-the block, as a set, when a node has them (see
+`merkleRootWitnesses` is not checked of a copy of a block. It is checked of the wtxids of the
+block's transactions when a node gets the witnesses (see
 [The witnesses of a block](#the-witnesses-of-a-block)). The witness tree has one leaf for each
 transaction of the block, and the block, which has passed the checks above, fixes their number
 and order: the weakness of this Merkle construction (CVE-2012-2459), a run of leaves that is
@@ -343,106 +343,103 @@ that transaction's inputs. They are not in the block as it is sent and stored (s
 [Blocks](#blocks)). The coinbase payload commits to them, so a node that has them can check
 them without trusting where they came from.
 
-### `getwitnesses` and `witnesses`
+### Messages for witnesses
 
-Two messages, between peers of protocol version 70244 or later, on every chain.
+Four messages, between peers of protocol version 70244 or later, on every chain:
 
-`getwitnesses` asks for the witnesses of a run of transactions of one block. It has 40 bytes:
+| Message | Payload |
+|---|---|
+| `getwtxids` | The block hash, 32 bytes: which transactions of the block have a witness, and what are their wtxids? |
+| `wtxids` | The indexes of the transactions of the block that have a witness, then the wtxid of each (32 bytes), in the same order |
+| `getwitnesses` | The indexes of 1 to 500 transactions whose witnesses are asked for |
+| `witnesses` | Indexes of transactions, then the entry of each, in the same order |
+
+**Indexes** are serialized as in the `getblocktxn` message of BIP 152, but may be larger than
+65,535:
 
 | Field | Type | Size | Description |
 |---|---|---|---|
 | `blockHash` | `uint256` | 32 B | The block |
-| `first` | `uint32` | 4 B | Index in the block of the first transaction asked for; the coinbase is 0 |
-| `count` | `uint32` | 4 B | Number of transactions asked for, at least 1 |
-
-`witnesses` answers it:
-
-| Field | Type | Size | Description |
-|---|---|---|---|
-| `blockHash` | `uint256` | 32 B | As in the request |
-| `first` | `uint32` | 4 B | As in the request |
-| `entries` | compact size, then that many entries | at most 4,000,005 B | One entry for each transaction from `first` on, in block order |
+| `count` | compact size | 1 to 5 B | Number of indexes |
+| `indexes` | `count` compact sizes | 1 to 5 B each | Ascending and below 2^32, coded by differences: the first index, then for each other one its difference from the index before it, less 1. The coinbase is 0 |
 
 An **entry** is a compact size `n` followed by `n` witnesses, each serialized as in a
 transaction. `n` is 0 for a transaction that has no witness. For a transaction that has one,
 `n` is the number of its inputs, the witnesses are in the order of the inputs, and at least one
-of them has an item. A `witnesses` message with an entry of another `n`, or with one whose `n`
-witnesses are all empty, is treated as a message that does not decode. So the entry of a
-transaction with a witness is, after `n`, the bytes that its extended form has between the
-outputs and the lock time, and the entry of any other transaction, the coinbase included, is
-the byte `0x00`.
+of them has an item. So the entry of a transaction with a witness is, after `n`, the bytes that
+its extended form has between the outputs and the lock time. A `witnesses` message with an
+entry whose `n` witnesses are all empty is treated as a message that does not decode.
 
-- **Parts.** The entries of one message come to at most 4,000,000 bytes. An answer has the
-  entries of as many of the transactions asked for as fit, in order from `first`, and at
-  least one. The requester asks for the rest with a new request, whose `first` is the old one
-  plus the number of entries that it got. An entry always fits: the witnesses of a transaction
-  come to less than its weight limit of 1,600,000.
-- **Who answers.** A peer answers with entries only where it has the witnesses of the block,
-  checked as [below](#the-check-of-a-set), and would send the block itself. Where it does not
-  (it does not have the block, never had its witnesses or has dropped them, or the block's
-  coinbase payload has no `merkleRootWitnesses`) it answers with a `witnesses` message that
-  has the request's `blockHash` and `first` and no entries. A peer that has the block
-  penalises a request with a `count` of 0, or with a run that is not within the block's
-  transactions, as it does a `getblocktxn` with an index out of range.
-- **An answer that was not asked for.** A node reads the entries of a `witnesses` message only
-  where the message answers a request that it has open with that peer, by `blockHash` and
-  `first`, and has no more entries than were asked for. Any other is dropped unread and is not
-  held against the peer: the answer to a request that the node gave up may still be on its
-  way.
-- **Time.** The time runs from a node's first request for a set to a peer. The node allows
-  that peer the time that it allows a peer for a block, once for each 4,000,000 bytes of
-  entries received from it for the set and once more; a peer that takes longer is treated as
-  a peer that does not deliver a block. So a set is not held to the time of one message, and
-  a peer gains no time by answering each request with one entry.
+- **Who answers.** A peer gives wtxids and entries only where it has the witnesses of the
+  block, checked as [below](#the-check-of-the-witnesses), and would send the block itself.
+  Where it does not (it does not have the block, never had its witnesses or has dropped them,
+  or no transaction of the block has a witness) it answers with the block hash and no index.
+- **What fits.** The entries of one message come to at most 4,000,000 bytes. A peer gives the
+  entries that it was asked for in order, as many as fit and at least one, and leaves out
+  transactions that have no witness. The requester asks for the rest with a new request. An
+  entry always fits: the witnesses of a transaction come to less than its weight limit of
+  1,600,000.
+- **Bad requests.** A peer penalises a `getwitnesses` with no index or with more than 500, and,
+  where it knows the number of the block's transactions, one with an index outside the block,
+  as it does a `getblocktxn` with an index out of range.
+- **Late answers.** Where a node has no open request to a peer for a block, an answer of that
+  peer for the block is dropped unread and is not held against the peer: the answer to a
+  request that the node gave up may still be on its way. What the answer to an open request
+  holds is judged as described below, whether or not the request named it.
 
-### The check of a set
+### The check of the witnesses
 
-A node has a **set** for a block when it has an entry for each of the block's transactions. A
-set is checked only as a whole: each transaction is given the witnesses of its entry, the
-wtxids are computed, and the root over them is compared with `merkleRootWitnesses` of the
-block's coinbase payload (`bad-witness-merkle-match`). No part of a set can be checked alone:
-the commitment is one root, and a node that has the block knows the txid of each transaction
-and not its wtxid.
+**The list of wtxids.** The leaves of the witness tree are 32 zero bytes for the coinbase and
+the wtxid of every other transaction. The wtxid of a transaction without a witness is its txid,
+or for an asset unlock its instance hash, which a node that has the block computes itself. A
+`wtxids` message gives the others. The list is right if the root over the leaves is
+`merkleRootWitnesses` of the block's coinbase payload. The block fixes the number of leaves,
+and with it the shape of the tree, so no second list of leaves has the same root.
 
-- A set that passes is the witnesses of the block, byte for byte. Whatever fails after that,
-  the script of an input or a limit of [Block limits](#block-limits), is a property of the
-  block hash and is the same on every node. The limits that need nothing but a transaction and
-  its witnesses (its weight, the size of a witness and of an item) are checked at once.
-- A set that fails is not the witnesses of the block and says nothing about the block. The
-  block is not marked invalid. The set is dropped whole, since the node cannot tell which
-  entry is wrong.
+**An entry.** With the list a node checks each entry alone. It gives the transaction the
+witnesses of the entry, and the entry is right if the wtxid is that of the list. It does not
+matter who sent it. An entry whose `n` is neither 0 nor the number of the transaction's inputs
+is wrong.
 
-**Where the entries come from.** From the node's own mempool and from peers.
+- A node has the witnesses of the block when every transaction has the wtxid of the list. They
+  are the witnesses of the block, byte for byte. Whatever fails after that, the script of an
+  input or a limit of [Block limits](#block-limits), is a property of the block hash and is the
+  same on every node. The limits that need nothing but a transaction and its witnesses (its
+  weight, the size of a witness and of an item) are checked at once.
+- A wrong list or a wrong entry says nothing about the block, which is not marked invalid. The
+  peer that sent it is penalised as for a block whose bytes do not match its header. Entries
+  that were right are kept, whoever sent them.
+- **Only the root of a block that passed the checks on a copy of a block counts** (see
+  [Block commitment](#block-commitment)). The coinbase of a compact block is not shown to be
+  the block's before the block is complete. A node may ask for witnesses because of it, and
+  MUST NOT judge an answer by it.
 
-- The mempool holds transactions with their witnesses. A transaction that a node finds there
-  by its wtxid, as a compact block lets it (see [Compact blocks](#compact-blocks)), comes with
-  the block's witness. A copy that it finds by the txid alone, for a block that arrived whole, may
-  have another witness than the block's (see [Witness inputs](#witness-inputs)).
-- A transaction all of whose inputs have a `scriptSig` that is not empty has no witness in a
-  valid block, and its entry is `0x00` without asking.
-- The rest is asked of a peer, with one `getwitnesses` for each run of consecutive
-  transactions.
-- A block none of whose transactions has a witness has the set of entries `0x00`; it passes,
-  and nothing is asked.
+**Where the witnesses come from.**
 
-**A set that fails.**
+- **At hand.** A node looks for the transactions of the block among those that it holds with
+  their witnesses: in its mempool, and among those kept for reconstruction. If the root over
+  the wtxids of these copies is the block's, it has the witnesses and asks nobody. Otherwise it
+  asks for the list, which tells what it lacks: it may hold no copy of a transaction, or one
+  with another witness than the block's (see [Witness inputs](#witness-inputs)).
+- **From peers.** The rest is asked of peers that have the block, each entry of any of them.
+  The list and entries can be asked for in one round trip, since a peer answers requests in
+  their order.
+- **From several peers.** A node SHOULD ask another peer for what a peer does not answer within
+  a few seconds, and still take what the first one sends later, so that a silent peer does not
+  hold the block back. Dash Core waits 2 seconds, asks up to three peers at once for different
+  entries, and prefers outbound peers, for which it keeps one of the three places. It asks a
+  peer that did not have the witnesses again after 10 seconds, and disconnects one that does
+  not answer in the time that it allows for a block.
+- A block none of whose transactions has a witness has the wtxids that the node computes
+  itself. The root shows it, and nothing is asked.
 
-- Where its entries did not all come from one peer (some came from the mempool, or from more
-  than one peer), nobody is penalised, and the node asks one peer for the whole set.
-- Where all of them came from one peer, that peer is penalised as for a block whose bytes do
-  not match its header, and the set is asked of another peer.
-- A node stops collecting a set once its entries come to more than `F × S_max` bytes, with
-  `S_max` the ceiling of the adaptive block size limit (128,000,000 bytes): the entries of a
-  valid block come to less than its weight. Such a set counts as one that fails.
-
-So a peer can make a node take the witnesses of one block that turn out not to be the
-block's, once, as a peer can send a block that does not match its header. A node need not
-collect more than one set at a time from one peer, and takes nothing that it did not ask for.
+So a node never keeps more than the witnesses of the block itself, and a peer can make it take
+at most one message of wrong entries before it is penalised.
 
 ### A block with its witnesses, and without
 
-A block is **checked with its witnesses** when a node has them, they passed the check of a
-set, and every rule was checked: this is the validation of today. A block is **checked
+A block is **checked with its witnesses** when a node has them, they passed the check
+above, and every rule was checked: this is the validation of today. A block is **checked
 without its witnesses** when everything is checked that the block as it is sent allows:
 
 | Checked without witnesses | Not checked |
@@ -467,10 +464,10 @@ or not they checked that field.
    a block at the same height whose witnesses it has is connected first. A block whose
    witnesses no peer gives is never connected, on any such node. This is all that a miner gets
    that withholds them. Among blocks of equal work a node takes as received first the block
-   whose set passed the check first, and for a block that it connects without its witnesses,
+   whose witnesses passed the check first, and for a block that it connects without its witnesses,
    when the block was received: a miner that withholds a witness must not win a tie against a
    block that nodes have already connected. The blocks built on a block count as received
-   when its set passed the check too, in the order they had among themselves, so that a block
+   when its witnesses passed the check too, in the order they had among themselves, so that a block
    built early on a withheld one does not win the tie in its place.
 2. **Two exceptions.** A node connects a block checked without its witnesses, and asks for
    none, where it does not check the scripts of the block under `-assumevalid`, which already
@@ -478,8 +475,8 @@ or not they checked that field.
    uses the option of
    [Relying on ChainLocks instead of witnesses](#relying-on-chainlocks-instead-of-witnesses).
    A node that keeps the witnesses of a block of the first kind (see
-   [Keeping witnesses](#keeping-witnesses)) asks for them all the same, and checks them as a
-   set and no further.
+   [Keeping witnesses](#keeping-witnesses)) asks for them all the same, and checks their wtxids and
+   no further.
 3. **Only where `pqai` is in force.** A node asks for, waits for and keeps witnesses only of a
    block for which `pqai` is in force: one whose parent it has connected and for which the
    deployment is active, or one that descends from such a block, since the deployment stays in
@@ -505,11 +502,12 @@ or not they checked that field.
 ### Keeping witnesses
 
 - **Storage.** A node stores the witnesses of a block apart from the block, once they have
-  passed the check of a set, as the entries that a `witnesses` message carries. Dash Core
-  writes them to files of their own beside the undo files, one record for a block, and serves
-  a run of transactions from a record without reading the block. A stored set that fails the
-  check when it is read is damage to that file: the node drops the record and asks a peer for
-  the witnesses again. The block file is not involved.
+  passed the check. Dash Core writes them to files of their own beside the undo files, one
+  record for a block. The header of a record has, for each transaction that has a witness, the
+  wtxid and the size and a checksum of its entry. So the list of wtxids, or single entries, can
+  be read without the rest and without the block. Stored witnesses that fail the check when
+  they are read are damage to that file: the node drops the record and asks peers for the
+  witnesses again. The block file is not involved.
 - **Dropping.** Witnesses are dropped on their own, by the depth of their block, and never
   those of the last 288 blocks of the node's chain. Dash Core keeps the witnesses of 288 blocks
   unless it is told to keep more, or all. Dropping the witnesses of a block does not touch the
@@ -658,7 +656,7 @@ witnesses to have a tip at all, and would save nothing.
 Everything in this section applies on every chain (see [Activation](#activation)).
 
 - **Protocol version 70244** (`WITNESS_VERSION`). A peer of this version reads and sends
-  transactions with witnesses, relays by wtxid and knows `getwitnesses` and `witnesses`.
+  transactions with witnesses, relays by wtxid and knows the four messages for witnesses.
 - **`getdata` flag** `MSG_WITNESS_FLAG = 1 << 30`, as in BIP 144, on `MSG_TX` (1) and
   `MSG_DSTX` (16). A request with the flag is answered in the extended form; without it, in
   the base form. A node sets the flag towards every peer of version 70244 or later. From a
@@ -691,7 +689,7 @@ Everything in this section applies on every chain (see [Activation](#activation)
 - **Compact blocks** (BIP 152) keep their version, 1, with every peer: there is no version 2,
   and prefilled transactions and `blocktxn` are in the base form. Short ids are computed from
   wtxids (see [Compact blocks](#compact-blocks)).
-- **`getwitnesses` and `witnesses`** are the two new messages (see
+- **`getwtxids`, `wtxids`, `getwitnesses` and `witnesses`** are the four new messages (see
   [The witnesses of a block](#the-witnesses-of-a-block)), and `NODE_WITNESS` the one new
   service bit (see [Keeping witnesses](#keeping-witnesses)).
 - **Light clients.** `merkleblock` proves txids, and the transactions sent with it are in the
@@ -700,9 +698,10 @@ Everything in this section applies on every chain (see [Activation](#activation)
   that it is in a block, as today; it does not learn the witnesses, and cannot check them.
 - **Message length.** The limit on the length of a message stays what it is (9 MiB), on every
   chain, and no message of this DIP comes near one packet of the v2 transport of BIP 324
-  (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes), a
-  `witnesses` message (4,000,041 bytes) and a `tx` message (a transaction within the weight
-  limit has less than 1,600,000 bytes).
+  (16,777,215 bytes). The longest messages are a block (at most 8,000,000 bytes), a `wtxids`
+  message (33 to 37 bytes for each transaction that has a witness, less than 5,000,000 bytes
+  for a block at the ceiling), a `witnesses` message (less than 4,003,000 bytes) and a `tx`
+  message (a transaction within the weight limit has less than 1,600,000 bytes).
 - **Witness bytes of a message:** a node may stop reading a `tx` message once the witnesses in
   it come to more than `100,000 × F` bytes (1,600,000), which is more than a transaction within
   the weight limit has, and treat it as a message that does not decode. The
@@ -710,7 +709,8 @@ Everything in this section applies on every chain (see [Activation](#activation)
   rules above count, so nothing they allow is refused. It may stop reading a `witnesses`
   message once its entries come to more than 4,000,000 bytes. An item of a witness may be a
   single byte in a message and takes more than that in memory, which is what the limit of 100
-  items bounds; a node may keep a set as the bytes that it arrived in until it checks scripts.
+  items bounds; a node may keep witnesses as the bytes that they arrived in until it checks
+  scripts.
 
 ### Compact blocks
 
@@ -723,25 +723,27 @@ has for it. The messages and their version are those of BIP 152 as Dash uses it 
   mempool in one step. A copy that the node holds with another witness than the block's has
   another wtxid. It is not found, and the node treats the transaction as one that it lacks.
   The same holds, as today, for another instance of an asset unlock.
-- **What is asked for.** For the transactions that it lacks the node sends `getblocktxn`,
-  which is answered with `blocktxn` in the base form, and with it `getwitnesses` for the same
-  indexes, one for each run of consecutive ones, both to the peer that sent the compact
-  block. A prefilled transaction other than the coinbase arrives in the base form, and its
-  witnesses are asked for in the same way. The copy with another witness stays in the mempool
+- **What is asked for.** For the transactions that it lacks the node sends `getblocktxn`, which
+  is answered with `blocktxn` in the base form, and with it `getwtxids` and `getwitnesses` for
+  the same transactions (at most 500 of them), all to the peer that sent the compact block. The
+  answers come in this order, so that the block is complete when the list is checked, and the
+  list when the entries are. The witnesses cost no round trip of their own. A prefilled
+  transaction other than the coinbase arrives in the base form, and its witnesses are asked for
+  once the list shows that they are missing. The copy with another witness stays in the mempool
   until the block is connected, and then leaves by its txid.
-- **Checks.** The completed block is put to the checks on a copy of a block, as today; where
-  it fails one, a short id has matched a wrong transaction, the block is requested whole and
-  nobody is penalised. The witnesses are checked as a set, and a set that fails is handled as
-  any set that did not all come from one peer. This is the exposure that a compact block has
-  today, whose sender can make a node fetch the block whole.
-- **Sending.** Only a node that has the witnesses of a block can compute its short ids. A node
+- **Checks.** The completed block is put to the checks on a copy of a block, as today; where it
+  fails one, a short id has matched a wrong transaction, the block is requested whole and
+  nobody is penalised. The witnesses are checked as those of any block, once the block is
+  complete. Until then nothing that the compact block says, its coinbase included, is held
+  against anybody.
+- **Sending.** Only a node that knows the wtxids of a block can compute its short ids. A node
   sends `cmpctblock` for a block once it has the block's witnesses and they have passed the
-  check of a set; as today this may be before it has connected the block, and it then answers
-  `getblocktxn` and `getwitnesses` for that block. A node that has a block without its
-  witnesses (it connected the block under one of the two exceptions of
-  [Who needs them](#who-needs-them), or has dropped them) announces the block by its header
-  and answers a request for a compact block with the `block` message, as it does today for a
-  block too deep for a compact block.
+  check; as today this may be before it has connected the block, and it then answers
+  `getblocktxn`, `getwtxids` and `getwitnesses` for that block. A node that has a block without
+  its witnesses (it connected the block under one of the two exceptions of
+  [Who needs them](#who-needs-them), or has dropped them) announces the block by its header and
+  answers a request for a compact block with the `block` message, as it does today for a block
+  too deep for a compact block.
 - **Before `pqai` is in force** no transaction has a witness, and the wtxid of every
   transaction is its txid, an asset unlock apart, whose wtxid is its instance hash. Short ids
   are then what they are without this DIP, and compact blocks are exchanged with peers below
@@ -750,13 +752,11 @@ has for it. The messages and their version are those of BIP 152 as Dash uses it 
 **Why the wtxid.** Short ids from txids could be computed by every node that has the block.
 They were not taken for what one signer can do with them. The signer of a post-quantum input
 can make any number of valid witnesses for one transaction (see
-[Witness inputs](#witness-inputs)), and can give one copy to a miner and another to the rest
-of the network. With short ids from txids every node finds its own copy, collects a set that
-fails the root, cannot tell which entry is wrong, and fetches the witnesses of the whole
-block: up to `F × S` bytes on every node, for the fee of one transaction. With short ids from
-wtxids the other copy is not found, and the node fetches that one transaction and its witness.
-The short ids serve as the check of single transactions that the commitment does not give, at
-6 bytes for each.
+[Witness inputs](#witness-inputs)), and can give one copy to a miner and another to the rest of
+the network. With short ids from txids every node finds its own copy and takes it for the
+block's, and learns only from the list, one round trip later, that it is not. With short ids
+from wtxids the other copy is not found, and the block's is fetched together with the
+transactions that are missing.
 
 **The hash in Dash Core.** Dash Core computes short ids from the instance hash of a
 transaction (DIP-0027), so that an instance of an asset unlock with another quorum signature is
@@ -767,9 +767,9 @@ unchanged: an asset unlock has no witness, a `blocktxn` message gives it whole, 
 `merkleRootAssetUnlocks` is checked on the copy of the block. What follows for an
 implementation:
 
-- The hash has to be computed from a transaction that has its witnesses: from the block with
-  its checked set, never from the block as a `block` message or a block file gives it, whose
-  transactions hash to their txids.
+- The hash has to be computed from a transaction that has its witnesses, or taken from the
+  checked list of wtxids: never from the block alone as a `block` message or a block file gives
+  it, whose transactions hash to their txids.
 - The transactions kept for reconstruction are held with their witnesses, by wtxid.
 - The transactions of the latest block, kept for a peer that asks for one just after it left
   the mempool, are kept with their witnesses where the node has them, and are found by txid
@@ -1024,35 +1024,38 @@ Hashes are shown as RPC shows a txid, byte-reversed.
    with a repeated byte written once and its count after it: `0500 a0000000 11`×32 `22`×32
    `03 00`×96 `e803000000000000 44`×32 `0807060504030201 1817161514131211 24232221 55`×32.
    The same bytes with one byte removed or added at the end do not read as a payload.
-7. A `getwitnesses` exchange and the check of a set, for a block of a coinbase and the
-   transactions of vectors 1, 2 and 3, at indexes 0 to 3. The block hash is serialized as
-   `SHA256("block")`, `496aca80e4d8f29fb8e8cd816c3afb48d3f103970b3a2ee1600c08ca67326dee`, and
-   the payload of the block's coinbase has the `merkleRootWitnesses` of the last row of the
-   table under vector 3. The entries are `00` for the coinbase; for vector 1, `02`, `00` (its
-   first input has no witness) and the 639 bytes of the witness of its second input, 641
-   bytes; for vector 2, `01` and the 5,836 bytes of its witness, 5,837 bytes; and `00` for
-   vector 3.
+7. An exchange for the witnesses of a block of a coinbase and the transactions of vectors 1, 2
+   and 3, at indexes 0 to 3. The block hash is serialized as `SHA256("block")`,
+   `496aca80e4d8f29fb8e8cd816c3afb48d3f103970b3a2ee1600c08ca67326dee`, and the payload of the
+   block's coinbase has the `merkleRootWitnesses` of the last row of the table under vector 3.
+   The entries are, for vector 1, `02`, `00` (its first input has no witness) and the 639 bytes
+   of the witness of its second input, 641 bytes; and for vector 2, `01` and the 5,836 bytes of
+   its witness, 5,837 bytes. Vector 3 has no witness.
 
 | Message | Payload | Size | SHA-256 of the payload |
 |---|---|---|---|
-| `getwitnesses`, whole block | hash, `00000000`, `04000000` | 40 | `1562b147f526bae0b50188c4d114b6a291858e57ba01b696e917afdaf5f38c0d` |
-| `witnesses`, the answer | hash, `00000000`, `04`, the four entries | 6,517 | `8f9505827d9cd004632a685f84ba15663b53f3f334a9d3f04dec5e13a993edb4` |
-| `getwitnesses`, transaction 2 alone | hash, `02000000`, `01000000` | 40 | `32c32d7d9e178a3e78a1c81ded9ef410c7d1b1c4ce4764c6472bc2578abb16a2` |
-| `witnesses`, the answer | hash, `02000000`, `01`, the entry of vector 2 | 5,874 | `f58b40aeb1766600a246ae6bce5c6a2c042907de2930ec79a70b7ce3917622f3` |
-| `witnesses` of a peer that does not have them | hash, `00000000`, `00` | 37 | `59dec5a04102e5a5d1423a0f20cd419208d4a09857cec37146dc7dde9efb61ad` |
+| `getwtxids` | hash | 32 | `41c45a80cbf79b51e49210e7455df2ca50ddfd4ef77caf85136a6408d2a608ac` |
+| `wtxids`, the answer | hash, `02 01 00`, the wtxids of vectors 1 and 2 | 99 | `4cd848efcf499cd3eb3f59a80a4b053b4920310c9aeadcbd748cd86426ac7e66` |
+| `getwitnesses`, transactions 1 to 3 | hash, `03 01 00 00` | 36 | `50697d1d3454eee41cc757aab05062bc7e93472b133f2b99867cc0c302a9028c` |
+| `witnesses`, the answer | hash, `02 01 00`, the entries of vectors 1 and 2 | 6,513 | `6fe2ee4e0073c4769243273e7cf7ac6434d2a54a383fb99537d672f53c8f89f3` |
+| `getwitnesses`, transaction 2 alone | hash, `01 02` | 34 | `44ec6a059cce11c7b3e0166c20fc3de4addb9287b2af93690a39dd9580f86374` |
+| `witnesses`, the answer | hash, `01 02`, the entry of vector 2 | 5,871 | `3a4de37b2ffeb8d6b85e621f5078f41b9fc2097a044f1f7ae685b0bde816a3e3` |
+| `wtxids` or `witnesses` of a peer that does not have them | hash, `00` | 33 | `1a6641c21489774ad5506ae36a70151ddda8198d9995c861b80a67f9bb9c07c0` |
 
-   The set of the first answer gives the three transactions the wtxids of vectors 1 to 3 and
-   the root `edded3c8…f232`: it passes. Two answers that an implementation has to refuse:
+   The wtxids of the first answer, with the txid of vector 3 and the zero leaf of the coinbase,
+   give the root `edded3c8…f232`: the list passes, and so do both entries. Three answers that
+   an implementation has to refuse:
 
-| Answer to the first request | Size | SHA-256 of the payload | Result |
+| Answer | Size | SHA-256 of the payload | Result |
 |---|---|---|---|
-| the last byte of the first item of vector 2's witness is `0x12` | 6,517 | `ada3cacae3dd93d725eb7940b62283c3830f7a8d39068e296029b9adcd98f4e4` | decodes; the wtxid of transaction 2 is `f7309574…736f` and the root `cd1c06fa…880e`: `bad-witness-merkle-match` |
-| the entry of vector 3 is `01 00`, one empty witness | 6,518 | `3a65c7f4fe311e4582c0b29b894c69898c6839e6fa7de9eaafba57c7228bc172` | does not decode |
+| `wtxids` with the wtxid of vector 2 alone | 66 | `6c2413886bec94b0898cb8b2a76ade7d81cf8a764f694dc78f0189c5ba8ab602` | the root is `8aa41f72…9f22`, not the block's |
+| `witnesses` where the last byte of the first item of vector 2's witness is `0x12` | 6,513 | `094b8ca98aa1eb90113180464632d68d111116e116dd31f4150596007e13e97c` | decodes; the entry of vector 1 is right, the wtxid of transaction 2 is `f7309574…736f`, not that of the list |
+| `witnesses` with a third entry, `01 00` (one empty witness), for vector 3 | 6,516 | `a77afd446ad12838c78010c0f8b0b226908f943181c14aecce086b5702cd6ebc` | does not decode |
 
-   The bytes of all seven payloads and the two hashes in full are in `tx-vectors.json`, from
-   the same generator. An implementation of the two messages has to produce the five payloads
-   of the first table from the three transactions, and its check of a set has to accept the
-   first answer and refuse the two of the second table.
+   The bytes of all payloads and the hashes in full are in `tx-vectors.json`, from the same
+   generator. An implementation of the four messages has to produce the seven payloads of the
+   first table from the three transactions, and to accept and refuse the answers as the tables
+   say.
 
 ## Copyright
 

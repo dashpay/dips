@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test vectors of the DIP "Prunable Signatures for Post-Quantum Spends": transactions, witness Merkle
-roots, signature operations of a witness, and a getwitnesses / witnesses exchange.
+roots, signature operations of a witness, and a getwtxids / wtxids and getwitnesses / witnesses exchange.
 
 Builds everything from its description with nothing but hashlib and prints tx-vectors.json.
 """
@@ -186,12 +186,10 @@ def entry(tx):
     return compact_size(len(stacks)) + b"".join(ser_witness(stack) for stack in stacks)
 
 
-def msg_getwitnesses(block_hash, first, count):
-    return block_hash + struct.pack("<II", first, count)
-
-
-def msg_witnesses(block_hash, first, entries):
-    return block_hash + struct.pack("<I", first) + compact_size(len(entries)) + b"".join(entries)
+def tx_indexes(block_hash, indexes):
+    """A block hash and ascending transaction indexes, coded by differences as in getblocktxn."""
+    diffs = [index - (indexes[i - 1] + 1 if i else 0) for i, index in enumerate(indexes)]
+    return block_hash + compact_size(len(indexes)) + b"".join(compact_size(diff) for diff in diffs)
 
 
 def with_witnesses(tx, stacks):
@@ -204,11 +202,9 @@ def exchange(txs):
     block_hash = sha256(b"block")
     coinbase_entry = b"\x00"
     entries = [coinbase_entry] + [entry(tx) for tx in txs]
-    whole = msg_witnesses(block_hash, 0, entries)
     other = [list(witness) for _, _, _, witness in txs[1]["vin"]]
     other[0][0] = other[0][0][:-1] + b"\x12"
     other_tx = with_witnesses(txs[1], other)
-    other_entries = entries[:2] + [entry(other_tx)] + entries[3:]
 
     def message(name, payload, **more):
         return dict({"name": name, "size": len(payload), "sha256": sha256(payload).hex(), "hex": payload.hex()}, **more)
@@ -217,18 +213,22 @@ def exchange(txs):
         "block_hash_serialized": block_hash.hex(),
         "entries": [e.hex() for e in entries],
         "messages": [
-            message("getwitnesses for the whole block", msg_getwitnesses(block_hash, 0, 4)),
-            message("witnesses with the four entries", whole,
-                    set_root=witness_merkle_root(txs)[::-1].hex(), set_passes=True),
-            message("getwitnesses for transaction 2 alone", msg_getwitnesses(block_hash, 2, 1)),
-            message("witnesses with the entry of transaction 2", msg_witnesses(block_hash, 2, entries[2:3])),
-            message("witnesses of a peer that does not have them", msg_witnesses(block_hash, 0, [])),
+            message("getwtxids", block_hash),
+            message("wtxids of transactions 1 and 2", tx_indexes(block_hash, [1, 2]) + wtxid(txs[0]) + wtxid(txs[1]),
+                    root=witness_merkle_root(txs)[::-1].hex()),
+            message("getwitnesses for transactions 1 to 3", tx_indexes(block_hash, [1, 2, 3])),
+            message("witnesses with the entries of transactions 1 and 2",
+                    tx_indexes(block_hash, [1, 2]) + entries[1] + entries[2]),
+            message("getwitnesses for transaction 2 alone", tx_indexes(block_hash, [2])),
+            message("witnesses with the entry of transaction 2", tx_indexes(block_hash, [2]) + entries[2]),
+            message("wtxids or witnesses of a peer that does not have them", tx_indexes(block_hash, [])),
+            message("wtxids without transaction 1", tx_indexes(block_hash, [2]) + wtxid(txs[1]),
+                    root=witness_merkle_root([with_witnesses(txs[0], [[], []]), txs[1], txs[2]])[::-1].hex()),
             message("witnesses with another witness for transaction 2 (last byte of its first item 0x12)",
-                    msg_witnesses(block_hash, 0, other_entries),
-                    wtxid_of_transaction_2=wtxid(other_tx)[::-1].hex(),
-                    set_root=witness_merkle_root([txs[0], other_tx, txs[2]])[::-1].hex(), set_passes=False),
+                    tx_indexes(block_hash, [1, 2]) + entries[1] + entry(other_tx),
+                    wtxid_of_transaction_2=wtxid(other_tx)[::-1].hex()),
             message("witnesses whose entry for transaction 3 is one empty witness (does not decode)",
-                    msg_witnesses(block_hash, 0, entries[:3] + [b"\x01\x00"]), decodes=False),
+                    tx_indexes(block_hash, [1, 2, 3]) + entries[1] + entries[2] + b"\x01\x00", decodes=False),
         ],
     }
 
