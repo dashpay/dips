@@ -155,7 +155,7 @@ def bech32m(hrp, data):
 
 
 CONSENT = ("%s is the withdrawal address of Dash masternode " + seq(1).hex() +
-           " (collateral " + seq(0x21).hex() + ":1, chain regtest)")
+           " (collateral " + seq(0x21).hex() + ":1)")
 
 
 def main():

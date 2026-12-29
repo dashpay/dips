@@ -315,11 +315,14 @@ can keep the owner's update out.
 - **Set** by a `ProUpRegTx` with a `withdrawalScript`. From the first block in which the ECDSA
   freeze is active, the lattice owner key has to sign it (`bad-protx-ecdsa-retired`; "Provider
   transactions" in "Freeze of Large ECDSA-Only Coins", dashpay/dips#212). The script is P2PKH, P2SH
-  or a post-quantum output (dashpay/dips#202), and is not the collateral's own. The collateral is a
-  P2PKH output. A `collateralSig` without a `withdrawalScript` is `bad-protx-pq-withdrawal`.
+  or a post-quantum output (dashpay/dips#202), and is not the collateral's own
+  (`bad-protx-pq-withdrawal-address`). The collateral is an output of one key, P2PKH or P2PK
+  (`bad-protx-pq-withdrawal-collateral`). A `collateralSig` without a `withdrawalScript`, or an
+  address for a masternode that has no lattice owner key and gets none in the same transaction, is
+  `bad-protx-pq-withdrawal`.
   `collateralSig` is the collateral key's message signature over:
 
-      <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>, chain <main|test|devnet|regtest>)
+      <address> is the withdrawal address of Dash masternode <proTxHash> (collateral <txid>:<n>)
 
   `<address>` is the address as a wallet shows it: for a post-quantum output, its Bech32m
   address (`dash1x…`, `tdash1x…`; dashpay/dips#204), rebuilt from the script's bytes.
@@ -333,11 +336,13 @@ can keep the owner's update out.
   post-quantum output commits to a tree of scripts, no key of which speaks for all of them. The
   holder of the collateral's key compares the address in the text with the one its wallet shows.
 
-  The signature has one valid encoding: 65 bytes, a header byte `27 + recid + 4·compressed` (27 to 34),
-  then `R` and `S` of 32 bytes each, big-endian, with `S` at most half the group order. Any
-  other encoding of the same signature, which recovers the same key, is
-  `bad-protx-pq-withdrawal-consent`
-  (`bad-protx-pq-withdrawal-address`, `-consent`, `-collateral`). An address can be replaced
+  The signature is one that `signmessage` makes: 65 bytes, a header byte `27 + recid + 4·compressed`,
+  then `R` and `S` of 32 bytes each, big-endian. One that recovers another key is
+  `bad-protx-pq-withdrawal-consent`. The owner's signature covers the consent, so nobody else can
+  change its encoding. The text needs no name of a chain: a `proTxHash` and a collateral are of one
+  chain, and the address shows whether that is mainnet.
+
+  An address can be replaced
   the same way. Nothing removes it.
 - **`S`** is the height of the block that first gave the collateral an address. It is stored as
   `lockSetHeight` and kept by every replacement. The RPC shows it as
@@ -686,19 +691,19 @@ this text with the Python standard library alone, except for the BLS24-509 publi
   (compressed, address `yXQsTFfMUkAa7j9TeKQXn8woS8umNDzGPn`); it signs, with the message prefix
   of `signmessage`,
 
-      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1, chain regtest)
+      yhozmHU7FQB5jjRzpHw2erMSpDUmQgQNo6 is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1)
 
   for the masternode whose `proTxHash` is serialized as `201f…0201` and the collateral outpoint
-  serialized as `403f…2221 01000000`. The valid encoding (header `0x20` = 27 + recid 1 + 4) is
-  `209e0e5ecf9f3d0c950ff0ca382e0dafac2c46fa2d950b4da615436671e9762faa260208b0b093c1d40916a416bd36a126a4ef0e31532a304acc6ba63467d50529`.
+  serialized as `403f…2221 01000000`. The signature with the nonce of RFC 6979 (header `0x1f` = 27 + recid 0 + 4) is
+  `1fc84d6da204ec852aac78997b5b1181e5c875972581b5262e05d9a89e4c19ea451d0cb3446dc22f7f815804ead088406b4d9f7f9cea5a2a0a1cb2d4c92d1d0820`.
 - **Consent signature for a post-quantum address** (regtest), with the same collateral key,
   masternode and collateral. `withdrawalScript` is
   `5220404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f`; the text is
 
-      tdash1xpqyzsjrg3z5v36gf99yknzdfe84q52j2d2924jhtpv45k6ut40978e7dgz is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1, chain regtest)
+      tdash1xpqyzsjrg3z5v36gf99yknzdfe84q52j2d2924jhtpv45k6ut40978e7dgz is the withdrawal address of Dash masternode 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 (collateral 2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40:1)
 
-  and the valid encoding (header `0x1f` = 27 + recid 0 + 4) is
-  `1ff7c600f607bdb48bba7c590491e70e52d3e872fbc4091a0998e768ba29d153c723ecd4e1f2137112ced4943d3aa00955156651fe2e19eb61d04aef440cb1d8a9`.
+  and the signature (header `0x1f` = 27 + recid 0 + 4) is
+  `1f39ff828c824a84bb7a5544f5815916fc6a6147a50b864de806c3e12516803f7853bf85af1c3b07dc0521472b9a3a27916fce490e20967c1fee303825aba26e62`.
 - **ML-DSA:** the FIPS 204 ACVP vectors for `KeyGen_internal` and the hedged signature pass in
   `mldsa_tests`.
 
