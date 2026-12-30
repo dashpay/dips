@@ -201,7 +201,7 @@ share owners sign ends, in version 4, with `pqKeys`. A registration may carry ro
 | `scriptOperatorPayout` | script | variable | |
 | `inputsHash` | uint256 | 32 | |
 | `platformNodeID` | uint160 | 0 or 20 | EvoNode only |
-| **`pqKeys`** | MnKeyEntry[] | variable | the operator's first keys, anchor type 1 |
+| **`pqKeys`** | MnKeyEntry[] | variable | keys of roles 3 and 4 that the masternode does not have, anchor type 1 |
 | `sig` | byte[96] | 96 | BLS12-381 signature of the operator, basic scheme |
 | **`pqSig`** | MnKeySignature | 2 or 5,267 | signature of the operator's ML-DSA key |
 
@@ -269,11 +269,13 @@ first lattice key with its old key after these heights.
   place from the next block on. From the second deployment (`pqai2`) the ECDSA owner key may
   not name another role 4 key than the one the masternode has, if it has one
   (`bad-protx-bls24-auth-key-set`).
-- **The operator** adds its own keys, roles 3 and 4, with a `ProUpServTx`, and only while the
-  masternode has neither (`bad-protx-pq-auth`). A `ProUpServTx` names no other role
+- **The operator** adds its own keys, roles 3 and 4, with a `ProUpServTx`, together or one after
+  the other. It adds a key only while the masternode has none of that role, and never replaces one
+  (`bad-protx-pq-auth`). "Who signs" applies as to its other transactions: once the masternode has
+  a role 3 key, that key signs for the role 4 key too. A `ProUpServTx` names no other role
   (`bad-protx-pq-key`). The same transaction may revive the masternode. Until the operator has
-  registered its keys, whoever holds its BLS12-381 key can register others. The owner replaces
-  those by naming the right ones, or by appointing an operator again.
+  registered its role 3 key, whoever holds its BLS12-381 key can register others. The owner
+  replaces those by naming the right ones, or by appointing an operator again.
 - **A key that a transaction does not name stays.** So the owner and the operator of an
   existing masternode add their keys in two transactions, in either order, and neither needs the
   other's keys.
@@ -281,9 +283,9 @@ first lattice key with its old key after these heights.
   `ProUpRevTx` remove both operator keys with the operator's other fields. A `ProUpRegTx` that
   names another BLS12-381 key may name the new operator's keys as well. One that repeats the
   BLS12-381 key resets nothing of the operator and does not ban the masternode.
-- A shared masternode has no owner key. Once one of its operator's two keys is set, the other is
-  set only after the share owners appoint an operator again. Its wallet therefore asks the
-  operator for both at once.
+- A shared masternode has no owner key, so nobody replaces a key of its operator. The operator can
+  still add the one that is missing, also where the registration carried role 4 alone. To replace
+  one, the share owners appoint an operator with another BLS12-381 key.
 
 In a block, a transaction must also be authorised by the state that the block has built so far.
 A key that a block registers signs from the next block on, and a key that a block replaces
@@ -510,7 +512,8 @@ ChainLock on its branch.
   height all the same: every node derives it from a block's ancestors alone. `protx pq_status`
   shows the counts to watch before `S_q`.
 - **At `pqai2`:** a masternode without a role 4 key has no operator signature from the switch on
-  and takes no seat in a BLS24-509 quorum until its owner gives it a key (per the BLS24-509 quorums DIP).
+  and takes no seat in a BLS24-509 quorum until its operator, whose role 3 key then signs, or its
+  owner gives it a key (per the BLS24-509 quorums DIP).
 
 ## Use sites
 
