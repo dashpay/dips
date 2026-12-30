@@ -20,6 +20,7 @@ Corestar
 cryptocoin
 DAPI
 dapk
+DASHNC
 dashpay
 DEVNET
 Dfinity
@@ -43,6 +44,7 @@ getheader
 getheaders
 GETMNLISTDIFF
 getqrinfo
+getquorumproofchain
 grindable
 hashpower
 hashrate
@@ -56,6 +58,7 @@ ISDLOCK
 Keybase
 libsecp
 LLMQ
+locktime
 Masternode
 malleate
 malleated
@@ -68,6 +71,7 @@ Merkle
 mnhfsignal
 MNLISTDIFF
 Namecoin
+noncanonical
 pBFT
 platformban
 plwdtx
@@ -116,6 +120,7 @@ unretrievable
 trustlessly
 UTXO
 varint
+verifyquorumproofchain
 vvec
 xprv
 xpub
