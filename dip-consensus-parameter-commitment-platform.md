@@ -621,6 +621,8 @@ defaults, then the update Drive returns in `InitChain`, if any, onto the result.
    power threshold as the set states them, whatever the genesis states. Tenderdash treats that
    response as an activation update and validates the genesis merged with it. Drive keeps the
    set it returned as its record.
+   The exception is a local test network (`regtest`) whose genesis states a non-zero
+   `validator.threshold`, which Drive MUST use in the set it returns.
 
 In both active cases the result MUST be the complete, validated snapshot that the commitment
 requires of a chain that starts at consensus version 3 or higher. On such a chain no block is an
