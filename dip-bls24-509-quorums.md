@@ -42,7 +42,10 @@ version 6 extends version 5, which `pqai` brings.
 - From the first block for which `DEPLOYMENT_PQAI2` is in force (height `A`):
   - operator keys on BLS24-509 count (they are registered as role 4 of the masternode-keys DIP), and a masternode
     with one is operated with it (below);
-  - the quorum types on BLS24-509 run DKGs and are mined, with no role;
+  - the quorum types on BLS24-509 run DKGs and are mined, with no role. A rotating type begins with the first cycle
+    whose first block (its height is a multiple of the DKG interval) is at or above `A`, and all quorum indexes of a
+    cycle go by that block. `A` can fall between two indexes of a cycle; the type is not enabled in the rest of that
+    cycle;
   - the coinbase payload is version 6 (below);
   - a block may decide the switch height `S`.
 - From `S` the roles pass to the quorums on BLS24-509 (below).
@@ -217,8 +220,14 @@ the curve; Evo masternodes only for the Platform role. Below `S` a type takes me
 `registered * 100 >= selectable * 80`, where `selectable` counts the selectable masternodes of the class the type
 draws from (all masternodes, or the Evo masternodes for the Platform role) in the list the members are drawn from (the
 quorum's work block), and `registered` those of them that hold an operator key on the curve. Scores,
-the modifier and rotation are as for BLS12-381. A rotating cycle in which the type takes no members has empty new
-quarters, and later cycles build on them as on any quarter.
+the modifier and rotation are as for BLS12-381, with one difference and one addition:
+
+- A new quarter can select a masternode again that is in one of the three earlier quarters. On BLS12-381 it then takes
+  over the masternode's list entry of that earlier quarter, with the operator key of that time. On this curve it takes
+  the entry in the list of the new quarter's work block, so that the present operator is the member. Earlier quarters
+  keep the entries they were formed with.
+- In a rotating cycle in which the type takes no members, its quorums have none at all, also none from the earlier
+  quarters. The new quarters of that cycle are empty, and later cycles build on them as on any quarter.
 
 **Commitments.** Versions 5 (not rotating) and 6 (rotating) of the final commitment are of BLS24-509: a 256-byte
 quorum key, 64-byte `quorumSig` and `membersSig`. Other versions of a type of this curve are refused, for null
