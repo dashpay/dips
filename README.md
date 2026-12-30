@@ -50,6 +50,7 @@ Number | Layer | Title | Owner | Type | Status
 [35](dip-0035.md) | Consensus | Decentralized Masternode Shares | Pasta | Standard | Proposed
 [36](dip-0036.md) | Applications | App Connect: Wallet Sign-In and Transition Signing for Platform Applications | Pasta | Standard | Proposed
 [TBD](dip-quantumexplorer-dashpay-shielded-addresses.md) | Applications | DashPay Shielded Payment Addresses | Samuel Westrich | Standard | Draft
+[TBD](dip-quantumexplorer-anonymous-contact-requests.md) | Consensus | Private Document Types and Anonymous DashPay Contact Requests | Samuel Westrich | Standard | Draft
 
 ## License
 
