@@ -406,6 +406,13 @@ is wrong.
   input or a limit of [Block limits](#block-limits), is a property of the block hash and is the
   same on every node. The limits that need nothing but a transaction and its witnesses (its
   weight, the size of a witness and of an item) are checked at once.
+- **A block above its limit is given up early.** The right entries of a part of the
+  transactions can already bring the block above `F` times the limit of the size state that its
+  coinbase payload names, or above the ceiling. The block is then invalid whatever the other
+  entries are: a payload that names another state than the chain's is invalid as well. A node
+  SHOULD mark it invalid without asking for the rest, so that a block cannot make it hold more
+  than the witnesses of a block within its limit and the entries of one message. The peers that
+  gave these entries are not penalised, since the entries are right.
 - A wrong list or a wrong entry says nothing about the block, which is not marked invalid. The
   peer that sent it is penalised as for a block whose bytes do not match its header. Entries
   that were right are kept, whoever sent them.
