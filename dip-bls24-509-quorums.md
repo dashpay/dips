@@ -15,9 +15,9 @@
 This DIP runs Dash's long-living masternode quorums (DIP-6, DIP-7, DIP-24) on a second pairing curve, BLS24-509,
 whose groups have a 409-bit prime order, and moves ChainLocks, InstantSend, EHF signals and (where a network says
 so) Platform's asset-unlock authorisation to those quorums at a height that the chain decides. The DKG, signature
-shares and recovery are unchanged; only the curve, the sizes and the quorum type numbers are new. Masternodes hold a
-second operator key on the new curve. The rules activate with the `pqai2` Enhanced Hard Fork deployment
-(`DEPLOYMENT_PQAI2`, version bit 17).
+shares and recovery work as before; the curve, the sizes, the quorum type numbers and the encryption of DKG shares are
+new. Masternodes hold a second operator key on the new curve. The rules activate with the `pqai2` Enhanced Hard Fork
+deployment (`DEPLOYMENT_PQAI2`, version bit 17).
 
 ## Motivation
 
@@ -142,10 +142,37 @@ id. A secret share is 52 bytes.
 **Members' signature of a commitment** is the plain sum of the signers' signatures, verified under the plain sum of
 their operator keys (FastAggregateVerify). There is no weighted aggregate on this curve; a verifier refuses one.
 
-**Share encryption (DKG).** The key is `SHA256(0x09 ‖ "BLS24-IES" ‖ encode(sk_a * pk_b))`. The ephemeral key is a
-256-byte key of this curve; cipher, IV seed and per-recipient IV are DIP-6's (AES-256-CBC without padding). The
-plaintext is the 52-byte share followed by 12 zero bytes, so each encrypted share is 64 bytes; a decryption whose
-last 12 bytes are not all zero is refused.
+**Share encryption (DKG).** A dealer encrypts the 52-byte share of each member to the member's operator key on this
+curve with AES-256-GCM, under a key that HKDF-SHA256 (RFC 5869) derives from a Diffie-Hellman exchange. It draws one
+ephemeral key pair for all shares of a contribution and uses it for nothing else. For the member at index `i` of the
+quorum, with the operator public key `pk_i`:
+
+```text
+shared     = encode(ephemeral_sk * pk_i)                                                  256 bytes
+info       = "BLS24-509-envelope/aes256gcm/v1" ‖ i ‖ encode(ephemeral_pk) ‖ encode(pk_i)
+okm        = HKDF-SHA256(salt = empty, IKM = shared, info, L = 44)
+key, nonce = the first 32 bytes of okm, the last 12
+aad        = llmqType ‖ quorumHash ‖ proTxHash of the dealer                              65 bytes
+ciphertext = AES-256-GCM(key, nonce, plaintext = share, aad), the 16-byte tag at the end  68 bytes
+```
+
+`i` is 4 bytes big-endian and counts from 0, the label has 31 ASCII bytes, `llmqType` is 1 byte, and both hashes are
+in serialised order.
+
+- In a contribution, `ephemeral_pk` (256 bytes), a CompactSize count and one ciphertext a member, each behind its
+  CompactSize length, take the place of DIP-6's `ephemeralPubKey`, `ivSeed`, `skCount` and `skContributions`. A
+  contribution with another count than the quorum has members, or with a ciphertext of another length than 68 bytes, is
+  malformed.
+- In `qdata`, each encrypted share is the `ephemeral_pk` of its dealer's contribution and the member's ciphertext
+  behind its CompactSize length.
+- A member treats a ciphertext that does not authenticate as DIP-6 treats an invalid share. The same holds for a
+  plaintext that is not 52 bytes or not an integer in `[1, r - 1]`.
+
+A ciphertext that was altered, or that was made for another member, quorum or dealer, does not authenticate. So a dealer
+cannot pass off as its own a share that it cannot read, and a member notices a ciphertext that was damaged in `qdata`,
+which passes ciphertexts on without the signature of the contribution. DIP-6's cipher has no tag, and nothing in it
+names the quorum or the dealer. The tag does not prove who encrypted a share: the signature of the contribution does
+that, and every share is still checked against the dealer's verification vector.
 
 ## Encodings
 
@@ -278,7 +305,7 @@ signature until then, has none until its node holds the key.
 | InstantSend lock (`isdlock`) | version 3: the fields of version 1 with a 64-byte signature |
 | ChainLock | message `clsigbls24`: height (4), block hash (32), scheme id 1, the signature as a byte string |
 | Batched signature shares | message `qbsigs24`: the layout of `qbsigs` with 64-byte shares |
-| `qsigshare`, `qsigrec`, DKG messages, `qdata` | unchanged messages; the LLMQ type says the curve, sizes follow |
+| `qsigshare`, `qsigrec`, DKG messages, `qdata` | unchanged messages; the LLMQ type says the curve, sizes follow, and Share encryption says how shares are encrypted |
 | EHF signal | version 2, 64-byte signature |
 | Asset unlock | version 3: scheme id 1 and the proof as a byte string; the txid excludes the proof |
 | Final commitment | versions 5 and 6 (above) |
@@ -351,6 +378,91 @@ The reference implementation of the curve is the `bells` crate of dashpay/base-s
 
 These vectors and this DIP have the same curve, generators, encodings, hash to G1, tags, signatures, proofs of
 possession and `KeyGen`. They have no serialised examples of the messages and payloads of this DIP.
+
+**Encrypted shares.** A dealer encrypts the shares of the members 0 and 1 of a quorum of type 118.
+`dip-bls24-509-quorums/gen_share_vectors.py` computes these values from the text of this DIP over the Python standard
+library. Hashes are in serialised order.
+
+```text
+llmqType:
+  118
+quorumHash:
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+proTxHash of the sender:
+  202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+associated data:
+  76000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e
+  2f303132333435363738393a3b3c3d3e3f
+ephemeral secret key:
+  006ff14114b73e127e261f0b86a6d884587703a873f6e1d7f6f940771c18f96c222055f59d128884f2e75af19d38e035
+  3a767fff
+ephemeral public key:
+  b20d187eec80719a603f2358420f73701dd4f99c407cfedbeaf6651e852a630eefb840fbdb2bf86abcbd81ba646e76f2
+  bb2421b91cab04e5d4101f58fe1d3a020b28388462768c19210f00b2af89a6f54ac3ecf6fab5f7b32a9722c95284b9d0
+  63ee7d9d67b19085b92090444c39252554755d6659caedb2becec0b0e16ef5820459b59e3a861160612f3972cf518042
+  ba753bec0ea7000898642e3ce471ebd014fde9cce7ca720c5a6a64cc9572c6376b964e703272c13306e2790842b713de
+  04e23c2865733b4311c98c6e7d343c4c49af0a25d7ca79b55ab90608e7d31eaf5f05001cc2dc6f89467560592821caf0
+  544d81e49b1831411da85e3fa18aa11d
+operator secret key 0:
+  0017e2394fbc168205adaf95bd8dfdcbb2ffb24ded54486ddc6a1dcd2ec20a0b8e47b84f960b5ac6b67656f7fcba72fb
+  0e9fca47
+operator public key 0:
+  b03922ec5bcc194ad8093aeb807c75abe44ff8b4914c993e48fc1487125fb9ee1e8f519b1dd1c0bce8480c2246f9cf93
+  af3a2c0c7497a0a4d19ae725f2cc30e704a3c61994ae4d6aa1605dd3313b7faf36967463d95c801eddb481dda6c2afac
+  a4ae5cfef9a311b9a05980c633776da19c5bcdc44868d459c3d241a9b199462c06e9b3f36676b1944a5e58a14f5ce9b6
+  9350ce12044e59ee65d32afa6779b7830f8819c70ce7fb08d3eeb0fc3a9671377fdf23e0e734fa3140d8c72cbeab229b
+  13229174b6eaee12af96d06984bf8b839150562320782f24fabd7a3d1872fcdfd4caa0843cbf58feaf951c3432ce0571
+  22cec0533e78281169fc3f9621561dcc
+shared point 0:
+  90593af1ca467ba0a02720f0e41c1b53458cb7d363cbb3fe598fc23d71de95cea692bd92c7b04f55b9f9c5c31ea9a026
+  190fa40d8366345b618fd70070512fbf15175595768beba359d35486b9d7922d56a1006a0bb636e2f60f9ce069d9192e
+  c8b158b346348ceedf073066acbf64e558a86a7f395e148e6f92e4e9e6c89c0d0c214d0cfabedce0e0075c0e22ec51c2
+  46b2c7f7c0c7b430809c45bd88db044a14488375909cfd30d17190f2a7dae8996e5030f12bea77f6a41adf4952c5d834
+  08ab2188bb48e24c55a690fad319506f61805967906c96aeb6929a99ce3cdaac639c88573dca41c28101760251718755
+  44a1a4453767cd5d8a34b0f639001ba6
+AES-256 key 0:
+  6925d85861ae45c0e0e035555b88a08e94bea16ad26a466e697cb71f0bdab58b
+nonce 0:
+  c80abe929b24009281fb566a
+share 0:
+  001b04a008d8b389efbcd888be14658865955985135254f1890caf6f331b83da8cd94fd6d8d679dbc91a8998d3dc80bf
+  d3fb6b44
+ciphertext 0:
+  562be14e098030b92fb166e04ac2ac8f41c9060aebffad5b18cf88f26e1574ddeacfbb3a1ca1a5a06cfa24908a711df8
+  e444b6e029b62f0c3f12803b66db9695bb6879b3
+operator secret key 1:
+  000657f7e9628a44494e374c149eab29a69e5fd4fa9f3660a5ab4d297c0d71a73f2ce4c8d6a90093ef3affe5065a571b
+  93ffa382
+operator public key 1:
+  afb6f35c0f1a39d12cfc885668825b15bf29632267d949e8de3ad3c08a393142fe53209e3b034fd80dfae0c5dd4c6b45
+  55d09598e024ca9a293ede484bd1796102d6620f529b2f482f08f7ecd4b07ac3b46ead9f9b30af0960bcfede10f22fe3
+  ba64956e5b3983eca9349b0be201ff9dcdeec7bb05b890b5289e053de3ce3fcb0728a0e526d0882d4aa8a1a3c004376b
+  43141e871ab0c97af6f4980620f6fa1b42ed59acc95bf0d8577bc93af303065ccbdd84b22fb75064d1a7ea9c414edd26
+  06bd57bf542ec33de34230f9d4ea9d48b19d9368ef05c0e3aa1dbfe784a9eae463a8b14d2c0bef5311f93b1c8afe178a
+  8d01b74980e829a1271fc97aaa818536
+shared point 1:
+  af15977beb8daea09223dfe8d7527d8ae4ac0d6219e15e1502e761e5afb3a73b7e571c85ec7bcd5a8a8b84306a14e663
+  b54542483d63f59af978ca852da27e70038e1bb06544e6833e1de0d36ff4b5d75fa9271ed8752fcc4dfb5e0dd3de3f4a
+  676874d3d3256f09a2bb36c74a521c9fafe0382ffaa72153c77a006bff944ac4130cc766d34f158e36e318ab7d805484
+  ec4bf5affb4cc7495483205c50127c227d16f02e671cd4a749b5eaa0e36eef8ba0191df674293c0d824c0d37d52b92ab
+  03db14722351015055716badd5723290dcb9cffa50287f89067e74769e99932ebbd7cd481b789bf0790fd283439108bd
+  bc1262b3bcf3592e623ba21ffe776811
+AES-256 key 1:
+  9aade99da530b572de6cb7eaf4c65cbabf4946816df476ade53f7ef33f433f1a
+nonce 1:
+  e35b5ee1cffb38881560f20b
+share 1:
+  0049c6443ca2163ea8238e3fa687444f048cf48ddd083e08843c0220fc114c5076148b2f545c4b0432df200921be14f0
+  cfe19c6e
+ciphertext 1:
+  e16ba249d516bcaf69179f5c23ba1ef4ef0d68a1fe668128f2166390c647456f33a0c0bbae36a73159ee513a78439079
+  503bc6cbeae763687eb072ae58d31de5cf3c33f0
+SHA-256 of the encoded contributions:
+  17fc3853ddda712aca7314ee3e7b0e7de4a6e2ac2881855bc4f77da1a5d90ffa
+```
+
+The last value is that of the bytes from `ephemeral_pk` to the end of the second ciphertext, as in a contribution to a
+quorum of two members.
 
 Dash Core is to take its implementation of the curve from dashpay/base-sdk. Until Dash Core can consume base-sdk,
 it builds the stand-alone library dashpay/bls24 (dashpay/dash#8389), so that the code that uses the curve can be
