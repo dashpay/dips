@@ -531,9 +531,10 @@ ChainLock on its branch.
     rule for votes holds for BLS and ECDSA keys as for lattice keys. Two nodes that do not hold
     the same votes can still differ until the votes reach both. A masternode whose operator keys
     changed after it voted for a trigger votes again with the next block.
-  - A vote with a lattice signature of a masternode that has no lattice key for it, or one without
-    of a masternode that has, is dropped without penalty: it was signed a block before or after
-    the keys were registered. Any other signature that does not verify is penalised as before.
+  - A vote or a trigger with a lattice signature of a masternode that has no lattice key for it, or
+    one without of a masternode that has, is dropped without penalty: it was signed before the keys
+    were registered, or the receiver is a block behind. Any other signature that does not verify is
+    penalised as before.
     Only a trigger has the longer signature; another governance object with one is malformed.
   - A node keeps up to 10,000 votes on objects it does not know, of any kind of signature.
 - **`mnauth`.** A masternode with an operator lattice key appends `CompactSize || sig` over the
