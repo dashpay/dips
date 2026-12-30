@@ -69,14 +69,15 @@ and post-quantum addresses share it and are told apart by the type byte alone.
 
 ### Type bytes
 
-DIP-0018 assigns type bytes in a registry. This DIP uses the following; Dash Core's ranges are
-reserved in that registry by a separate amendment to DIP-0018:
+DIP-0018 assigns type bytes in a registry and reserves Dash Core's ranges in it. This DIP uses
+the following:
 
 | Type byte | Characters | Owner | Meaning |
 |---|---|---|---|
 | `0x00`, `0x10`, `0x80`, `0xb0`, `0xd8` | `q`, `z`, `s`, `k`, `m` | Platform | DIP-0018 |
 | `0x30` | `x` | Core | post-quantum output: the 32-byte root |
-| `0x31` to `0x7f` | | Core | reserved for later Core output types |
+| `0x31` to `0x37` | `x` | Core | reserved for later post-quantum output types |
+| `0x38` to `0x7f` | | Core | reserved for later Core output types |
 | `0xc0` to `0xc7` | `c` | Core | reserved for a Bech32m form of Core's ECDSA outputs |
 
 A Core decoder turns `0x30` with exactly 32 bytes of data into `OP_2 <root>`, and nothing else
