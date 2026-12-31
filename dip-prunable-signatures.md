@@ -800,9 +800,10 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   it connected with its witnesses, so with its witnesses checked. A lock therefore shows that
   a valid copy exists; it does not say which.
 - A node that has a lock and no valid copy of the transaction keeps the lock, as today, and
-  asks for the transaction by its txid, with the flag: of the peers that it knows to have the
-  transaction, and where it knows of none, of the peer that sent the lock and of up to four
-  outbound peers of 70300 or later.
+  asks for the transaction by its txid, with the flag: first of the peers that it knows to have
+  the transaction, then of the peer that sent the lock and of up to four outbound peers that
+  relay by wtxid. It asks the latter too where it knows of a peer that has the transaction,
+  since that peer may have only a copy that the node refuses.
 - A copy of a transaction for which a lock waits is taken although its wtxid was refused
   before: the refusal may have been a conflict in the mempool, which the lock settles.
 - A copy that a node refused, for its witnesses or for lacking them, changes nothing about the
