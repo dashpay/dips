@@ -195,8 +195,11 @@ lets either sign: the ECDSA leaf is cheap.
 
 - After `pqai` activation, paying to the new output is standard. Spending it is standard if the
   witness is within the relay limits of the prunable signatures DIP (25 000 bytes, and its density of ECDSA
-  checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. Before
-  activation paying to it and spending it are not standard.
+  checks), the leaf version is `0xd0` and the leaf script contains no `OP_SUCCESSx`. As in other
+  scripts, a leaf script that runs `OP_NOP1` or `OP_NOP4` to `OP_NOP10`, or that reads a number
+  which is not minimally encoded, is not standard either. Before activation paying to it and
+  spending it are not standard; a payment or a spend in the mempool leaves it when the chain is
+  reorganised to a block after which `pqai` is not active.
 - The dust threshold assumes a spend of 371 virtual bytes (41 bytes and a witness of 5275 at the
   witness discount of 16): 1242 duffs at the default rate (P2PKH: 546).
 - A spend refused only for an upgrade hook does not get the relaying peer punished.
