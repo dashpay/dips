@@ -629,6 +629,8 @@ witnesses to have a tip at all, and would save nothing.
 - A witness larger than 25,000 bytes is not relayed (`bad-witness-nonstandard`).
 - An input with a witness is not relayed if its leaf verified more ECDSA signatures than one per
   168 units of `(300 + size of ser(w))`, the density of the densest standard input today.
+- A transaction with more than 4,000 signature operations is not relayed, as today; those of
+  its witnesses count.
 - A transaction with a witness that arrives before witnesses are active for the block after
   the tip is refused (`no-witness-yet`): the sender's tip may be a block ahead.
 - **Penalty.** A transaction that is refused for a mandatory script failure of its witness is
