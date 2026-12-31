@@ -848,17 +848,18 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   one is taken whose scripts pass a sanity check that needs no other data (every opcode
   decodes, and no script is longer than 10,000 bytes), and the extended form where both or
   neither pass.
-- **`submitblock`** and a block proposal take a block in the base form, so the body of a
-  request stays within today's limit. The node collects the witnesses as for a block from a
-  peer, and has them in its mempool for the transactions of its own template. A block with a
-  transaction whose witness the node does not hold is not connected before the node has it
-  (rule 1 of [Who needs them](#who-needs-them)), so a miner gives its node every transaction
-  that it adds to a template before it submits the block.
+- **`submitblock`** and a block proposal take a block with the witnesses of its transactions
+  or without any. Witnesses that come with a block have to be the ones it commits to;
+  otherwise the block is refused as `bad-witness-merkle-match`, which says nothing about the
+  block itself. For a block without the witnesses it commits to, the node uses those of its
+  mempool. Where it does not have them it answers `unknown-witnesses`, and the block is not
+  connected before the node has them (rule 1 of [Who needs them](#who-needs-them)). A block
+  that is larger with its witnesses than a request may be is submitted without them.
 - **`getblocktemplate`** includes transactions with witnesses only for a client that sends the
-  deployment's rule name. `data` is the base form and `txid` the txid. `hash` is the wtxid for
+  deployment's rule name. `data` has the witness and `txid` is the txid. `hash` is the wtxid for
   a client that sends the rule name, and the txid, as before, for any other, which builds the
-  block's merkle root from it. Each transaction has its `weight`, which `data` does not show. A
-  template that has such a transaction lists the rule with a leading `!`, as one that a client
+  block's merkle root from it. Each transaction has its `weight`. A template that has a
+  transaction with a witness lists the rule with a leading `!`, as one that a client
   has to know to use the template. The coinbase payload of the template has
   `merkleRootWitnesses` for the template's transactions; a client that changes the transactions
   computes it again from the wtxid of each, and `blockSizeCounted` from the `weight` of each.
@@ -929,8 +930,9 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
   applies this exception) and in the signature itself, which the post-quantum outputs DIP
   defines. BIP 174's fields for a witness input apply unchanged.
 - **Miners and pools** read `merkleRootWitnesses` in the coinbase payload of a template; no
-  coinbase output carries a commitment, and there is no reserved value. Templates and
-  submitted blocks are in the base form, as today; the witnesses stay in the node.
+  coinbase output carries a commitment, and there is no reserved value. A template gives
+  transactions with their witnesses. A pool submits a block with them, or without, as today,
+  to a node that has them in its mempool.
 - **Light clients** ask without the flag and get the base form. A client that announces
   protocol version 70300 and does not send `wtxidrelay` is announced transactions by txid.
 - **Software that reads RPC, REST or ZMQ** reads blocks as before: a serialized block does not
