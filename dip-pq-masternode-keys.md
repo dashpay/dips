@@ -300,8 +300,9 @@ leads to, and the entry's bytes and hash do not change.
 
 One case differs. The state of an EvoNode is raised to version 3 by a `ProUpServTx` only, because
 its Platform addresses have to be spelled out. A `ProUpRegTx` of version 3 is refused before
-that. A `ProUpRegTx` of version 4 that has one payout and repeats the operator key is accepted and
-leaves the state at its version, so that the owner's keys do not wait for the operator.
+that while the state has an address. A `ProUpRegTx` of version 4 that has one payout and repeats
+the operator key is accepted and leaves the state at its version, with or without an address, so
+that the owner's keys do not wait for the operator.
 
 ### Mempool
 
@@ -309,8 +310,9 @@ This is a policy of nodes and not a rule for blocks. Two updates of the owner, o
 operator, do not wait together if one of them sets keys. An update of the owner and one of the
 operator wait together, unless both name the same key. A `ProUpServTx` that sets keys is not
 taken while an update waits that changes the operator's keys. The reverse is taken, and a miner
-puts the `ProUpServTx` first, which is the one valid order. So nobody who holds an operator key
-can keep the owner's update out.
+puts the `ProUpServTx` first, which is the one valid order. So a waiting `ProUpServTx` that names
+another key does not keep the owner's update out. As for the BLS12-381 key alone, only one change
+of the operator's keys waits at a time, and a `ProUpRevTx` counts as one.
 
 ## The predefined withdrawal address
 
