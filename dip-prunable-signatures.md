@@ -515,8 +515,9 @@ or not they checked that field.
   record for a block. The header of a record has, for each transaction that has a witness, the
   wtxid and the size and a checksum of its entry. So the list of wtxids, or single entries, can
   be read without the rest and without the block. Stored witnesses that fail the check when
-  they are read are damage to that file: the node drops the record and asks peers for the
-  witnesses again. The block file is not involved.
+  a block is connected with them are damage to that file: the node drops the record and asks
+  peers for the witnesses again. The block file is not involved. What it cannot read for a peer
+  it answers as if it did not have it.
 - **Dropping.** Witnesses are dropped on their own, by the depth of their block, and never
   those of the last 288 blocks of the node's chain. Dash Core keeps the witnesses of 288 blocks
   unless it is told to keep more, or all. Dropping the witnesses of a block does not touch the
@@ -829,10 +830,12 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   and their `size` is the total size; mempool entries show `wtxid`. `getblockstats` gives its
   fee rates by `vsize`. The ZMQ topics `hashtx` and `hashtxlock` carry txids. This is so on
   every chain; where no transaction has a witness the new fields say what the old ones do.
-- **A serialized block is in the base form**, wherever an interface gives one: the hex and
-  the binary of RPC and REST, and the ZMQ topics `rawblock`, `rawchainlock` and
-  `rawchainlocksig`. These are byte for byte what they are without this DIP, and software
-  that reads blocks from them needs no change.
+- **A serialized block is given with its witnesses**: the hex and the binary of RPC and REST, and the
+  ZMQ topics `rawblock`, `rawchainlock` and `rawchainlocksig`. Each of its transactions is in the
+  form that it has as a serialized transaction, so a block without witnesses is byte for byte what it
+  is without this DIP. A block whose witnesses the node does not have is given in the base form. A
+  parser of `rawchainlocksig` has to read the extended form to find the ChainLock that follows the
+  block. Between nodes a `block` message stays in the base form.
 - **A serialized transaction is given with its witnesses**: the hex and the binary of RPC and
   REST, and the ZMQ topics `rawtx`, `rawtxlock`, `rawtxlocksig` and
   `rawinstantsenddoublespend`. There is no option for the base form. A transaction without a
@@ -840,11 +843,15 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   `rawtxlocksig` has to read the extended form to find the lock that follows the transaction.
   A transaction in a block whose witnesses the node does not have is given in the base form;
   it is then a copy that lacks its witness (see [Witness inputs](#witness-inputs)).
+  `rawinstantsenddoublespend` gives a locked transaction that is already in a block in the base
+  form.
 - **A decoded block** shows its transactions as decoded transactions, with `txinwitness`,
   `hash`, `vsize` and `weight` where the node has the block's witnesses, and as the block has
-  them where it does not. `getblock` gives `size`, the size of the block as it is sent, as
-  today, and `weight` where the node has the witnesses; a block without `weight` is one whose
-  witnesses the node does not have. `getblockstats` needs the witnesses of the block.
+  them where it does not. `getblock` gives `strippedsize`, the size of the block as it is sent
+  between nodes, and `size`, the size of the block as `getblock` serializes it, with the witnesses
+  that the node has. It gives `weight` only where the node has the witnesses of the block; for a block
+  without `weight`, `size` equals `strippedsize`. `getblockstats` needs the witnesses of the block for
+  sizes and fee rates, and not for its other values.
 - A caller gives a transaction with its witnesses. Hex is read as the extended form and as
   the base form, and a reading counts where it uses up the whole input. Where both count, the
   one is taken whose scripts pass a sanity check that needs no other data (every opcode
@@ -937,11 +944,12 @@ ML-DSA. Its ML-DSA-65 keys are key type 5 of the Dash hardened derivation tree, 
   to a node that has them in its mempool.
 - **Light clients** ask without the flag and get the base form. A client that announces
   protocol version 70300 and does not send `wtxidrelay` is announced transactions by txid.
-- **Software that reads RPC, REST or ZMQ** reads blocks as before: a serialized block does not
-  change. Where it reads serialized transactions it has to read the extended form before the
-  deployment is active on its network: a parser that does not know it takes the marker for an
-  input count of zero and misreads what follows. The decoded forms of RPC and REST need no
-  parser.
+- **Software that reads RPC, REST or ZMQ** and parses serialized transactions or blocks has to read
+  the extended form before the deployment is active on its network: a parser that does not know it
+  takes the marker for an input count of zero and misreads what follows. Before that, and for
+  transactions and blocks without witnesses after it, nothing changes. The decoded forms of RPC and
+  REST need no parser; the `size` of a block includes its witnesses, and `strippedsize` is the size
+  without them.
 - **Platform** reads txids, outputs and asset lock proofs, none of which changes. The
   transaction of an asset lock proof may be given in the base form.
 
