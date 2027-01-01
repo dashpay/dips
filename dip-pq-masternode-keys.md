@@ -110,7 +110,6 @@ None of these is an option.
 |---|---|---|
 | `ownerKeyId`, `votingKeyId`, `operatorKeyId` | 32 each | zero: none |
 | `withdrawalScript` | CompactSize + n | empty: no address |
-| `classicalAuthHeight` | int32 | last block in which an owner or operator key was set or removed with no lattice key of the masternode signing; -1 never |
 | `operatorKeyHeight` | int32 | block that set the current `operatorKeyId`; -1 none |
 | `quorumExcluded` | bool | from `S_q`: the masternode lacks a key of its full set |
 | `bls24OperatorKey` | CompactSize + 0 or 256 | the key itself (no table) |
@@ -122,11 +121,6 @@ bit `0x800000`, written whole. `withdrawalScript` and `lockSetHeight` are both s
 unset; a state that has one without the other is refused when read. The ML-DSA public keys are
 kept in a table by identifier and travel in the snapshot. The full set is owner, voting
 and operator, or operator alone for a shared masternode. Role 4 is not part of it.
-
-No rule of this specification reads `classicalAuthHeight`. It is recorded because the list does
-not keep the history it sums up, for a rule that fixes a set of signers at a height and has to
-know which masternodes had an owner or operator key set or removed without a lattice signature
-after that height.
 
 ## Transactions
 
@@ -295,8 +289,9 @@ is also invalid behind one that gave the masternode another BLS12-381 key (`bad-
 ### Version of the masternode list
 
 The version of a masternode's state is also the version of its entry in the simplified
-masternode list. Version 4 adds nothing to that entry, so it leads to the state that version 3
-leads to, and the entry's bytes and hash do not change.
+masternode list. No state has version 4: a transaction of version 4 leads to the version that
+version 3 leads to. What the entry says of the new keys is under
+[Simplified masternode list](#simplified-masternode-list).
 
 One case differs. The state of an EvoNode is raised to version 3 by a `ProUpServTx` only, because
 its Platform addresses have to be spelled out. A `ProUpRegTx` of version 3 is refused before
@@ -313,6 +308,37 @@ taken while an update waits that changes the operator's keys. The reverse is tak
 puts the `ProUpServTx` first, which is the one valid order. So a waiting `ProUpServTx` that names
 another key does not keep the owner's update out. As for the BLS12-381 key alone, only one change
 of the operator's keys waits at a time, and a `ProUpRevTx` counts as one.
+
+## Simplified masternode list
+
+Light clients check votes with the keys of the simplified masternode list (DIP-0004). The entry of
+a masternode that has a `votingKeyId` or an `operatorKeyId` therefore has it too. An entry may have
+these fields, in this order:
+
+| Bit of `extFlags` | Field | Size | Present |
+|---|---|---|---|
+| 0 (`0x01`) | `pubKeyOperatorBls24` | 256 | see the BLS24-509 quorums DIP |
+| 1 (`0x02`) | `votingKeyId` | 32 | the masternode has a voting lattice key |
+| 2 (`0x04`) | `operatorKeyId` | 32 | the masternode has an operator lattice key |
+
+- **In the hash** that goes into `merkleRootMNList`, one byte `extFlags` and then the fields follow
+  the last field of DIP-0004's entry. An entry with none of the fields has no such byte: its hash is
+  as before, so nothing changes until a masternode has a key.
+- **In a message** the same bytes follow the same field, and bit 14 (`0x4000`) of the entry's
+  `nVersion` says so. Without that bit, `nVersion` is the version. A reader refuses an entry whose
+  `extFlags` is zero or has a bit it does not know.
+- They are sent to peers of protocol version 70300 or higher. An older peer gets the entry without
+  them. The root it computes is then not the one in the coinbase, so it has to be updated. It has to
+  be for the coinbase payload of `pqai` in any case.
+- The owner key is not in the entry, as `keyIDOwner` is not. Identifiers and not keys are, because
+  two keys of 3,000 masternodes would take 11.7 MB and two identifiers take 0.2 MB.
+
+**Public keys.** A light client asks for the keys of the identifiers with `getmnkeys`, a vector of
+1 to 100 identifiers. The answer `mnkeys` is a vector with a byte string
+`algorithm id (1) || CompactSize(len) || public key` for each identifier the node knows, in the
+order of the request. SHA256d of such a string is the identifier, so the client needs no other proof.
+Both messages are for peers of protocol version 70300 or higher. A request for more than 100
+or for none scores 100.
 
 ## The predefined withdrawal address
 
@@ -589,8 +615,9 @@ before a proof is checked for it.
   `NEVER_ACTIVE` until its dates are set.
 - **Stored format.** A data directory of a node with this code differs only in states that
   carry `pq`.
-- **Clients.** Platform and light clients see no new field in the simplified list.
-  `protx info`, `list` and `listdiff` show `state.pq`.
+- **Clients.** A light client, and any other program that parses or hashes entries of the simplified
+  list, has to know the new fields of its entry before the first masternode registers a key.
+  `protx diff` shows them, and `protx info`, `list` and `listdiff` show `state.pq`.
 - **Wallets and hardware.** Wallets sign the consent text with `signmessage`. A hardware wallet
   that shows only a hash requires the user to compute it on a second machine.
 - **Open before mainnet.**
@@ -661,7 +688,19 @@ this text with the Python standard library alone, except for the BLS24-509 publi
   | New fields of the largest `ProRegTx` | 21,397 |
   | New fields of the largest `ProUpServTx` | 5,596 |
   | New field of the largest `ProUpRevTx` | 5,267 |
-  | `pq` of a state without an address or a role 4 key | 111 |
+  | `pq` of a state without an address or a role 4 key | 107 |
+
+- **Entry of the simplified list:** version 2, a regular masternode, with `proRegTxHash` `0102…1f20`,
+  `confirmedHash` `2122…3f40`, the address 1.2.3.4:9999, `pubKeyOperator` 48 bytes `44`,
+  `keyIDVoting` 20 bytes `33` and `isValid` true. The identifiers are 32 bytes `55` (voting) and 32
+  bytes `66` (operator).
+
+  | `extFlags` | Hash |
+  |---|---|
+  | no such byte | `13d12fb61206e757579aea044638f1b5456202f0abb1634d54d144fcda69c18c` |
+  | `02` | `78c90056bdc1619edb14d70537d19de51ad93a7c2fa9b82b8bc4a95e8ab596ee` |
+  | `04` | `55f27654f85ebbc3ebae1946ec4888c09e19d8cd4adefa4d8ffe95b8aee6fb5c` |
+  | `06` | `4c23383d0a0e4b11f6dcf4983ca764a4c03fe7d7fd8d05123cd55524e401334f` |
 
 - **Consent signature** (regtest): the collateral key is the secret `01` repeated 32 times
   (compressed, address `yXQsTFfMUkAa7j9TeKQXn8woS8umNDzGPn`); it signs, with the message prefix

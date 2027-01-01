@@ -87,6 +87,18 @@ G = (0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798,
      0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8)
 
 
+def list_entry(ext_flags):
+    address = bytes(10) + b"\xff\xff" + bytes([1, 2, 3, 4]) + (9999).to_bytes(2, "big")
+    fields = seq(0x01) + seq(0x21) + address + bytes([0x44]) * 48 + bytes([0x33]) * 20 + b"\x01" + le(0, 2)
+    if ext_flags:
+        fields += le(ext_flags, 1)
+    if ext_flags & 2:
+        fields += bytes([0x55]) * 32
+    if ext_flags & 4:
+        fields += bytes([0x66]) * 32
+    return fields
+
+
 def add(a, b):
     if a is None:
         return b
@@ -189,7 +201,12 @@ def main():
     print("  new fields of the largest ProRegTx:", all_keys + len(SIGNATURE))
     print("  new fields of the largest ProUpServTx:", len(key_list(ALL_KEYS[2:])) + len(NO_SIGNATURE))
     print("  new field of the largest ProUpRevTx:", len(SIGNATURE))
-    print("  pq of a state without an address or a role 4 key:", 3 * 32 + 1 + 4 + 4 + 1 + 1 + 4)
+    print("  pq of a state without an address or a role 4 key:", 3 * 32 + 1 + 4 + 1 + 1 + 4)
+
+    print("Entries of the simplified masternode list")
+    for ext_flags in (0, 2, 4, 6):
+        print(f"  extFlags {ext_flags}:", sha256d(list_entry(ext_flags)).hex())
+    print()
 
     print("Consent signatures")
     root = seq(0x40)
