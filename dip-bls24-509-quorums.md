@@ -353,11 +353,10 @@ is version 5 (the block-size state and the witness root of `pqai`) followed, fla
 
 From block `A` the entry of a masternode that holds an operator key on BLS24-509 carries it:
 
-- In a message, bit 14 (`0x4000`) of `nVersion` says that `pubKeyOperatorBls24` (256 bytes, the key of role 4)
-  follows `platformNodeID`, before any optional field with a higher bit. Sent only to peers of the protocol
-  version that knows it.
-- In the hash, an entry with an optional field appends one byte `extFlags` (bit 0: the BLS24-509 key) and then the
-  optional fields in ascending bit order. An entry with none hashes as before.
+- It is `pubKeyOperatorBls24` (256 bytes, the key of role 4), the optional field of bit 0 (`0x01`) of
+  `extFlags`. Post-Quantum Masternode Keys, "Simplified masternode list", defines that byte, its place in
+  the hash and in a message, and the other fields behind it. An entry with no optional field hashes as before.
+- It is sent only to peers of the protocol version that knows this bit.
 - A client computes the members of a quorum of this curve from the entries alone (selectable, confirmed, with a key)
   and checks `membersSig` with the sum of the signers' keys.
 
