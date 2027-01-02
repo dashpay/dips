@@ -44,7 +44,7 @@ exists:
   about the validity or relay of such outputs follows from that.
 - **A wallet does not pay to the address** until the deployment is active for the next block
   (below); on a network that does not schedule it, never.
-- **Indexes** file an output under its address only from the first block for which the
+- **Indexes** file an output under its address by the form of its script, whether or not the
   deployment is active (below).
 
 ## Specification
@@ -141,52 +141,29 @@ This DIP adds type 3, whose records hold 32 bytes where the existing types hold 
 | 0 | anything else (spent index only) | 20, zero |
 | 1 | P2PKH; P2PK (the key's HASH160) | 20 |
 | 2 | P2SH | 20 |
-| **3** | **`OP_2 <32 bytes>`, from the activation height** | **32: the root** |
+| **3** | **`OP_2 <32 bytes>`** | **32: the root** |
 
 | Record | Key | Value |
 |---|---|---|
 | history (`'a'`) | type (1), bytes (20 or 32), height (4, big-endian), position in block (4, big-endian), txid (32), input or output index (4, little-endian), spent (1) | amount (8) |
 | unspent (`'u'`) | type (1), bytes (20 or 32), txid (32), output index (4) | amount, script, height |
 | spent (`'p'`, spent index) | txid (32), output index (4) | spending txid (32), input index (4), height (4), amount (8), type (1), bytes (20 or 32) |
-| marker (`'Q'`, both indexes, scheduled chains only) | `'Q'` | `01` |
 
 A record of type 0, 1 or 2 is byte for byte what it was before this DIP. Type 3 keys sort after
 all type 1 and 2 keys; a reader that knows only 20-byte types stops at them.
 
-**Which outputs are type 3.** An `OP_2 <32 bytes>` output is filed under its address when the
-block that holds it is one for which post-quantum outputs are active. A spend is filed under the
-address when the coin it spends is from such a block (its height, from the undo data, is at or
-above the activation height). An output of that form in an earlier block is under no address,
-and so is its spend. What an index holds is thus a function of the chain alone, however and
-whenever it is built. The mempool's copy applies the rule for the next block when a transaction
-enters; a spend of a coin of the mempool is filed under the address exactly when that coin's
-output was. So the mempool never lists a spend without its payment, but a payment that entered
-before activation and is still waiting when the outputs become active is listed by neither the
-mempool nor, until it is mined, a block (only reachable where non-standard transactions are
-relayed, as on regtest).
+**Which outputs are type 3.** Every `OP_2 <32 bytes>` output, as RPC shows its address on every
+network. Whether the deployment is active makes no difference, for blocks or for the mempool: what
+an index holds is a function of the chain alone. An output of that form from before activation is
+listed as well, although anyone can spend it until then.
 
-**An existing index.**
+**An existing index** is kept. It lacks the type 3 records of the blocks that a node without this
+DIP indexed: payments, and spends where that node ran again after a downgrade. Such payments are
+from before activation, when they are not relayed. Until a rebuild with `-reindex` the balance and
+the unspent outputs of their addresses can be wrong.
 
-- On a chain where the deployment is never active, nothing is written or read that was not before:
-  no marker, no new work per block or transaction.
-- On a chain that schedules it, a start that files type 3 records writes the marker, before the
-  index syncs, unless it is there already. A start without the marker resumes the index only if
-  post-quantum outputs are not active for the block the index resumes from (its last block), or
-  where the index is new: an index kept from a node that did not file type 3 holds every record
-  it needs if it ends before activation, so a node upgraded before activation needs no rebuild.
-  Otherwise, and where the node cannot tell whether they are active there, the node stops with
-  "`<index>`: this index lacks the post-quantum addresses of blocks it holds. Please restart with
-  -reindex to rebuild it."
-- The marker says only that a node which files type 3 records kept the index from then on. An
-  index that a node without this DIP advances or takes back past activation after the marker was
-  written (a downgrade) can lack type 3 records, or hold some for blocks no longer in the chain,
-  without notice; rebuild it after such a downgrade.
-
-Taking a block back removes its records by the rule that filed them, so reorganisations remove
-and restore type 3 records alike. Where the deployment activates by masternode signals, filing or
-taking back a block reads the signals the node kept for its parent; a node that lacks them stops
-the index with an error, and a rebuild is needed. `-reindex` rebuilds the indexes. Neither index
-runs on a pruned node, as before.
+Taking a block back removes its type 3 records like the others. Neither index runs on a pruned
+node, as before.
 
 ### RPC
 
@@ -203,14 +180,14 @@ runs on a pruned node, as before.
   script. Nodes with and without this DIP share a network.
 - **Nodes where the deployment is never active:** RPC results show the address of an output
   `OP_2 <32 bytes>`, and `validateaddress` and the other RPCs that take an address accept the
-  string; a wallet does not pay to it, and the indexes read and write exactly the records they
-  did. Other strings that a node without this DIP refuses are still refused, some with a more
+  string; a wallet does not pay to it, and the indexes file such an output under its address.
+  Records of other outputs are what they were. Other strings that a node without this DIP refuses are still refused, some with a more
   specific error: a string with a Core type byte gets the reason from the table above, and a valid
   bech32 string under another prefix gets rule 2's message, where a node without this DIP says
   "Invalid or unsupported Bech32m or Base58 encoding." Platform addresses get the messages they
   got.
-- **Existing indexes** keep working without a reindex, unless they were written past the
-  activation by a node that did not index the outputs (above).
+- **Existing indexes** keep working without a reindex. Only records of post-quantum outputs in
+  blocks that a node without this DIP indexed are missing from them (above).
 - **Wallets** keep labels, purposes, avoid-reuse marks, receive requests and `addr()` descriptors
   under the address text. A version without this DIP decodes none of them: it loads a legacy
   wallet that names the address in its address book, with an entry that has no address, and
