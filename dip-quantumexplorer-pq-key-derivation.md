@@ -20,9 +20,9 @@
 1. [Specification](#specification)
    1. [Overview](#overview)
    1. [Key Type Level](#key-type-level)
-   1. [The Hardened Tree](#the-hardened-tree)
-   1. [Key Material](#key-material)
-   1. [Hardened Tree Paths](#hardened-tree-paths)
+   1. [The Post-Quantum Tree](#the-post-quantum-tree)
+   1. [Key Generation](#key-generation)
+   1. [Post-Quantum Tree Paths](#post-quantum-tree-paths)
    1. [DashPay Receiving Addresses](#dashpay-receiving-addresses)
    1. [The P-384 Tree](#the-p-384-tree)
    1. [P-384 Tree Paths](#p-384-tree-paths)
@@ -38,14 +38,14 @@
 
 ## Abstract
 
-This DIP defines how a wallet derives the Dash Platform keys that BIP32 cannot derive, so that every wallet recovers the same keys from one mnemonic.
+This DIP defines how a wallet derives the Dash keys that BIP32 cannot derive, so that every wallet recovers the same keys from one mnemonic.
 
 It adds two derivation trees next to the existing BIP32 tree. All three start from the same BIP39 seed:
 
-* The **hardened tree** derives ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024 and SLH-DSA-SHA2-128s keys, the composite of ML-DSA-65 and ECDSA P-384, and the composite of ML-KEM-768 and ECDH P-384. It has hardened children only and no extended public keys.
-* The **P-384 tree** derives ECDSA keys on the NIST P-384 curve. It is BIP32 moved to P-384 with a wider hash output, so it has extended public keys and public derivation.
+* The **post-quantum tree** follows [SLIP-0027](https://github.com/satoshilabs/slips/blob/master/slip-0027.md), the standard of the wider ecosystem for schemes without public derivation. It derives ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024 and SLH-DSA-SHA2-128s keys. This DIP defines the paths that Dash uses in it, and extends it with the composite of ML-DSA-65 and ECDSA P-384 and the composite of ML-KEM-768 and ECDH P-384, which SLIP-0027 does not list.
+* The **P-384 tree** derives ECDSA keys on the NIST P-384 curve. It is BIP32 moved to P-384 with a wider hash output, so it has extended public keys and public derivation. SLIP-0027 has no such keys.
 
-The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md), [DIP-15](dip-0015.md) and [DIP-17](dip-0017.md). The key type level of a path is the key type number of Dash Platform. Existing secp256k1 and BLS derivation does not change.
+The paths reuse the feature levels of [DIP-9](dip-0009.md), [DIP-13](dip-0013.md), [DIP-15](dip-0015.md) and [DIP-17](dip-0017.md). Existing secp256k1 and BLS derivation does not change.
 
 This DIP also defines the post-quantum addresses that a DashPay user gives to a contact.
 
@@ -59,13 +59,15 @@ BIP32 cannot fill the gap:
 * An ML-DSA, ML-KEM or SLH-DSA key pair is generated from a seed. There is no known way to derive the public key of a child from the public key of its parent, so public derivation and extended public keys are not available for these schemes.
 * [SLIP-0010](https://github.com/satoshilabs/slips/blob/master/slip-0010.md) extends BIP32 to NIST P-256, Ed25519 and Curve25519. It does not define P-384.
 
-This DIP therefore defines a hardened-only tree for the keys that are generated from a seed, in the way SLIP-0010 derives Ed25519 keys, and a BIP32-style tree for P-384, where public derivation is possible and useful: a watch-only wallet can derive P-384 Platform addresses, and a DashPay contact can derive payment addresses from an extended public key.
+For the keys that are generated from a seed, SLIP-0027 is the common answer: it derives the inputs of the key generation of each scheme as [SLIP-0021](https://github.com/satoshilabs/slips/blob/master/slip-0021.md) secret keys, and leaves the path to the specification of the application. A wallet that supports several coins, or a hardware wallet, then needs one derivation for all of them. This DIP is the specification of the application for Dash. Where SLIP-0027 has no answer, it adds its own: labels for the two composites, and a BIP32-style tree for P-384, where public derivation is possible and useful: a watch-only wallet can derive P-384 Platform addresses, and a DashPay contact can derive payment addresses from an extended public key.
 
 ## Prior Work
 
 * [BIP-0032: Hierarchical Deterministic Wallets](https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki)
 * [BIP-0039: Mnemonic code for generating deterministic keys](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
 * [SLIP-0010: Universal private key derivation from master private key](https://github.com/satoshilabs/slips/blob/master/slip-0010.md)
+* [SLIP-0021: Hierarchical derivation of secret keys](https://github.com/satoshilabs/slips/blob/master/slip-0021.md)
+* [SLIP-0027: Hierarchical key generation without public derivation](https://github.com/satoshilabs/slips/blob/master/slip-0027.md)
 * [DIP-0009: Feature Derivation Paths](dip-0009.md)
 * [DIP-0013: Identities in Hierarchical Deterministic Wallets](dip-0013.md)
 * [DIP-0014: Extended Key Derivation using 256-Bit Unsigned Integers](dip-0014.md)
@@ -75,7 +77,6 @@ This DIP therefore defines a hardened-only tree for the keys that are generated 
 * [FIPS 204: Module-Lattice-Based Digital Signature Standard](https://doi.org/10.6028/NIST.FIPS.204)
 * [FIPS 205: Stateless Hash-Based Digital Signature Standard](https://doi.org/10.6028/NIST.FIPS.205)
 * [FIPS 186-5: Digital Signature Standard](https://doi.org/10.6028/NIST.FIPS.186-5)
-* [RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF)](https://www.rfc-editor.org/rfc/rfc5869)
 * [RFC 10073: Composite Module-Lattice-Based Digital Signature Algorithm (ML-DSA) for Use in X.509 Public Key Infrastructure](https://www.rfc-editor.org/rfc/rfc10073)
 * [draft-ietf-lamps-pq-composite-kem: Composite ML-KEM for use in X.509 Public Key Infrastructure](https://datatracker.ietf.org/doc/draft-ietf-lamps-pq-composite-kem/)
 
@@ -92,10 +93,10 @@ The key words "MUST", "MUST NOT", "SHOULD", "SHOULD NOT" and "MAY" are to be int
 * `G` is the base point of NIST P-384 (secp384r1) and `n` is its order.
 * `serP(K)` is the 49-byte compressed SEC 1 encoding of the P-384 point `K`: one byte, `0x02` if the y coordinate is even and `0x03` if it is odd, followed by the 48-byte x coordinate.
 * `HMAC-SHA512(Key, Data)` is HMAC ([RFC 2104](https://www.rfc-editor.org/rfc/rfc2104)) with SHA-512. Its output is 64 bytes.
-* `HKDF-SHA256(salt, IKM, info, L)` is HKDF-Extract followed by HKDF-Expand ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) with SHA-256, returning `L` bytes. This DIP always uses an empty salt, which RFC 5869 treats as 32 zero bytes.
-* In a path, `i'` is a hardened child and `i` without an apostrophe is a non-hardened child.
-* A **32-bit level** takes an index `i` with `0 ≤ i < 2^31`. A **256-bit level** takes a 32-byte value, such as an identity identifier. The bytes of the identifier are used as they are, so they are the `ser256` form of the index. Each path in this DIP states which of its levels are 256-bit levels.
-* `coin_type'` is `5'` on mainnet and `1'` on every other network (testnet, devnet and regtest), as in DIP-17.
+* `m / "a" / b / "c"` is a path of labels in the post-quantum tree. A string in double quotes is the label itself. A name without quotes is a level that takes a value, encoded as [The Post-Quantum Tree](#the-post-quantum-tree) says.
+* In a path of the P-384 tree or of BIP32, `i'` is a hardened child and `i` without an apostrophe is a non-hardened child.
+* In the P-384 tree, a **32-bit level** takes an index `i` with `0 ≤ i < 2^31`. A **256-bit level** takes a 32-byte value, such as an identity identifier. The bytes of the identifier are used as they are, so they are the `ser256` form of the index. Each path in this DIP states which of its levels are 256-bit levels.
+* `coin_type` is `5` on mainnet and `1` on every other network (testnet, devnet and regtest), as in DIP-17.
 
 ## Specification
 
@@ -105,192 +106,153 @@ A wallet that follows this DIP has three derivation trees. Each starts from the 
 
 | Tree | Master HMAC key | Key types | Children | Extended public keys |
 | ---- | --------------- | --------- | -------- | -------------------- |
-| BIP32 (existing, unchanged) | `"Bitcoin seed"` | ECDSA secp256k1 | hardened and non-hardened | yes |
-| Hardened tree | `"PQ seed"` | ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ML-DSA-65 with ECDSA P-384, ML-KEM-768 with ECDH P-384 | hardened only | no |
-| P-384 tree | `"Dash P-384 seed"` | ECDSA P-384 | hardened and non-hardened | yes |
+| BIP32 (existing, unchanged) | `"Bitcoin seed"` | ECDSA secp256k1 | numbered, hardened and non-hardened | yes |
+| Post-quantum tree (SLIP-0021) | `"Symmetric key seed"` | ML-DSA-44, ML-DSA-65, ML-KEM-768, ML-KEM-1024, SLH-DSA-SHA2-128s, ML-DSA-65 with ECDSA P-384, ML-KEM-768 with ECDH P-384 | named by labels | no |
+| P-384 tree | `"Dash P-384 seed"` | ECDSA P-384 | numbered, hardened and non-hardened | yes |
 
-A path names a node of one tree. The same sequence of numbers in two trees names two unrelated nodes. The key type level of a path decides which tree the path belongs to. The existing derivations of other key types, such as BLS12-381, are not shown in the table and do not change.
+A path names a node of one tree. The existing derivations of other key types, such as BLS12-381, are not shown in the table and do not change.
 
 ### Key Type Level
 
-The key type level of a path is hardened and equals the key type number of Dash Platform. DIP-13 already numbers ECDSA secp256k1 `0'` and BLS12-381 `1'` this way.
+Platform keys have a level for the key type in their path. Its value is the key type number of Dash Platform. DIP-13 already numbers ECDSA secp256k1 `0` and BLS12-381 `1` this way. In the BIP32 tree and the P-384 tree this level is hardened.
 
-| Key type level | Platform key type | Scheme | Tree |
-| -------------- | ----------------- | ------ | ---- |
-| `0'` | `ECDSA_SECP256K1` | ECDSA on secp256k1 | BIP32, as before |
-| `1'` | `BLS12_381` | BLS on BLS12-381 | as before (DIP-13) |
-| `5'` | `ML_DSA_65` | ML-DSA-65 (FIPS 204) | Hardened tree |
-| `6'` | `ML_KEM_768` | ML-KEM-768 (FIPS 203) | Hardened tree |
-| `7'` | `ML_KEM_1024` | ML-KEM-1024 (FIPS 203) | Hardened tree |
-| `8'` | `SLH_DSA_SHA2_128S` | SLH-DSA-SHA2-128s (FIPS 205) | Hardened tree |
-| `9'` | `ML_DSA_65_HASH256` | ML-DSA-65 (FIPS 204), for which Platform stores a hash of the public key | Hardened tree |
-| `10'` | `ECDSA_P384` | ECDSA on NIST P-384 (FIPS 186-5) | P-384 tree |
-| `11'` | `ML_DSA_65_ECDSA_P384` | Composite of ML-DSA-65 and ECDSA P-384 (RFC 10073, `id-MLDSA65-ECDSA-P384-SHA512`) | Hardened tree |
-| `12'` | `ML_DSA_44` | ML-DSA-44 (FIPS 204) | Hardened tree |
-| `13'` | `ML_KEM_768_ECDH_P384` | Composite of ML-KEM-768 and ECDH P-384 (draft-ietf-lamps-pq-composite-kem, `id-MLKEM768-ECDH-P384-SHA3-256`) | Hardened tree |
-| `14'` | `ML_DSA_65_ECDSA_P384_HASH256` | The composite of type `11'`, for which Platform stores a hash of the public key | Hardened tree |
+| Key type | Platform key type | Scheme | Tree | Scheme label |
+| -------- | ----------------- | ------ | ---- | ------------ |
+| `0` | `ECDSA_SECP256K1` | ECDSA on secp256k1 | BIP32, as before | none |
+| `1` | `BLS12_381` | BLS on BLS12-381 | as before (DIP-13) | none |
+| `5` | `ML_DSA_65` | ML-DSA-65 (FIPS 204) | Post-quantum tree | `"ML-DSA-65"` |
+| `6` | `ML_KEM_768` | ML-KEM-768 (FIPS 203) | Post-quantum tree | `"ML-KEM-768"` |
+| `7` | `ML_KEM_1024` | ML-KEM-1024 (FIPS 203) | Post-quantum tree | `"ML-KEM-1024"` |
+| `8` | `SLH_DSA_SHA2_128S` | SLH-DSA-SHA2-128s (FIPS 205) | Post-quantum tree | `"SLH-DSA-SHA2-128s"` |
+| `9` | `ML_DSA_65_HASH256` | ML-DSA-65 (FIPS 204), for which Platform stores a hash of the public key | Post-quantum tree | `"ML-DSA-65"` |
+| `10` | `ECDSA_P384` | ECDSA on NIST P-384 (FIPS 186-5) | P-384 tree | none |
+| `11` | `ML_DSA_65_ECDSA_P384` | Composite of ML-DSA-65 and ECDSA P-384 (RFC 10073, `id-MLDSA65-ECDSA-P384-SHA512`) | Post-quantum tree | `"ML_DSA_65_ECDSA_P384"` |
+| `12` | `ML_DSA_44` | ML-DSA-44 (FIPS 204) | Post-quantum tree | `"ML-DSA-44"` |
+| `13` | `ML_KEM_768_ECDH_P384` | Composite of ML-KEM-768 and ECDH P-384 (draft-ietf-lamps-pq-composite-kem, `id-MLKEM768-ECDH-P384-SHA3-256`) | Post-quantum tree | `"ML_KEM_768_ECDH_P384"` |
+| `14` | `ML_DSA_65_ECDSA_P384_HASH256` | The composite of type `11`, for which Platform stores a hash of the public key | Post-quantum tree | `"ML_DSA_65_ECDSA_P384"` |
 
-This DIP assigns no derivation to the numbers `2'`, `3'` and `4'`.
+This DIP assigns no derivation to the numbers `2`, `3` and `4`.
 
-Types `5'` and `9'` use the same signature scheme, and so do types `11'` and `14'`. Each type has its own key type level and its own label (see [Key Material](#key-material)), so the two keys at otherwise equal paths are different keys.
+The scheme labels of types `11`, `13` and `14` are those of this DIP, see [Key Generation](#key-generation). The others are those of the registry of SLIP-0027.
 
-### The Hardened Tree
+Types `5` and `9` use the same signature scheme, and so do types `11` and `14`. The key type is a level of every Platform path, so the two keys at otherwise equal paths are different keys.
 
-A node of the hardened tree is a pair `(k, c)` of a 32-byte **node secret** `k` and a 32-byte **chain code** `c`.
+### The Post-Quantum Tree
 
-**Master node.** From the seed `S`:
-
-```text
-I = HMAC-SHA512(Key = "PQ seed", Data = S)
-k = I[0..32]
-c = I[32..64]
-```
-
-**Child node.** Every child is hardened. From the parent node `(k_par, c_par)`:
+The post-quantum tree is the key tree of SLIP-0021. A node `N` is 64 bytes. From the seed `S`:
 
 ```text
-32-bit level i':   I = HMAC-SHA512(Key = c_par, Data = 0x00 || k_par || ser32(i + 2^31))
-256-bit level i':  I = HMAC-SHA512(Key = c_par, Data = 0x00 || k_par || ser256(i))
-
-k_i = I[0..32]
-c_i = I[32..64]
+master node:   m = HMAC-SHA512(Key = "Symmetric key seed", Data = S)
+child node:    ChildNode(N, label) = HMAC-SHA512(Key = N[0..32], Data = 0x00 || label)
+secret key:    Key(N) = N[32..64]
 ```
 
-The rules are:
+A path is the sequence of labels from the master node. Its structure follows SLIP-0027: context labels, one scheme label, key pair labels, and below them the input labels of the scheme.
 
-* The tree has no non-hardened children. An implementation MUST reject a path that has one.
-* Every 32-byte string is a valid node secret, so child derivation never fails and no index is skipped.
-* The HMAC data of a 32-bit level is 37 bytes and that of a 256-bit level is 65 bytes. A 256-bit level is always hashed as 32 bytes, also when its value is below 2<sup>32</sup>. The compatibility mode of DIP-14, which hashes such a value as `ser32(i)`, does not apply. The 256-bit child `0x00..05'` is therefore a different node from the 32-bit child `5'`.
-* The 32-bit rule is the Ed25519 rule of SLIP-0010 with a different master HMAC key.
+* The first label of every path to a key is `"DIP-0009"`. It stands for the purpose level `9'` of DIP-9. The levels `coin_type` and feature follow it, with the values that DIP-9 registers.
+* A level that takes a number is encoded as SLIP-0027 says: the decimal digits of the number in ASCII, without leading zeros, and `"0"` for zero. Numbers are below 2<sup>31</sup>.
+* A level that takes an identifier, such as that of an identity, is the 32 bytes of the identifier. They are not encoded in any other way.
+* Each path has one scheme label. The labels before it determine at which level it is.
+* Every 64-byte string is a valid node, so derivation never fails and no number is skipped.
 * There is no public derivation and no extended public key.
 
-A node secret is never used as a key. A key is expanded from the node secret at the end of its path, as the next section defines.
+`N[0..32]` derives everything below a node, and `Key(N)` derives nothing. Whoever is to derive the keys below a node needs `N[0..32]` only.
 
-### Key Material
+### Key Generation
 
-The **key material** of a key is the secret that the key pair is generated from. It is expanded from the node secret `k` at the end of the path with HKDF-SHA256 under a label of the key type:
+Let `K` be the node at the end of a path of [Post-Quantum Tree Paths](#post-quantum-tree-paths). Each **input value** of the key generation is the secret key of a child of `K`, or of a node below such a child, cut to the length given here:
 
-```text
-key_material = HKDF-SHA256(salt = "", IKM = k, info = label, L)
-```
+| Scheme label | Input labels | Length of each | Key generation |
+| ------------ | ------------ | -------------- | -------------- |
+| `"ML-DSA-44"`, `"ML-DSA-65"` | `"seed"` | 32 | `ML-DSA.KeyGen_internal(ξ)` of FIPS 204, `ξ` being the value of `"seed"` |
+| `"ML-KEM-768"`, `"ML-KEM-1024"` | `"d"`, `"z"` | 32 | `ML-KEM.KeyGen_internal(d, z)` of FIPS 203 |
+| `"SLH-DSA-SHA2-128s"` | `"SK.seed"`, `"SK.prf"`, `"PK.seed"` | 16 | `slh_keygen_internal(SK.seed, SK.prf, PK.seed)` of FIPS 205 |
+| `"ML_DSA_65_ECDSA_P384"` | `"seed"`, and `"P-384"` with a block | 32 and 72 | below |
+| `"ML_KEM_768_ECDH_P384"` | `"d"`, `"z"`, and `"P-384"` with a block | 32, 32 and 72 | below |
 
-| Key type | Label | L | Key material |
-| -------- | ----- | - | ------------ |
-| `5` | `"Dash hardened ML_DSA_65"` | 32 | The seed `ξ` of ML-DSA-65 |
-| `6` | `"Dash hardened ML_KEM_768"` | 64 | `d \|\| z` of ML-KEM-768 |
-| `7` | `"Dash hardened ML_KEM_1024"` | 64 | `d \|\| z` of ML-KEM-1024 |
-| `8` | `"Dash hardened SLH_DSA_SHA2_128S"` | 32 | The seed of SLH-DSA-SHA2-128s |
-| `9` | `"Dash hardened ML_DSA_65_HASH256"` | 32 | The seed `ξ` of ML-DSA-65 |
-| `11` | `"Dash hardened ML_DSA_65_ECDSA_P384 ML_DSA_65"` and `"Dash hardened ML_DSA_65_ECDSA_P384 ECDSA_P384"` | 32 and 72 | The seed `ξ` of ML-DSA-65 followed by the P-384 private key, 80 bytes in total |
-| `12` | `"Dash hardened ML_DSA_44"` | 32 | The seed `ξ` of ML-DSA-44 |
-| `13` | `"Dash hardened ML_KEM_768_ECDH_P384 ML_KEM_768"` and `"Dash hardened ML_KEM_768_ECDH_P384 ECDH_P384"` | 64 and 72 | `d \|\| z` of ML-KEM-768 followed by the P-384 private key, 112 bytes in total |
-| `14` | `"Dash hardened ML_DSA_65_ECDSA_P384_HASH256 ML_DSA_65"` and `"Dash hardened ML_DSA_65_ECDSA_P384_HASH256 ECDSA_P384"` | 32 and 72 | The seed `ξ` of ML-DSA-65 followed by the P-384 private key, 80 bytes in total |
+The first three rows repeat the registry of SLIP-0027. The last two are an extension of this DIP.
 
-Every label is `"Dash hardened "` followed by the name of the Platform key type. A composite has one label for each half, which is that label followed by a space and the name of the half: `ML_DSA_65` or `ML_KEM_768`, and `ECDSA_P384` or `ECDH_P384`.
-
-The key pair is generated from the key material as follows.
-
-**ML-DSA-65 (types 5 and 9).** The 32 bytes are the seed `ξ`. The key pair is `ML-DSA.KeyGen_internal(ξ)` of FIPS 204 with the ML-DSA-65 parameter set.
-
-**ML-DSA-44 (type 12).** The 32 bytes are the seed `ξ`. The key pair is `ML-DSA.KeyGen_internal(ξ)` of FIPS 204 with the ML-DSA-44 parameter set.
-
-**ML-KEM-768 and ML-KEM-1024 (types 6 and 7).** The first 32 bytes are `d` and the last 32 bytes are `z`. The key pair is `ML-KEM.KeyGen_internal(d, z)` of FIPS 203 with the parameter set of the key type.
-
-**SLH-DSA-SHA2-128s (type 8).** FIPS 205 generates a key pair from three 16-byte values and defines no shorter seed. Dash Platform uses a 32-byte seed, and the key material is that seed. It is expanded once more:
+**The composites.** The post-quantum half is an ML-DSA-65 or an ML-KEM-768 key pair, generated as in the first two rows from the input labels below `K`. The P-384 half needs 72 bytes, which are the secret keys of three nodes, one for each block, cut to 72 bytes:
 
 ```text
-expanded = HKDF-SHA256(salt = "", IKM = key_material, info = "SLH-DSA-SHA2-128s", L = 48)
-SK.seed  = expanded[0..16]
-SK.prf   = expanded[16..32]
-PK.seed  = expanded[32..48]
+r = (Key(K / "P-384" / "0") || Key(K / "P-384" / "1") || Key(K / "P-384" / "2"))[0..72]
+d = (parse(r) mod (n - 1)) + 1
 ```
 
-The key pair is `slh_keygen_internal(SK.seed, SK.prf, PK.seed)` of FIPS 205 with the SLH-DSA-SHA2-128s parameter set.
+`d` is the private key and `d·G` the public key. The reduction of `r` to `d` is the method of FIPS 186-5 appendix A.2.1, applied to 576 bits. It always gives a private key between `1` and `n - 1`.
 
-**ML-DSA-65 with ECDSA P-384 (types 11 and 14).** Each half is expanded from the same node secret under its own label. For type 11:
+**Private keys.** Where a wallet stores or hands over the private key of one of these types as bytes, it is the input values one after another in the order of the table, and for a composite the post-quantum half followed by `ser384(d)`:
+
+| Key type | Private key | Bytes |
+| -------- | ----------- | ----- |
+| `5`, `9`, `12` | `ξ` | 32 |
+| `6`, `7` | `d \|\| z` | 64 |
+| `8` | `SK.seed \|\| SK.prf \|\| PK.seed` | 48 |
+| `11`, `14` | `ξ \|\| ser384(d)` | 80 |
+| `13` | `d \|\| z \|\| ser384(d)`, the last `d` being that of the P-384 half | 112 |
+
+### Post-Quantum Tree Paths
+
+`key_type` is one of `5`, `6`, `7`, `8`, `9`, `11`, `12`, `13` and `14`, and `SCHEME` is the scheme label of that key type in the table of [Key Type Level](#key-type-level).
+
+**Identity authentication keys** ([DIP-13](dip-0013.md), sub-feature `0`):
 
 ```text
-ml_dsa_seed  = HKDF-SHA256(salt = "", IKM = k, info = "Dash hardened ML_DSA_65_ECDSA_P384 ML_DSA_65", L = 32)
-r            = HKDF-SHA256(salt = "", IKM = k, info = "Dash hardened ML_DSA_65_ECDSA_P384 ECDSA_P384", L = 72)
-d            = (parse(r) mod (n - 1)) + 1
-key_material = ml_dsa_seed || ser384(d)
+m / "DIP-0009" / coin_type / "5" / "0" / identity_index / key_type / SCHEME / key_index
 ```
 
-The ML-DSA-65 half is `ML-DSA.KeyGen_internal(ml_dsa_seed)`. The ECDSA half has the private key `d` and the public key `d·G`. The reduction of `r` to `d` is the method of FIPS 186-5 appendix A.2.1, applied to 576 bits. It always gives a private key between `1` and `n - 1`.
+`identity_index` and `key_index` have the meaning DIP-13 gives them.
 
-Type 14 is the same with its own two labels, `"Dash hardened ML_DSA_65_ECDSA_P384_HASH256 ML_DSA_65"` and `"Dash hardened ML_DSA_65_ECDSA_P384_HASH256 ECDSA_P384"`.
+DIP-13 names this sub-feature after authentication keys, but the path does not depend on the purpose a key is registered with. A key of type `6`, `7` or `13` signs nothing, and Dash Platform registers one for the ENCRYPTION and DECRYPTION purposes only. A wallet that derives such a key for an identity by index derives it at this path.
 
-**ML-KEM-768 with ECDH P-384 (type 13).** Each half is expanded from the same node secret under its own label:
+**Application session authentication keys** (DIP-13 sub-feature `6`):
 
 ```text
-ml_kem_seed  = HKDF-SHA256(salt = "", IKM = k, info = "Dash hardened ML_KEM_768_ECDH_P384 ML_KEM_768", L = 64)
-r            = HKDF-SHA256(salt = "", IKM = k, info = "Dash hardened ML_KEM_768_ECDH_P384 ECDH_P384", L = 72)
-s            = (parse(r) mod (n - 1)) + 1
-key_material = ml_kem_seed || ser384(s)
+m / "DIP-0009" / coin_type / "5" / "6" / identity_id / key_type / SCHEME / request_id
 ```
 
-The first 32 bytes of `ml_kem_seed` are `d` and the last 32 bytes are `z`, as for type 6, and the ML-KEM-768 half is `ML-KEM.KeyGen_internal(d, z)`. The ECDH half has the private key `s` and the public key `s·G`.
+`identity_id` and `request_id` are identifiers: that of the identity and that of the request.
 
-### Hardened Tree Paths
-
-Every level of these paths is hardened. `key_type'` is one of `5'`, `6'`, `7'`, `8'`, `9'`, `11'`, `12'`, `13'` and `14'`. The key material at the end of a path is expanded for the key type in the path.
-
-**Identity authentication keys** ([DIP-13](dip-0013.md), sub-feature `0'`):
+**Application encryption keys** (DIP-13 sub-feature `7`):
 
 ```text
-m / 9' / coin_type' / 5' / 0' / key_type' / identity_index' / key_index'
+m / "DIP-0009" / coin_type / "5" / "7" / identity_id / contract_id / key_purpose / key_type / SCHEME / rotation
 ```
 
-`identity_index'` and `key_index'` are 32-bit levels with the meaning DIP-13 gives them.
+`identity_id` and `contract_id` are the identifiers of the identity and of the data contract. `key_purpose` is `1` for an ENCRYPTION key and `2` for a DECRYPTION key. `rotation` is a number that starts at `0`.
 
-DIP-13 names this sub-feature after authentication keys, but the path does not depend on the purpose a key is registered with. A key of type `6'`, `7'` or `13'` signs nothing, and Dash Platform registers one for the ENCRYPTION and DECRYPTION purposes only. A wallet that derives such a key for an identity by index derives it at this path.
-
-**Application session authentication keys** (DIP-13 sub-feature `6'`):
-
-```text
-m / 9' / coin_type' / 5' / 6' / key_type' / identity_id' / request_id'
-```
-
-`identity_id'` and `request_id'` are 256-bit levels: the 32-byte identifier of the identity and the 32-byte request identifier.
-
-**Application encryption keys** (DIP-13 sub-feature `7'`):
-
-```text
-m / 9' / coin_type' / 5' / 7' / key_type' / identity_id' / contract_id' / key_purpose' / rotation'
-```
-
-`identity_id'` and `contract_id'` are 256-bit levels: the 32-byte identifiers of the identity and of the data contract. `key_purpose'` is a 32-bit level, `1'` for an ENCRYPTION key and `2'` for a DECRYPTION key. `rotation'` is a 32-bit level that starts at `0'`.
-
-Sub-features `6'` and `7'` and the meaning of their levels are those proposed for DIP-13 in [dashpay/dips#191](https://github.com/dashpay/dips/pull/191). This DIP only adds the key types above to them.
+Sub-features `6` and `7` and the meaning of their levels are those proposed for DIP-13 in [dashpay/dips#191](https://github.com/dashpay/dips/pull/191). This DIP only adds the key types above to them.
 
 **Platform payment address keys** ([DIP-17](dip-0017.md)):
 
 ```text
-m / 9' / coin_type' / 17' / account' / key_class' / key_type' / index'
+m / "DIP-0009" / coin_type / "17" / account / key_class / key_type / SCHEME / index
 ```
 
-`account'`, `key_class'` and `index'` are 32-bit levels with the meaning DIP-17 gives them. This path differs from the secp256k1 path of DIP-17 in two ways: it has a key type level after `key_class'`, and its index is hardened.
+`account`, `key_class` and `index` have the meaning DIP-17 gives them.
 
-This DIP defines the derivation of Platform payment keys and not their addresses. [DIP-18](dip-0018.md) encodes the hash of a compressed secp256k1 public key or of a script. It defines no encoding for a key of the hardened tree or of the P-384 tree. How such a key becomes a Platform address has to be defined by another DIP.
+This DIP defines the derivation of Platform payment keys and not their addresses. [DIP-18](dip-0018.md) encodes the hash of a compressed secp256k1 public key or of a script. It defines no encoding for a key of the post-quantum tree or of the P-384 tree. How such a key becomes a Platform address has to be defined by another DIP.
 
 **DashPay receiving keys** ([DIP-15](dip-0015.md)):
 
 ```text
-m / 9' / coin_type' / 15' / account' / key_type' / user_id' / friend_id' / index'
+m / "DIP-0009" / coin_type / "15" / account / user_id / friend_id / SCHEME / index
 ```
 
-`user_id'` and `friend_id'` are 256-bit levels: the 32-byte identifiers of the two identities, in the order DIP-15 gives them. The user receives with these keys what the friend pays. `account'` and `index'` are 32-bit levels. [DashPay Receiving Addresses](#dashpay-receiving-addresses) defines the addresses made from these keys.
+`user_id` and `friend_id` are the identifiers of the two identities, in the order DIP-15 gives them. The user receives with these keys what the friend pays. `account` and `index` are numbers. These keys are for outputs on the Core chain and not for Platform, so the path has no key type. `SCHEME` is `"ML-DSA-65"` or `"SLH-DSA-SHA2-128s"`. [DashPay Receiving Addresses](#dashpay-receiving-addresses) defines the addresses made from these keys.
 
-Which key types Dash Platform accepts for which purpose is a rule of Dash Platform and not of this DIP. The derivation is defined for every key type of the hardened tree at every path above.
+Which key types Dash Platform accepts for which purpose is a rule of Dash Platform and not of this DIP. The derivation is defined for every key type above at every path that has a key type.
+
+The keys of payments on the Core chain that are not for DashPay have a path of their own in [dashpay/dips#202](https://github.com/dashpay/dips/pull/202), under feature `64`.
 
 ### DashPay Receiving Addresses
 
-The hardened tree has no extended public key to give to a contact. A user gives a contact addresses instead. Each address is an output `OP_2 <root>` on the Core chain, as [dashpay/dips#202](https://github.com/dashpay/dips/pull/202) specifies. That proposal is a draft. This section follows it at commit `dc0f873`.
+The post-quantum tree has no extended public key to give to a contact. A user gives a contact addresses instead. Each address is an output `OP_2 <root>` on the Core chain, as [dashpay/dips#202](https://github.com/dashpay/dips/pull/202) specifies. That proposal is a draft. This section follows it at commit `dc0f873`.
 
-The address at index `i` commits to two keys of the [DashPay path](#hardened-tree-paths). Both have the same `account'`, `user_id'`, `friend_id'` and `index' = i'`:
+The address at index `i` commits to two keys of the [DashPay path](#post-quantum-tree-paths). Both have the same `account`, `user_id`, `friend_id` and `index = i`:
 
-* the ML-DSA-65 key at key type level `5'`, which is the one the user spends with, and
-* the SLH-DSA-SHA2-128s key at key type level `8'`, a fallback for when the user no longer relies on ML-DSA.
+* the key with the scheme label `"ML-DSA-65"`, which is the one the user spends with, and
+* the key with the scheme label `"SLH-DSA-SHA2-128s"`, a fallback for when the user no longer relies on ML-DSA.
 
 Each key has a leaf script of its own, and the two leaves form one tree:
 
@@ -370,7 +332,7 @@ The rules are:
 * For a non-hardened child, private and public derivation give the same key: `K_i = k_i·G`.
 * Derivation fails if `k_i` is zero, which is the same event as `K_i` being the point at infinity. The chance is about 2<sup>-384</sup>. An implementation MUST return an error in this case. This DIP defines no rule to move on to the next index.
 * The case `I_L ≥ n` of BIP32 cannot happen, because `t` is always between `1` and `n - 1`.
-* As in the hardened tree, a 256-bit level is always hashed as 32 bytes, and the compatibility mode of DIP-14 does not apply.
+* A 256-bit level is always hashed as 32 bytes, and the compatibility mode of DIP-14 does not apply.
 
 This DIP defines no serialized form of an extended P-384 key: no version bytes, depth, parent fingerprint or child number. A later DIP has to define one before extended P-384 keys can be exchanged between applications.
 
@@ -392,7 +354,7 @@ Every level is hardened, as in DIP-13. This DIP defines no P-384 path for the su
 m / 9' / coin_type' / 17' / account' / key_class' / 10' / index
 ```
 
-`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all P-384 payment keys of the account and key class. It derives no secp256k1 key and no key of the hardened tree. As for the hardened tree, the address encoding of these keys is not defined here.
+`index` is a non-hardened 32-bit level, as in DIP-17. The extended public key at `m / 9' / coin_type' / 17' / account' / key_class' / 10'` derives the public keys of all P-384 payment keys of the account and key class. It derives no secp256k1 key and no key of the post-quantum tree. As for that tree, the address encoding of these keys is not defined here.
 
 **DashPay incoming funds** ([DIP-15](dip-0015.md)):
 
@@ -408,27 +370,29 @@ This DIP also does not define which addresses are made from the keys of the Dash
 
 ### Wallet Behavior
 
-* Both trees start from the BIP39 seed `S`. A wallet without the seed, such as one that holds only a BIP32 extended private key or only BIP32 extended public keys, cannot compute the master node of the hardened tree or the master key of the P-384 tree. It MUST report that it cannot derive these keys, and it MUST NOT substitute another derivation, such as one that starts from a BIP32 key.
+* Both trees start from the BIP39 seed `S`. A wallet without the seed, such as one that holds only a BIP32 extended private key or only BIP32 extended public keys, cannot compute the master node of the post-quantum tree or the master key of the P-384 tree. It MUST report that it cannot derive these keys, unless it holds a node or an extended key above them, and it MUST NOT substitute another derivation, such as one that starts from a BIP32 key.
 * A wallet that holds an extended P-384 public key MAY derive the public keys of its non-hardened children, as [The P-384 Tree](#the-p-384-tree) defines. It needs no seed for that.
 * A wallet MUST derive a key of the types in this DIP only at the paths of this DIP when the key is meant to be recovered from the mnemonic.
-* A watch-only wallet cannot derive any key of the hardened tree, public or private. Of the keys in this DIP it can derive only P-384 public keys below an extended P-384 public key it was given.
-* A wallet MUST NOT use the key material of one key type as a key of another type, and MUST NOT use either half of a composite key as a key of its own.
+* A wallet that holds the first half `N[0..32]` of a node of the post-quantum tree MAY derive every key below that node. It needs no seed for that.
+* A watch-only wallet cannot derive any key of the post-quantum tree, public or private. Of the keys in this DIP it can derive only P-384 public keys below an extended P-384 public key it was given.
+* A wallet MUST NOT use the input values of one key type for a key of another type, and MUST NOT use either half of a composite key as a key of its own.
 * Hardware wallets SHOULD show the tree and the key type next to the path, because a path alone does not name a key.
 
 ## Rationale
 
-* **Three master HMAC keys.** Each tree has its own master HMAC key, so equal paths in two trees give unrelated keys, and a mistake that derives a path in the wrong tree gives a key that matches nothing.
-* **Hardened-only tree.** The schemes of the hardened tree generate a key pair from a seed and offer no public derivation. A tree without curve arithmetic, like the Ed25519 tree of SLIP-0010, is then enough: it never produces an invalid key and has no index to skip.
-* **A key type level with Platform's numbers.** One table serves the wallet and Platform, and a new Platform key type gets its level without a new assignment.
-* **Expansion at the end of the path.** The node secret is not handed to any scheme. HKDF with a label of the key type gives each scheme a secret of the length it needs, and the label separates key types even at one node. RFC 10073 and draft-ietf-lamps-pq-composite-kem, each in section 3.1, forbid reusing the key of a composite half in another key. The two labels of a composite make each half differ from a standalone key, and from the halves of the other composites, at any node.
-* **Levels for the hashed key types.** Types 5 and 9 differ only in how Platform stores the public key, and so do types 11 and 14. Separate levels and labels keep an identity from registering one key under both types by accident.
-* **P-384 in its own tree.** ECDSA on P-384 allows public derivation. Watch-only wallets and DashPay contacts depend on it, so type 10 does not use the hardened tree. SLIP-0010 does not define P-384, so this DIP does.
-* **The composites in the hardened tree.** Their ML-DSA-65 or ML-KEM-768 half cannot be derived publicly, so the whole key cannot be either.
+* **SLIP-0027 and no tree of our own.** An earlier draft of this DIP had a hardened tree with its own master HMAC key `"PQ seed"` and expanded keys with HKDF under Dash labels. It had no advantage in security that would outweigh a derivation that no other wallet has. With SLIP-0027, hardware wallets and wallets for several coins can use one derivation.
+* **`"DIP-0009"` as the first label.** SLIP-0021 asks for a label that identifies the application. DIP-9 registers the features whose numbers follow.
+* **Scheme labels from the registry.** They are the names of the standards and give each parameter set its own keys.
+* **Labels of this DIP for the composites.** SLIP-0027 asks that a hybrid scheme with its own key generation gets a scheme label of its own, and lists none yet. The labels here are the names of the Platform key types, which no standard uses, so a later entry of the registry cannot give the same label another meaning. RFC 10073 and draft-ietf-lamps-pq-composite-kem, each in section 3.1, forbid reusing the key of a composite half in another key. A scheme label of its own ensures it.
+* **Blocks for the P-384 half.** SLIP-0027 foresees for longer input values that the secret keys of numbered blocks are concatenated and cut. This DIP does that.
+* **The scheme label above the last number.** SLIP-0027 recommends this place: a wallet derives the node of the scheme once and then one node for each key. An identity, an application or an account lies above it, so that one node gives its keys of every scheme.
+* **A key type level besides the scheme label.** Types 5 and 9 differ only in how Platform stores the public key, and so do types 11 and 14. A level of its own keeps an identity from registering one key under both types by accident, and a new Platform key type needs no new assignment.
+* **P-384 in its own tree.** ECDSA on P-384 allows public derivation. Watch-only wallets and DashPay contacts depend on it, so type 10 does not use the post-quantum tree. SLIP-0010 does not define P-384, and SLIP-0027 is for keys without public derivation, so this DIP does.
+* **The composites in the post-quantum tree.** Their ML-DSA-65 or ML-KEM-768 half cannot be derived publicly, so the whole key cannot be either.
 * **104 bytes for each P-384 step.** A private key on P-384 needs more than the 256 bits that `I_L` of BIP32 holds. A 256-bit value would confine the master key to a range of 2<sup>256</sup> values, where generic methods for a discrete logarithm in a known range need about 2<sup>128</sup> group operations, below the strength of the curve. Two HMAC-SHA512 outputs give 72 bytes for the private key and 32 for the chain code.
 * **72 bytes for a P-384 private key.** FIPS 186-5 appendix A.2.1 reduces a value that is 64 bits longer than the order, which is 448 bits (56 bytes) for P-384. This DIP reduces 576 bits (72 bytes) with the same formula. The bias of the result is below 2<sup>-192</sup> where 448 bits would leave it below 2<sup>-64</sup>. The same reduction is used for the master key, for every child step and for the P-384 half of each composite.
 * **No invalid index in the P-384 tree.** The value added to the parent key is reduced into the range `1` to `n - 1`, so the only failure is a zero sum.
-* **256-bit levels hashed whole.** A level is a 256-bit level because its path says so, not because of its value. The input lengths differ, so a 256-bit child can never equal a 32-bit child of the same parent. The identifiers used at these levels are 32-byte hashes.
-* **Hardened index for Platform addresses in the hardened tree.** The tree has no other kind of child.
+* **256-bit levels of the P-384 tree hashed whole.** A level is a 256-bit level because its path says so, not because of its value. The input lengths differ, so a 256-bit child can never equal a 32-bit child of the same parent. The identifiers used at these levels are 32-byte hashes.
 * **Two keys in a DashPay address.** A contact keeps the addresses it was given, and a request cannot be changed or deleted. A fallback key cannot be added to an address later, so each address has one from the start. It costs the payer nothing: the output is the same 32 bytes.
 * **Indexes from the version of the request.** The version is already in the request, so a wallet needs no counter of its own, and two requests to one contact never carry the same address.
 
@@ -436,6 +400,7 @@ This DIP also does not define which addresses are made from the keys of the Dash
 
 * The BIP32 tree and every existing path stay as they are: BIP44 funds, masternode keys, CoinJoin, the ECDSA and BLS identity keys of DIP-13, the DashPay paths of DIP-15 and the secp256k1 Platform payment path of DIP-17. Their test vectors do not change.
 * The key type levels `0'` and `1'` of DIP-13 keep their meaning and their derivation.
+* Development versions of Dash Platform derive the keys of types 5 to 9 and 11 to 14, and the DashPay receiving keys, in the hardened tree of earlier drafts of this DIP. Keys from that tree are not the keys of this DIP. A wallet that is restored from its mnemonic does not find them again. No stable release had them. The keys of type 10 are the same as before.
 * No DIP-9 feature index is added. The new paths live under the features `5'`, `15'` and `17'`.
 * Existing mnemonics stay valid. A wallet adds the new keys without any migration.
 * A wallet that does not implement this DIP never derives these keys. When it restores a mnemonic, it sees keys of these types on an identity as keys it does not hold.
@@ -443,33 +408,26 @@ This DIP also does not define which addresses are made from the keys of the Dash
 
 ## Reference Implementation
 
-The reference implementation is the `key-wallet` crate of [dashpay/rust-dashcore](https://github.com/dashpay/rust-dashcore), at commit `89c4470017387208602c8affd95e814ac15403d5`:
+The `key-wallet` crate of [dashpay/rust-dashcore](https://github.com/dashpay/rust-dashcore) implements the P-384 tree (`key-wallet/src/derivation_p384.rs`), its paths (`P384KeyPath` in `key-wallet/src/dip9.rs`), the reduction of 72 bytes to a P-384 private key (`crypto/src/ecdsa_p384.rs`) and the leaf scripts of DashPay addresses. Its tests pin the P-384 vectors below.
 
-* `key-wallet/src/derivation_hardened.rs`: the hardened tree and the key material.
-* `key-wallet/src/derivation_p384.rs`: the P-384 tree.
-* `key-wallet/src/dip9.rs`: the paths (`HardenedKeyType`, `HardenedKeyPath` and `P384KeyPath`).
-* `crypto/src/ecdsa_p384.rs`: the reduction of 72 bytes to a P-384 private key.
-* `crypto/src/slh_dsa.rs`: the expansion of the SLH-DSA-SHA2-128s seed.
-
-It was added in [dashpay/rust-dashcore#1615](https://github.com/dashpay/rust-dashcore/pull/1615), [dashpay/rust-dashcore#1618](https://github.com/dashpay/rust-dashcore/pull/1618) and [dashpay/rust-dashcore#1620](https://github.com/dashpay/rust-dashcore/pull/1620), key type 13 in [dashpay/rust-dashcore#1636](https://github.com/dashpay/rust-dashcore/pull/1636) and key type 14 in [dashpay/rust-dashcore#1742](https://github.com/dashpay/rust-dashcore/pull/1742). The DashPay path of the hardened tree and the leaf scripts were added in [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) and [dashpay/rust-dashcore#1739](https://github.com/dashpay/rust-dashcore/pull/1739). The test vectors below are the vectors its tests pin, except hardened vectors 15, 16, 18 and 19 and the DashPay address vectors, which say where they come from.
+Its post-quantum tree (`key-wallet/src/derivation_hardened.rs`) still follows the earlier drafts of this DIP and has to be changed.
 
 ## Security Considerations
 
 * **One seed.** Every key of the three trees derives from the mnemonic. Whoever learns the mnemonic learns all of them. A derived key is no stronger than the seed: a 12-word BIP39 mnemonic carries 128 bits of entropy and a 24-word mnemonic 256 bits, whatever the parameter set of the derived key.
-* **Separation between trees and keys.** The derivation is built from PBKDF2, HMAC-SHA512 and HKDF-SHA256. As long as these behave as pseudorandom functions, a private key of one tree reveals nothing about the seed or about the keys of another tree, and the key material of one key reveals nothing about its node secret or about other keys.
-* **Node secrets.** A node `(k, c)` of the hardened tree derives every key below it. Node secrets and chain codes need the same protection as private keys and SHOULD NOT leave the wallet.
-* **No extended public keys in the hardened tree.** Every public key of the hardened tree is computed from its private key. A device that should only watch balances cannot be given less than the node secrets, so it has to be given the public keys or addresses themselves.
+* **Separation between trees and keys.** The derivation is built from PBKDF2 and HMAC-SHA512. As long as these behave as pseudorandom functions, a private key of one tree reveals nothing about the seed or about the keys of another tree, and the input values of one key reveal nothing about the nodes above it or about other keys.
+* **Nodes.** The first half of a node of the post-quantum tree derives every key below it. It needs the same protection as all those private keys and SHOULD NOT leave the wallet.
+* **No extended public keys in the post-quantum tree.** Every public key of the tree is computed from its private key. A device that should only watch balances cannot be given less than a secret node, so it has to be given the public keys or addresses themselves.
 * **Public derivation in the P-384 tree.** As in BIP32, an extended public key together with the private key of one of its non-hardened children reveals the private key of the parent. The exposure stops at the nearest hardened level above. For Platform addresses that is the key at `.../key_class'/10'`, so one account and key class. For DashPay the levels `user_id` and `friend_id` are not hardened: an attacker who also holds the extended public keys of those levels reaches the key at `.../account'/10'`, which covers every relationship of the account.
 * **Composite keys.** RFC 10073 and draft-ietf-lamps-pq-composite-kem require that the component keys of a composite key are used in no other key. The separate labels meet this for keys derived under this DIP. A wallet MUST NOT import a derived half as a standalone key.
-* **SLH-DSA-SHA2-128s seed.** The key pair is generated from a 32-byte seed through HKDF. The seed MUST NOT also be used as the private key of another scheme.
-* **Side channels.** The reduction to a P-384 private key and the addition of private keys handle secrets and SHOULD run in constant time. Seeds, node secrets, chain codes and key material SHOULD be erased from memory after use.
+* **Side channels.** The reduction to a P-384 private key and the addition of private keys handle secrets and SHOULD run in constant time. Seeds, nodes, chain codes and input values SHOULD be erased from memory after use.
 * **Path confusion.** A path names a key only together with its tree. Signing devices SHOULD show both.
 
 ## Privacy Considerations
 
 * An extended P-384 public key lets its holder derive every address below it and link them to each other. Wallets SHOULD share one only where that is intended, as for a DashPay contact.
-* Keys of the hardened tree cannot be linked to each other through the derivation. Their public keys are linked by how they are used on Dash Platform, for example by being registered on one identity.
-* A contact that is given DashPay addresses of the hardened tree learns those addresses only. Unlike an extended public key, they do not let it derive or link any other address of the user.
+* Keys of the post-quantum tree cannot be linked to each other through the derivation. Their public keys are linked by how they are used on Dash Platform, for example by being registered on one identity.
+* A contact that is given DashPay addresses of the post-quantum tree learns those addresses only. Unlike an extended public key, they do not let it derive or link any other address of the user.
 * The advice of DIP-17 against reusing addresses applies to Platform addresses of every key type.
 
 ## Test Vectors
@@ -478,18 +436,48 @@ Mnemonic (test only): `abandon abandon abandon abandon abandon abandon abandon a
 Passphrase: empty  
 Seed `S`: `5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc19a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4`
 
-All values are lowercase hexadecimal. In the paths, `0x11..11` stands for 32 bytes of `0x11`, `0x22..22` for 32 bytes of `0x22` and `0x33..33` for 32 bytes of `0x33`.
+All values are lowercase hexadecimal. `0x11..11` in a path stands for 32 bytes of `0x11`, `0x22..22` for 32 bytes of `0x22` and `0x33..33` for 32 bytes of `0x33`.
 
-### Hardened Tree Vectors
+### Post-Quantum Tree Vectors
 
-Master node:
+The post-quantum vectors were computed from this specification with Python's standard library, and the public keys with OpenSSL 3.5. The same program reproduces the input values and public key hashes of all ML-DSA, ML-KEM and SLH-DSA vectors of SLIP-0027. A second implementation, written from the text alone in another language with other libraries, gives the same values for all vectors of this DIP.
+
+The nodes of the path of vector 1, with the node that holds its input value:
 
 ```text
-k = 0dfed934f180600c7f52c0d0ba4d13345ec80186f8edff3b31e329e3c0c4c001
-c = 119f6564fd75049d5c2175c456a932cf294d1cd6fde515787000a1cf5ed3cccd
+m
+  N[0..32]  = 26408d122d9d019869f4ef483d1e4d85654ccaf5864008e07e9566bff3f667c7
+  N[32..64] = c375d231c07e3758c13e7b1f823798b2c60648d34e91377c0152cf48b84b4f60
+m/"DIP-0009"
+  N[0..32]  = d143727b862a679b60087004058c378cf77d8de8038c303f3652c40bae8e0d6d
+  N[32..64] = cee0def773cb74f114d1bcdf3a82c5ee9c4a0b69fd2ad469ae36f03417b9004e
+m/"DIP-0009"/"5"
+  N[0..32]  = 819d566c61e3543133c67eadfb180a1a968e07202bad3214442698e7f1f1a237
+  N[32..64] = 759970ec42eff93fef37f84418b26b277389d55495e8788548f051024190d1a2
+m/"DIP-0009"/"5"/"5"
+  N[0..32]  = 85236f290f57cbdfe82ef1461666c2d17e26d65e4caeade3af992f00d39db0af
+  N[32..64] = 92650607e027933a7bee2f69da24d215c1be7629b4fadf08caa48ea038d49004
+m/"DIP-0009"/"5"/"5"/"0"
+  N[0..32]  = 9ef3a672c4bea79f1f7f01a2cf3419b9d0154ccc49f801d861fec05294236687
+  N[32..64] = 3bc401785216c222a48d899da1b1e451f540e47494ba49aa51688e0f91427932
+m/"DIP-0009"/"5"/"5"/"0"/"0"
+  N[0..32]  = f1ad461443765729221913ef677b07d02cd0336aa070745f696252d34092a327
+  N[32..64] = 54bc1f50ae1e71d523d86ed41814187b0e953225683b07e9abb7bcd0f1970e4c
+m/"DIP-0009"/"5"/"5"/"0"/"0"/"5"
+  N[0..32]  = 2151153a55da203d16a67ecdd95a41a2ba456b28da02a6886de3e03e47757478
+  N[32..64] = 39b6be1aca868f8aac09da7bab768c9d0ba9f3e7a0538ed84944ca33008299c7
+m/"DIP-0009"/"5"/"5"/"0"/"0"/"5"/"ML-DSA-65"
+  N[0..32]  = f13e60f93edd6f930eaaef2c5986ed7b6aa880fcb333d6548826941edce4ac96
+  N[32..64] = fd7d63dcf7b541a81d32de85c53d258c4080553074663a1ec44ae335e2c93c6f
+m/"DIP-0009"/"5"/"5"/"0"/"0"/"5"/"ML-DSA-65"/"0"
+  N[0..32]  = 9a276d02c8fa9fd9d8b99a2151d32c343cff175788fe4d5b1296bb12479e3952
+  N[32..64] = 9dd79d39e9883460038faa5578f6c16bce8224a78bf2beca4908f7cec1f70290
+m/"DIP-0009"/"5"/"5"/"0"/"0"/"5"/"ML-DSA-65"/"0"/"seed"
+  N[0..32]  = ec84355967062e05cd76703b9f1f33f458dfdba33a25081a7c4841b9d4b8f697
+  N[32..64] = bfd9cd38982f9242e8f64d67986a78122e6c15f15e36f687558a7d21ca415233
 ```
 
-In the vectors below, `k` and `c` are the node secret and the chain code of the node at the end of the path. The public key that is hashed is:
+In the vectors below, the private key has the form of [Key Generation](#key-generation). The public key that is hashed is:
 
 * for types 5 and 9, the 1,952-byte encoded ML-DSA-65 public key;
 * for type 8, the 32-byte SLH-DSA-SHA2-128s public key;
@@ -498,312 +486,254 @@ In the vectors below, `k` and `c` are the node secret and the chain code of the 
 * for type 12, the 1,312-byte encoded ML-DSA-44 public key;
 * for type 13, the 1,184-byte ML-KEM-768 encapsulation key followed by `serP` of the P-384 public key.
 
-In the application paths, `0x11..11` is the identity identifier, `0x22..22` the request identifier and `0x33..33` the contract identifier.
+In the application paths, `0x11..11` is the identity identifier, `0x22..22` the request identifier and `0x33..33` the contract identifier. In the DashPay paths, `0x11..11` is the user identifier and `0x22..22` the friend identifier.
 
-#### Hardened vector 1: Identity authentication, ML-DSA-65, mainnet
+#### Post-quantum vector 1: Identity authentication, ML-DSA-65, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/5'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"5"/"ML-DSA-65"/"0"
 key type            = 5 (ML_DSA_65)
-k                   = 87b56645b312ade7a7522767f3dd3bd8384d52aa19c6718c90fdb4ec0a8a3abb
-c                   = 9e34021fee1cadd6f7238d01259a782b38c861ed3d473f12ac68efd1ea3891af
-key material        = 49292269c9b7a3617e500d3d6106a565539e73763d5e9decb7e76c6584972b17
-SHA-256(public key) = 9a1f7fcaceac203a1b362671c18807a75abf6b8edfb135f164bde765382f5945
+private key         = bfd9cd38982f9242e8f64d67986a78122e6c15f15e36f687558a7d21ca415233
+SHA-256(public key) = 5a99ec11d93be03616b20e3afd8f3f2cfadedc5f1c5da9d5e84300c3203ba39b
 ```
 
-#### Hardened vector 2: Identity authentication, SLH-DSA-SHA2-128s, mainnet
+#### Post-quantum vector 2: Identity authentication, SLH-DSA-SHA2-128s, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/8'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"8"/"SLH-DSA-SHA2-128s"/"0"
 key type            = 8 (SLH_DSA_SHA2_128S)
-k                   = 7e4a078a962f1c3b1f93314f1b45efea16129e9347d302659a99fd35a24bbbd3
-c                   = ce497bcaca135d70346c30ae6aa1f8779bd6876b1e7e9aa95e41672e3e3b98eb
-key material        = cc98baa251f7222545a3dcdc02a463b8b9d67defe1abfb37b9bb57cd2712db41
-SHA-256(public key) = dbd4be9205dfb8d14ccb40335d7bc173f5084772aec42cd503bb9af625ba1b5d
+private key         = 11c8bd981d08b1358b17c4ea4299d8862e08dda62657749c70eb74eabe5bf61a6393ca27d2f87f09726528736f360000
+SHA-256(public key) = c6a520c77774a9b8ffc084bbaea68971b0b204dd7c2ec840985456556a7c2bb6
 ```
 
-#### Hardened vector 3: Identity authentication, hashed ML-DSA-65, mainnet
+#### Post-quantum vector 3: Identity authentication, hashed ML-DSA-65, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/9'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"9"/"ML-DSA-65"/"0"
 key type            = 9 (ML_DSA_65_HASH256)
-k                   = 2ff21c787999d06f0565c6d910bfbce9c9a6ac6066f05d54daab21909c741766
-c                   = 246d847a1f46cb6876599f6a28ffb719166f20a7a6df6f58e63a248a92b4c68e
-key material        = 3f16dc6a80366e55bfa8e21a87c9da00a2954eb05ee2059c5af8884904196f13
-SHA-256(public key) = af9b7dbe024de43ee6f24fbcb63d6110aef9e69786c237227c9db8c4e25b2c7d
+private key         = 63c12ad48e1d7608dd8a5b47a5d726e7ccb0f3476943bb8929fe338076afd6d3
+SHA-256(public key) = e4e1a1d1eddc0ba95f6fb918a46727953afa8bc6a13b2af32b7aca843384b787
 ```
 
-#### Hardened vector 4: Identity authentication, ML-DSA-65, testnet, identity 1, key 2
+#### Post-quantum vector 4: Identity authentication, ML-DSA-65, testnet, identity 1, key 2
 
 ```text
-path                = m/9'/1'/5'/0'/5'/1'/2'
+path                = m/"DIP-0009"/"1"/"5"/"0"/"1"/"5"/"ML-DSA-65"/"2"
 key type            = 5 (ML_DSA_65)
-k                   = 58a3881d14973877c696dbdb7857165841cc7aea15ac64570c4abbafdc6ebc9f
-c                   = 503cb38a6627ed6298bd73dd255de61980c43e79f8eb1794b9269a5b1beaaea3
-key material        = 47ec49862f0eff151083bbf7c09bb6dca920fc7050bcbc91120028f58f061fdf
-SHA-256(public key) = 20bb003de00cd2656b638d6271497430db26f2bac337bad14b94d1497ef61483
+private key         = 9a5ef8e21b054ca33bca80ef8e32294cf799daf5a4455eb477f42456ccc73459
+SHA-256(public key) = e2ce2a865409f556a610eae7e262837e072160149358f8fbf39d4e43eef4636c
 ```
 
-#### Hardened vector 5: Application session authentication, ML-DSA-65, testnet
+#### Post-quantum vector 5: Application session, ML-DSA-65, testnet
 
 ```text
-path                = m/9'/1'/5'/6'/5'/0x11..11'/0x22..22'
+path                = m/"DIP-0009"/"1"/"5"/"6"/0x11..11/"5"/"ML-DSA-65"/0x22..22
 key type            = 5 (ML_DSA_65)
-k                   = 64d29957a04f642c7506bb0ac4fac2c9938bd383abff755d0c85ecd40ceda18d
-c                   = f1beda99d9884999de22950c13d955dfab268936625a46d9e441e96aae3b8872
-key material        = b13d19ed2c5e76305941e0e782a119b21b48d08d1a6de97299d495a650960b73
-SHA-256(public key) = 9202c4d6bdc424eb85942fa5c0e6329a6d5239ecf2fc1bdb53f6805402997fbe
+private key         = 29d2625d500c6ba29b14a98007c0cbe63218eef9b56f6f4c71ad8e360aee92e3
+SHA-256(public key) = 4c08e3fe5ff7790c2c470caa3bebf97add331e72f53b8cdebf1139ae00cab94f
 ```
 
-#### Hardened vector 6: Application encryption, ML-DSA-65, mainnet, ENCRYPTION, rotation 0
+#### Post-quantum vector 6: Application encryption, ML-DSA-65, mainnet
 
 ```text
-path                = m/9'/5'/5'/7'/5'/0x11..11'/0x33..33'/1'/0'
+path                = m/"DIP-0009"/"5"/"5"/"7"/0x11..11/0x33..33/"1"/"5"/"ML-DSA-65"/"0"
 key type            = 5 (ML_DSA_65)
-k                   = e93c54bcef5fb5f8465412336c6c9d845fd6caddd781a6b561e355b135def195
-c                   = bf97482269a1ce80e0a02753d66ad64da1ff795c647c4877d212591b8c6f342e
-key material        = 49dcbb3dcff15a6245df1cc6bed9b54a49d18e6f82c4787248fb3c5962fbfc2b
-SHA-256(public key) = dafc885075cfecc4941b78809f26b9445fa296bd561e407169af8d8f266f62de
+private key         = 6a9e3b804145982baeaa35e383ec8b33d62a3afe228ce37979c527fe97dccaeb
+SHA-256(public key) = ad195e19aabc3811d8b320d63be02e46f5a531d05b4f3a46a43e994b95002bbc
 ```
 
-#### Hardened vector 7: Platform payment address, ML-DSA-65, mainnet
+#### Post-quantum vector 7: Platform payment, ML-DSA-65, mainnet
 
 ```text
-path                = m/9'/5'/17'/0'/0'/5'/0'
+path                = m/"DIP-0009"/"5"/"17"/"0"/"0"/"5"/"ML-DSA-65"/"0"
 key type            = 5 (ML_DSA_65)
-k                   = c0ca2cad41b61e93a67c109ce3d852a066c23cdd35749fd4bc269b81df24ff32
-c                   = def86d88441757079aee198e06a7e1efabe596d855dabfa37b76105337befb35
-key material        = 31af06301512b52de9c62e75c87c899c79dc4f4aad343ea791cf3220c95175b0
-SHA-256(public key) = 9c96c6cd3f70b677d6b20fbb5b71890760340a43cc5571d02024f5384c41bafd
+private key         = 12936ec8a46c58f6c7a5932cb8942cf75141f069a546777f693a20ec9b64574e
+SHA-256(public key) = 0c5c5a5b80f044877f10deb80fe430d79dbbfcdf9ff2b53ee9901bfff7449c32
 ```
 
-#### Hardened vector 8: Platform payment address, SLH-DSA-SHA2-128s, testnet, index 3
+#### Post-quantum vector 8: Platform payment, SLH-DSA-SHA2-128s, testnet, index 3
 
 ```text
-path                = m/9'/1'/17'/0'/0'/8'/3'
+path                = m/"DIP-0009"/"1"/"17"/"0"/"0"/"8"/"SLH-DSA-SHA2-128s"/"3"
 key type            = 8 (SLH_DSA_SHA2_128S)
-k                   = df9fb6ae5cecb957f9787a25d23add603529e47600f1af1d6b099a6dcd76d303
-c                   = 488f9fae9b3d0582f5ab935c85d9d4f688fdd17c8af18835131112f7d5c197fe
-key material        = c1aa188cfc16c77eda247512d28b5e7f4cb60d2162d47a9b1b2903ba1af19340
-SHA-256(public key) = f99758e86619e4ea836d331051a974489b821b0d3fff9550a26e5802b6dd6455
+private key         = eb9b5c54623c2a4a3677a852073367ab76ec324fa22084bad986142adcf60eb1b1e40c243b8d244711fd61b2ab0c11a8
+SHA-256(public key) = fa03c6afd546dd30c5d03d2557e0cefbe55c1571200275d6d291fd2646673b29
 ```
 
-#### Hardened vector 9: Identity authentication, composite, mainnet
+#### Post-quantum vector 9: Identity authentication, ML-DSA-65 with ECDSA P-384, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/11'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"11"/"ML_DSA_65_ECDSA_P384"/"0"
 key type            = 11 (ML_DSA_65_ECDSA_P384)
-k                   = 9271046c352311876afd3fe7fd179b323350839ca1fceb7b6bb2d71c6f34468f
-c                   = 2f73e99f4d64286a70ca770739ea6dc874173925e63690d369057da0fc42c99c
-key material        = 691fe6336c332b8b4e4c15e7e1deb170c0c80a4e3b3adac05f1f612a2ffbb2b9b71ef91d32ae3c6763af3897275b4b701e0d2fdf1c2a88b362ccdf8bacba63efbc458bdf52a09d7d6863cf0bc8216fe9
-SHA-256(public key) = 77e579d9cf70a599ab17567bcee87141a21c60aa641f142d16e2180e8dd6ba82
+private key         = 45465a11f53589f5a40c063eb1bb6b549112b9a04e2ae5c19240f539641dee00a8c4a4928791b4d03dbec73b339d3e9f3731011db18751baa241801882fd88d14d5d5fc797e679d45a4e573a12d45368
+SHA-256(public key) = 55d4b2fc3378fa00f52814dc355c832c483bf55b12d5b2e0fa19fef4dcbfafd2
 ```
 
-#### Hardened vector 10: Application encryption, ML-KEM-768, mainnet, ENCRYPTION, rotation 0
+#### Post-quantum vector 10: Application encryption, ML-KEM-768, mainnet
 
 ```text
-path                = m/9'/5'/5'/7'/6'/0x11..11'/0x33..33'/1'/0'
+path                = m/"DIP-0009"/"5"/"5"/"7"/0x11..11/0x33..33/"1"/"6"/"ML-KEM-768"/"0"
 key type            = 6 (ML_KEM_768)
-k                   = 624121bf50653b18c9f3378969b062be7d5d1918d436495233e4c6eb96a796d6
-c                   = 487b381a491bc172b78dd396f1fe09f9386c487126b8f6901ef0cc05adf29403
-key material        = 11ca9e9a3ed25c694e737aff0b4ceb3af65c91876a7b978bfbf28d891ae2e85a7510a939b70983cddfe4ccabe72b99ebad09884a3aadaccfa47ec7c916ad3952
-SHA-256(public key) = 10205f7de97adf6e94af898b5d98de6a87dfadf8ecb6ed8a507d1cee72df951d
+private key         = 8375654c63b891f7f3fafcf863b144a493491563514be4bb7b1c8cb22541698db6437a9adba62d75543cd873bbeaf77aae6a7e6f1f04a359483983ad987c9144
+SHA-256(public key) = 6241d1b5818d6f519f3405f0c10f7ec6dc4bd75bd711a31954b4895d951433eb
 ```
 
-#### Hardened vector 11: Application encryption, ML-KEM-1024, testnet, DECRYPTION, rotation 1
+#### Post-quantum vector 11: Application decryption, ML-KEM-1024, testnet, rotation 1
 
 ```text
-path                = m/9'/1'/5'/7'/7'/0x11..11'/0x33..33'/2'/1'
+path                = m/"DIP-0009"/"1"/"5"/"7"/0x11..11/0x33..33/"2"/"7"/"ML-KEM-1024"/"1"
 key type            = 7 (ML_KEM_1024)
-k                   = 0d4e4463765360b508e6e83fdd9da97edb9fa36d248b39342e0e91267d650e74
-c                   = e734ec51bcdeb33cad5529bfb7161ca0a0511b879647b39c47218443b75386a2
-key material        = a57666fb62341ef717fdb100b71f14d0f4bc457a1da05a1d8e9c3fa154ec2f2929f073b3670124aae5235f6c0f1484aad6b4a32a32ab899f3b0775c7c544aa43
-SHA-256(public key) = 2a0613ed8720c80d92825c3f677c41fe4dde65867bc29283ab2f192722d77786
+private key         = 5ce0f706e3bb5a57f0da22c390a734f086242ef27f5e4b0203e88fb98045e4f79fab4a77786893f33064d6ba1443e9f68b2e22975ff7bfa63799bc7fee99822e
+SHA-256(public key) = be105479f831ba1a0bc8ec33a8faf89409a14912b33d8d934f9a5935f27f6c3a
 ```
 
-#### Hardened vector 12: Platform payment address, composite, mainnet
+#### Post-quantum vector 12: Platform payment, ML-DSA-65 with ECDSA P-384, mainnet
 
 ```text
-path                = m/9'/5'/17'/0'/0'/11'/0'
+path                = m/"DIP-0009"/"5"/"17"/"0"/"0"/"11"/"ML_DSA_65_ECDSA_P384"/"0"
 key type            = 11 (ML_DSA_65_ECDSA_P384)
-k                   = 905ffd4a50a73683e1d7d258a5f0b801a6be5fa4f8b0143a4cac840ac621a298
-c                   = 3d354173d469e3e3d38d1abe5ff8dc86cbf65877b365310860913eefd02adfde
-key material        = e04eeeb3c2bca8ab8647c0233bae861cf8d32f2d3a910a45ce125976cfb8fb61200b6fb6baeb20b04bbb0380c32951addae6591c407ec81c7a525a6f658ccdd6b4f4260c70c4d28bc383a7b775ea0354
-SHA-256(public key) = 2c95f8b2129d9bc8a3874c671edde5efa6e4d86cd7314db9cb436474e865f139
+private key         = 00d2aef185bf24a56c7aa031c15e44e4c3df1ed167dd782fcbd39fd48c66562ea87ea5761a0c126eefc28f75f581feca7bbc990ddc75b58d89923ed615f41702c17d81ec9054fc51a5ce3124745f2afb
+SHA-256(public key) = 7aa29c8ccc971e2e6d532b69d428351b9460ffcf4c0b91abd1a712e4ce523053
 ```
 
-#### Hardened vector 13: Identity authentication, ML-DSA-44, mainnet
+#### Post-quantum vector 13: Identity authentication, ML-DSA-44, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/12'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"12"/"ML-DSA-44"/"0"
 key type            = 12 (ML_DSA_44)
-k                   = 3aaeaf20c8da499104b92be0509fadcf57f0d226f529bed89e782d793c383bc0
-c                   = e9efaee3d265525d5b7acb57b4b086ad1606fb4514d6893d78353adcae18e43c
-key material        = eeebfe568a0e12facfe364ef6da072a4b2d40db9ee546d67a1471eea05cbf155
-SHA-256(public key) = 745357017ce93e20c8910e97002b77ec0c252e324880e0afae30f203d070a5f7
+private key         = 021e922a02c712e9ab80f8f5c1170934f184b162231c6be38c8d6abe6be8719b
+SHA-256(public key) = 97c7e3ab61b58a11ccd5d948263bdc2dfd0e286cadedd3063854c1cf60d49c3e
 ```
 
-#### Hardened vector 14: Platform payment address, ML-DSA-44, testnet, index 2
+#### Post-quantum vector 14: Platform payment, ML-DSA-44, testnet, index 2
 
 ```text
-path                = m/9'/1'/17'/0'/0'/12'/2'
+path                = m/"DIP-0009"/"1"/"17"/"0"/"0"/"12"/"ML-DSA-44"/"2"
 key type            = 12 (ML_DSA_44)
-k                   = 6f4c188cdb3bfa2e81b3b17ddae4143218cdd1cd65c3dc95cdc61b9125c6d391
-c                   = 60cd760425afc1f78cb0fd3c87fc998a99161fe8df008baaacac92fa3846e393
-key material        = 3cee1df40ef5081cb78901e09751f843068c22fc095246d35b6d8c4051b5d39a
-SHA-256(public key) = aa7143dc3ab23845d19f8089f480ab5ed5077cff5a5c50f6c4d419d55af14ebb
+private key         = fb737d30a1d0328989d31ef76cdec65d1864be98d3ae44724e319d01b7a28dca
+SHA-256(public key) = 1c85cf439f71da06079b6718568c73713c91d6fec4b4d6164b23d85451ea0b10
 ```
 
-The two vectors that follow are not pinned by `key-wallet`, which has no ML-KEM vector at an identity authentication path. At this path an ML-KEM key is an encryption or decryption key of the identity, not an authentication key. Their key material and public key hashes are the ones the tests of Dash Platform pin (`packages/rs-dpp/src/identity/identity_public_key/hardened_derivation.rs` of [dashpay/platform](https://github.com/dashpay/platform) at commit `faf5be8ce156eff80a998130874571b770a059ea`, merged in [dashpay/platform#6606](https://github.com/dashpay/platform/pull/6606)). Those tests do not pin `k` and `c`, which are computed from this specification.
-
-#### Hardened vector 15: Identity authentication path, ML-KEM-768, mainnet
+#### Post-quantum vector 15: Identity authentication path, ML-KEM-768, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/6'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"6"/"ML-KEM-768"/"0"
 key type            = 6 (ML_KEM_768)
-k                   = 2a0ef59e1e77ea4f42719cac247abb4a400d590ae80f445bc24b00dd2bcacc09
-c                   = 85dbff390b45c3c41c418700dd71f5c37155a5237139db769fd3167039779a61
-key material        = 03643915c53f9dad5c977566f76e4192be7a33cca4b17f3e13a84aa861c0d0352d4b22f6a34c8d51a9b19f9f284266c024edb46a683e47a5bcc4337dc75d831e
-SHA-256(public key) = e56c40c084b864832ee8c5847aec6e04a5692fd24bc96f258456d9430b69a573
+private key         = dea6bfa5a8da66567746d66c8a748539b4d96639ee0bc78282145791d26e24dba9f1840449151ea455909c28e482d8c1cd477790c6810d1ab1f72efc952ef355
+SHA-256(public key) = 92c7b43a76d0277437fc664e577e7ddbbaa13beee3af4ae565019b655236cf3d
 ```
 
-#### Hardened vector 16: Identity authentication path, ML-KEM-1024, testnet, identity 1, key 2
+#### Post-quantum vector 16: Identity authentication path, ML-KEM-1024, testnet, identity 1, key 2
 
 ```text
-path                = m/9'/1'/5'/0'/7'/1'/2'
+path                = m/"DIP-0009"/"1"/"5"/"0"/"1"/"7"/"ML-KEM-1024"/"2"
 key type            = 7 (ML_KEM_1024)
-k                   = ac846dd2ae1d45fc74685c26aa85436be45515d0e8b1014835add9e280798e4b
-c                   = 479ca6e905e6635cb2070f745d2ace40024aa3fdbefbb4d14c51496910db1eb5
-key material        = 11014b8c4f0b9782ef93e687d5935afe91bfd19bc9321124b7fb740b4682a59c34905614e7677bff917a576bddd2a51173e0f363cf62ff3190211627817261e3
-SHA-256(public key) = 6815727c287f5def757a4b5d0f183c292f0c2e035cb58c3a31a5899099be3dac
+private key         = 40dea7f45dad4e001025e274eb05fe20569c40f82568ddb6d80ecb940899f05769764dd61e46c6b884a055f94c02e95adf56967e368777da7a1e914d832bc933
+SHA-256(public key) = 0bfb4b51adc423ed4883fc473f82b90c606ef32326405eef2f6d3fd80899dd95
 ```
 
-The four vectors that follow are at the DashPay path. There `0x11..11` is the user identifier and `0x22..22` the friend identifier. Vectors 17 and 20 are the ones [dashpay/rust-dashcore#1740](https://github.com/dashpay/rust-dashcore/pull/1740) pins. All four were also computed from this specification with Python's standard library and the key generation of OpenSSL 4.1.0.
-
-#### Hardened vector 17: DashPay receiving key, ML-DSA-65, mainnet
+#### Post-quantum vector 17: DashPay receiving key, ML-DSA-65, mainnet
 
 ```text
-path                = m/9'/5'/15'/0'/5'/0x11..11'/0x22..22'/0'
-key type            = 5 (ML_DSA_65)
-k                   = d48fc906fd6fb609612c86ac3398f5befd85aff316f35a549348906e230e9e57
-c                   = 7aebcaf93712fe99a4924a3f9a107325cc723f193d5aebec8f58c2b10865536c
-key material        = c804e73e50bb239953889490c5108529eb6658ac171ac190ec4417257982c05d
-SHA-256(public key) = 2a21b1e59b84a89f6b599c30fb3515efdf4cdafd4866913c882c580343e05002
+path                = m/"DIP-0009"/"5"/"15"/"0"/0x11..11/0x22..22/"ML-DSA-65"/"0"
+private key         = e28eac89bc40ae399578d233028def81377c8eb30716e0eb4da73f8ca81a0b39
+SHA-256(public key) = e827ad1d0c2839bca80879de0f5a5c40010b052dc88248f85d2c61c42f232457
 ```
 
-#### Hardened vector 18: DashPay receiving key, ML-DSA-65, testnet, account 3, index 17
+#### Post-quantum vector 18: DashPay receiving key, ML-DSA-65, testnet, account 3, index 17
 
 ```text
-path                = m/9'/1'/15'/3'/5'/0x11..11'/0x22..22'/17'
-key type            = 5 (ML_DSA_65)
-k                   = 07cfa4d139895ef0b97eaec9cf65edeb2aa0734b83845b682136328dfaeca39e
-c                   = 464e5ad7bb1abf51bde97228e023e93342935559bbb6bb28dbeb4cabf193eb43
-key material        = c59a498fad73a9eb7bf22da673baca80da99e56235741517cc16aaff3abadfc6
-SHA-256(public key) = 62760efb2d95ae58cb67e4fa849e9fc219b19a72103450643f7961f8f7715fb1
+path                = m/"DIP-0009"/"1"/"15"/"3"/0x11..11/0x22..22/"ML-DSA-65"/"17"
+private key         = 8dc40d5e913f87f5e62a1371cec74db570a592c70fdc8cb4dc7ed6ee443d210c
+SHA-256(public key) = 17ca70b96f16c2792545e97b3426817905808bc0271b88afa7225aaaaa4a440e
 ```
 
-#### Hardened vector 19: DashPay receiving key, SLH-DSA-SHA2-128s, mainnet
+#### Post-quantum vector 19: DashPay receiving key, SLH-DSA-SHA2-128s, mainnet
 
 ```text
-path                = m/9'/5'/15'/0'/8'/0x11..11'/0x22..22'/0'
-key type            = 8 (SLH_DSA_SHA2_128S)
-k                   = 7af7b47f3e2b830fde44f83d41ea5bc1e71aacdf56c71896d38747a133ba3265
-c                   = 5785433ee0c640e43d3c882a65a7378dcae59da0d14becf02803653b5a9a1f69
-key material        = 85c9de46a4eebe1ed68a2af89001ae31928949c90bf0e7c8c0d1915e461b80bb
-SHA-256(public key) = 3338da11b88b6f636c415561ad3ae10f54d801767fe1b5a4a8255fa5f3b771b2
+path                = m/"DIP-0009"/"5"/"15"/"0"/0x11..11/0x22..22/"SLH-DSA-SHA2-128s"/"0"
+private key         = dd78cda857cfe9564b5fa13f64c8d4958b0685a81f62fbad142791c642d75fadb74d8fbe766351cb1f3ef4eeb40deace
+SHA-256(public key) = 9856badd37f91f9ddfeec8f8d8759fa434f06a316f24ebf2e3d113285419854a
 ```
 
-#### Hardened vector 20: DashPay receiving key, SLH-DSA-SHA2-128s, testnet, account 3, index 17
+#### Post-quantum vector 20: DashPay receiving key, SLH-DSA-SHA2-128s, testnet, account 3, index 17
 
 ```text
-path                = m/9'/1'/15'/3'/8'/0x11..11'/0x22..22'/17'
-key type            = 8 (SLH_DSA_SHA2_128S)
-k                   = 0a250fc33a86391dd89c19516c628f3cf01ea65a315e66bd323f1c76df9c2a4b
-c                   = 11dc276633ec0ac4176446ef3c5c403baec3a4c54c17f89ff8135f871407e4e4
-key material        = 586cc129fa6c5b8e064ce135e18fe55ba100a824e5150b7a921c7baaba88c26a
-SHA-256(public key) = 60f7af39c8717808430a9a1448a6d3c5bf47f48c028dd727e16c05f45c2639ff
+path                = m/"DIP-0009"/"1"/"15"/"3"/0x11..11/0x22..22/"SLH-DSA-SHA2-128s"/"17"
+private key         = d3175d0bb7b4e409cf1ea40d389fd3b3b7d875d2562e8bcae316f9ef6132c62af70c7f56fc30cc71ebe72e24cf5c511c
+SHA-256(public key) = c01c5044d57abbffe4de931a9a2b8b3a163e24589f01bb18d209dc2001fbe612
 ```
 
-The four vectors that follow are pinned by `key-wallet`, like vectors 1 to 14. For key type 14, SHA-256(public key) is also the value that Dash Platform stores.
-
-#### Hardened vector 21: Identity authentication, hashed composite, mainnet
+#### Post-quantum vector 21: Identity authentication, hashed ML-DSA-65 with ECDSA P-384, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/14'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"14"/"ML_DSA_65_ECDSA_P384"/"0"
 key type            = 14 (ML_DSA_65_ECDSA_P384_HASH256)
-k                   = 72031d37632d8de6bee2eda78d4bcfc1f7a12db4e180529bcb9e38b23ab89bb3
-c                   = ecef0b1464bf181d402f78d71fe9a92f24bea91e8decd5f1ec9615adcbda6a4d
-key material        = 0cc92ec9e84604cc1e97922895f81490c3a0788045b2f51db80206afa73f7fc693449d68b82f570afc151b81eae9f0eb6defe4b08084368c3e4b2d27cc09d3ea9a6dcad31ce7c825bc26a9c0212522f6
-SHA-256(public key) = 891a193b50a9cfe5a0593254265d5edca926fbaa91394df1674f3dfdc7b4cf45
+private key         = ed903123ba8070098c64050ee9c4b2a27430f33a7f77cbfbc62b7ba708ffd489f10479cd75b026d038bac988d3f0ef0f36fc0d39eb6bd8e9331123eaaa1cdec4dc085573e1a321cf29537239942e67b7
+SHA-256(public key) = 83bb742b9dfc815a77a2bb5a15a88414a649eb2012ae3ea35115d372ac0ea5c5
 ```
 
-#### Hardened vector 22: Identity authentication path, composite KEM, mainnet
+#### Post-quantum vector 22: Identity authentication path, ML-KEM-768 with ECDH P-384, mainnet
 
 ```text
-path                = m/9'/5'/5'/0'/13'/0'/0'
+path                = m/"DIP-0009"/"5"/"5"/"0"/"0"/"13"/"ML_KEM_768_ECDH_P384"/"0"
 key type            = 13 (ML_KEM_768_ECDH_P384)
-k                   = b6ca23584511fa6590eafe7695751dfab2dada30598ff62ba996236a60d8f5cf
-c                   = c4638c8aa7c9c067204cc4d4980352f4c242e46ec5cb27173fc026e7ec9dc497
-key material        = cd79273adbea172b73ee63e1c44ec50c3f831be26b0bebbefc97cb7cf711d079db805d18ca5b34bd3b2b6ab30d249b20da8935f707fc46a784db2fe17a6e43c785e360bdf41297398181173f9b97bd12383aca44fc057e24af041a389e5daa9dba369a68464edbedd19a9f7a9ac6c5c9
-SHA-256(public key) = 77b5088be5a4ce7594f7cdb928ff81948c600c80e6d63382f4817d62f5b64b79
+private key         = 7c30633a1a285ca9003cd188b976cf5d6c2d2c54fcc52a1eca6775caff6228bb6ec457adac9e4c5fc2eaf8fd24aefa86ea439454a843dd6415239dff6ba511254c2bbf972bc8544243e82f998a43aa6738d32a3812cc60de50b8b1f1e828d072ffb7679e97a5a490d3755b471cf4abb8
+SHA-256(public key) = 809a41b51c22f621cea6e6ba9a7ea74319acf9c2f3e7e0061113cc2ed4c6b5d7
 ```
 
-#### Hardened vector 23: Application encryption, composite KEM, mainnet, ENCRYPTION, rotation 0
+#### Post-quantum vector 23: Application encryption, ML-KEM-768 with ECDH P-384, mainnet
 
 ```text
-path                = m/9'/5'/5'/7'/13'/0x11..11'/0x33..33'/1'/0'
+path                = m/"DIP-0009"/"5"/"5"/"7"/0x11..11/0x33..33/"1"/"13"/"ML_KEM_768_ECDH_P384"/"0"
 key type            = 13 (ML_KEM_768_ECDH_P384)
-k                   = 171d4346562f70a649fe534cf6ef3447af66752b543c711d6c07c4574f43ec26
-c                   = 6d8e938e31369276c86189114d7a3f79d46bf4e38fad07a62dd50c810b7bb4aa
-key material        = d43d23de3f96590e2cde3e0221be67963b071cc2e458de01f0cff58a77430c8f02a9dfea2671404023e2dcab1658d192e849d90a004a12b396b037e4a25affb4c438bbdd7dc71f89ef8576ac2ff8a773e899e6392086b57d483aceffd81161f2f5a6909701686bbcd9e2ce3741994013
-SHA-256(public key) = 0cbe622f0e73a9d4b5e83cf2e3d779d9b46c1b3db609ac442471d72b0a6475d4
+private key         = d8b357bc4543143bc997ed6616ea4eda7284bb8357fced2c2692acc205406bda8c139bfeac5e81863018046d1d74501c365a4f83fd6d5e6d84809116c61499b8465799fc76667fe60f50a1005e2687adef3b165d3ffc5b292dc555d55a9214e2a28fb0089704a90276bde9b93a5493a6
+SHA-256(public key) = d9140ed4dfd4202dfbe10bd4530fde7be4ce81891c299d1dd6445b65debb3e80
 ```
 
-#### Hardened vector 24: Application encryption, composite KEM, testnet, DECRYPTION, rotation 1
+#### Post-quantum vector 24: Application decryption, ML-KEM-768 with ECDH P-384, testnet, rotation 1
 
 ```text
-path                = m/9'/1'/5'/7'/13'/0x11..11'/0x33..33'/2'/1'
+path                = m/"DIP-0009"/"1"/"5"/"7"/0x11..11/0x33..33/"2"/"13"/"ML_KEM_768_ECDH_P384"/"1"
 key type            = 13 (ML_KEM_768_ECDH_P384)
-k                   = a32555bae0b829eabbabc2477918476533c37dd6f718c340998796c605b68185
-c                   = c096daae61838184f560b1445774cdfdb77d89ec89eafdeddfb69d298e319dde
-key material        = 9e1005277f405708f77419b4091251f5c86d68da948e08edd331fbad32901a80142fc461bc0c55dbc350b4d259d0dd7a2432722b55648168198e47224af3469c50e67dac2e111629a69fd5b6f751a9d2c3b83a6be9838439db154835be60d13557c3f5c5d089913cb31a607b8f31b23c
-SHA-256(public key) = e1fdc6caed713e5d787b9d512198992ec3f3ccfa32963cda700087d0be51da6a
+private key         = ac76713cadcf6951d62302efdf6fd39380c9e5ac02655b23a4efd5aa0a6debd230a020815de8b24d731986ed4aec907daad5fe5086a477e18d0ce3932325dedc60266b8584fc3f7ce96f848d35bd049b4b1df1e52e2c322da67abd9410a05872391f938dd99baf66d712eabcad9f4cc3
+SHA-256(public key) = 7e9ee691135e3d423f02ad3ee0fae8b3b622ef82b1b672c7cb349ea5358516ac
 ```
 
 ### DashPay Address Vectors
 
-These roots were computed in the same way as hardened vectors 17 to 20. The same program gives the leaf hashes and the root of the vectors in dashpay/dips#202.
+These roots were computed in the same way as the vectors above.
 
-#### DashPay address 1: mainnet, account 0, index 0 (hardened vectors 17 and 19)
+#### DashPay address 1: mainnet, account 0, index 0 (post-quantum vectors 17 and 19)
 
 ```text
-leaf_hash(script_5) = 789891590fb721e1920e1aa8aef5cefc5cc9cd5cda570f3e3b15ecf6d71c3597
-leaf_hash(script_8) = 832b265b0fb145b72feec7949f186823f2ed0d6e63423bf67c8189dd33916842
-root                = 0d084fab5f8958d59a4f4c787f6a87ff1fd9ed8ad0e3ad9ca71a7c60ab9a7f47
+leaf_hash(script_5) = dacd7f418fa60eb4151ae4bc13b440b1b51e28fd9dfae166ea731f5bec1c5647
+leaf_hash(script_8) = 9ea8d7cfda0bd98440795b88f9878a80552ca9dc9de0125306c69b2931190f7c
+root                = fa9b590e636498ace2073ec7c3c227c849c07257f5a86be726c519a9ce26e372
 ```
 
-#### DashPay address 2: testnet, account 3, index 17 (hardened vectors 18 and 20)
+#### DashPay address 2: testnet, account 3, index 17 (post-quantum vectors 18 and 20)
 
 ```text
-leaf_hash(script_5) = f9102cb465c3da822e532bc670643264f79962c015a694ae60a1f405740e6ccd
-leaf_hash(script_8) = f3a4fc62293d0e6bf9f24c328c2b0376165b25f7ee8383cf0668b84c27cd923c
-root                = e614ba6cd68438e54e5f154696cfa75501c6d6626b45573bcec27f10acb1e672
+leaf_hash(script_5) = 9c2a10980acd18db3c3f0452668dde7ab9fff17286e1297f71f7f1ed668216b2
+leaf_hash(script_8) = 8dee53c29c5691d48c4a2d8e13c81b00cd3a091d04633ce92d0f7f12c45b1175
+root                = 7d19a08b5fa20a8383d65b4c5323addb766e211d96d76fd234c640d6c38fe7ef
 ```
 
 #### DashPay address 3: mainnet, account 0, index 255, the last one of the sixteenth request
 
 ```text
-leaf_hash(script_5) = 745c286c9acbc7dcb883728b7511fe9ac2212afca2892ce71b659d0fd4c7cafe
-leaf_hash(script_8) = 7ea07b1da59389c0e8b55c14adbc649caf30fdb49d1486e3b2e0eede2c5ad7f9
-root                = 0de33c711b4b30c6bdfb0fc44fd7ea182c9396e438d748ad7a5353aceefdbacb
+leaf_hash(script_5) = e93a0dc257b23adc77b2d8fb8e285faa1c1da7e77942dbb54e8b6ef1f07ae4c1
+leaf_hash(script_8) = bd3075e700076c02e1b5c5e791e975c5b9d3fd8ff8dddcf327069ac9684e1a9d
+root                = ac6e77f2e83106d6366efca76c983e250d5c4aca0c45a872dcf865e1dbba8f20
 ```
 
 #### DashPay address 4: mainnet, account 0, index 0, user `0x22..22` and friend `0x11..11`
 
 ```text
-leaf_hash(script_5) = c09f37b059e66850171b45a3600a09e5c0b4ed522f96a16492d24e3555c81fe9
-leaf_hash(script_8) = eb0cd0a5a0ee4ce3b30be3f8800ffd6837ad1c347979aebedab0712d330df3ce
-root                = fb80c86a2c6092af8729e97130554c3f40176e758c3d74c9bd0d08fa3de924c9
+leaf_hash(script_5) = 1bd982d707975d6f47e438cdd566587fcc810e6731e2514925afa43dc21aeac8
+leaf_hash(script_8) = b37963f1efa2152dc48a4e888751c53c0a03b896f4caaebdd31a383fc13658f9
+root                = be91a8f6f61d7c0d98b343e9c76fbe186752e68cf9a0b246f2886278c6869835
 ```
 
 #### The addresses of two contact requests, mainnet, account 0
@@ -812,14 +742,14 @@ root                = fb80c86a2c6092af8729e97130554c3f40176e758c3d74c9bd0d08fa3d
 
 ```text
 version 0, indexes 0 to 15
-first root            = 0d084fab5f8958d59a4f4c787f6a87ff1fd9ed8ad0e3ad9ca71a7c60ab9a7f47
-last root             = 6cc57d3f897464b8a0600990c003051897cdb8857595eaf3d477acad56eabd58
-SHA-256(addressRoots) = 1518f065c22e09cf51e2ca6ea6825b739f76527acfded092988562a643b8656f
+first root            = fa9b590e636498ace2073ec7c3c227c849c07257f5a86be726c519a9ce26e372
+last root             = c5780bf1215e300c16cf52ddb255e59c23b2a4e1af54d42c003a73883a4ad13f
+SHA-256(addressRoots) = 2a63dde9397b36d449de14b96d03fbe03e3acca0c38df6e5142b01fb8c94ba55
 
 version 1, indexes 16 to 31
-first root            = 42fd9a8c7569f0dd1872715a8f82f5e4cd16bd4eb06076403b968cd380e321f1
-last root             = 3ddfd8a132fe6cab61949a57c3dd3354d34ee7a7b36d70c5739131136db1451e
-SHA-256(addressRoots) = 27cec63846648b25c8da582a43c97fde7255debf96843d9f6dced4831382ee3f
+first root            = 026ba90994d280f30268231d1081dbbca8ae4112ac435aa47727c48dfab5d700
+last root             = dafb9bd9b8464433f38369c29e992f47b81f272c8c61b512a45394dfc6c1b1b2
+SHA-256(addressRoots) = 4892ed16ffd88ce8428c4bb1dc89480d6cba1a26f145aef3b2bdb2c51e0378e3
 ```
 
 ### P-384 Tree Vectors
@@ -937,10 +867,10 @@ K    = 02c3e5dbb6e6b15fa8121d6250027af12a4b116ceacd8d17a284e2e134fd03b9c2d9d14e6
 
 This DIP comes with the following changes, which register the new levels and point here:
 
-* [DIP-9](dip-0009.md) states that a feature path can name a node of the hardened tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5'` to `14'` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
-* [DIP-13](dip-0013.md) lists the key types `5'` to `14'` at the path of identity authentication keys.
-* [DIP-15](dip-0015.md) notes the P-384 path under feature `15'`, that contact requests cannot carry its extended public key yet, and the path of the hardened tree for post-quantum receiving addresses.
-* [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the hardened tree and of the P-384 tree.
+* [DIP-9](dip-0009.md) states that a feature path can name a node of the post-quantum tree or of the P-384 tree. Its [registry](dip-0009/assignments.md) lists the key types `5` to `14` under feature `5'`, and the new sub-paths under features `15'` and `17'`.
+* [DIP-13](dip-0013.md) lists the key types `5` to `14` at the path of identity authentication keys.
+* [DIP-15](dip-0015.md) notes the P-384 path under feature `15'`, that contact requests cannot carry its extended public key yet, and the path of the post-quantum tree for receiving addresses.
+* [DIP-17](dip-0017.md) lists the Platform payment paths for keys of the post-quantum tree and of the P-384 tree.
 * [DIP-18](dip-0018.md) limits its rule on the P2PKH encoding to secp256k1 keys.
 
 ## Copyright
