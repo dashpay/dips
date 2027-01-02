@@ -400,7 +400,7 @@ This DIP also does not define which addresses are made from the keys of the Dash
 
 * The BIP32 tree and every existing path stay as they are: BIP44 funds, masternode keys, CoinJoin, the ECDSA and BLS identity keys of DIP-13, the DashPay paths of DIP-15 and the secp256k1 Platform payment path of DIP-17. Their test vectors do not change.
 * The key type levels `0'` and `1'` of DIP-13 keep their meaning and their derivation.
-* Development versions of Dash Platform derive the keys of types 5 to 9 and 11 to 14, and the DashPay receiving keys, in the hardened tree of earlier drafts of this DIP. Keys from that tree are not the keys of this DIP. A wallet that is restored from its mnemonic does not find them again. No stable release had them. The keys of type 10 are the same as before.
+* Development versions of Dash Platform derive the keys of types 5 to 9 and 11 to 14, and the DashPay receiving keys, in the hardened tree of earlier drafts of this DIP. Keys from that tree are not the keys of this DIP. A wallet that is restored from its mnemonic does not find them again. No stable release of Dash Platform had them. The keys of type 10 are the same as before.
 * No DIP-9 feature index is added. The new paths live under the features `5'`, `15'` and `17'`.
 * Existing mnemonics stay valid. A wallet adds the new keys without any migration.
 * A wallet that does not implement this DIP never derives these keys. When it restores a mnemonic, it sees keys of these types on an identity as keys it does not hold.
