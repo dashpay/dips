@@ -325,12 +325,12 @@ A wallet that holds a node, but not the seed, can derive every key below that no
 - a node, by its secret or by its name, followed by steps `/LABEL` and optionally by `/*` for all
   numbers from 0.
 
-A step is the label itself, so a number is written without an apostrophe or `h`. A label in a
-descriptor consists of letters, digits and `-`. A number with leading zeros is an error, and so is a
-number followed by `h`, which would be another label and not a hardened step. Exactly one step is a
-scheme label, and it is the one of the expression: `ML-DSA-65` in `mldsa65(KEY)` and
-`SLH-DSA-SHA2-128s` in `slhdsa128s(KEY)`. The input labels are not written. The receiving addresses
-of form 5, from an account node:
+A step is the label itself: a number from 0 to 2147483647, the scheme label of the expression, or
+`DIP-0009` as the first step. The scheme label is `ML-DSA-65` in `mldsa65(KEY)` and
+`SLH-DSA-SHA2-128s` in `slhdsa128s(KEY)`, and it occurs exactly once, so the node is one above it. A
+number has no leading zeros and no apostrophe or `h`. Every other step is an error: it would be
+another label and give other keys without a warning. The input labels are not written. The
+receiving addresses of form 5, from an account node:
 
 ```
 mr({mldsa65(NODE/5/ML-DSA-65/0/*),slhdsa128s(NODE/5/SLH-DSA-SHA2-128s/0/*)})
