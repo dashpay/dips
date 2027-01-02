@@ -486,7 +486,7 @@ In the vectors below, the private key has the form of [Key Generation](#key-gene
 * for type 12, the 1,312-byte encoded ML-DSA-44 public key;
 * for type 13, the 1,184-byte ML-KEM-768 encapsulation key followed by `serP` of the P-384 public key.
 
-In the application paths, `0x11..11` is the identity identifier, `0x22..22` the request identifier and `0x33..33` the contract identifier. In the DashPay paths, `0x11..11` is the user identifier and `0x22..22` the friend identifier.
+In the application paths, `0x11..11` is the identity identifier, `0x22..22` the request identifier and `0x33..33` the contract identifier. In the DashPay paths, `0x11..11` is the user identifier and `0x22..22` the friend identifier. Vector 25 has identifiers of different bytes, written in full, which shows their byte order.
 
 #### Post-quantum vector 1: Identity authentication, ML-DSA-65, mainnet
 
@@ -698,6 +698,15 @@ path                = m/"DIP-0009"/"1"/"5"/"7"/0x11..11/0x33..33/"2"/"13"/"ML_KE
 key type            = 13 (ML_KEM_768_ECDH_P384)
 private key         = ac76713cadcf6951d62302efdf6fd39380c9e5ac02655b23a4efd5aa0a6debd230a020815de8b24d731986ed4aec907daad5fe5086a477e18d0ce3932325dedc60266b8584fc3f7ce96f848d35bd049b4b1df1e52e2c322da67abd9410a05872391f938dd99baf66d712eabcad9f4cc3
 SHA-256(public key) = 7e9ee691135e3d423f02ad3ee0fae8b3b622ef82b1b672c7cb349ea5358516ac
+```
+
+#### Post-quantum vector 25: Application session, ML-DSA-65, mainnet, with identifiers of different bytes
+
+```text
+path                = m/"DIP-0009"/"5"/"5"/"6"/0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f/"5"/"ML-DSA-65"/0x202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+key type            = 5 (ML_DSA_65)
+private key         = 9a80a44226e2199ec60e8f949cfb646d50e3ae720c1be63531e86cd8cd698b5f
+SHA-256(public key) = 27f281e9bf2e9440659dec44e5af24b31e4a3b736f6ff0ce9a4577ddfb4f7463
 ```
 
 ### DashPay Address Vectors
