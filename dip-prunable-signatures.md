@@ -881,7 +881,8 @@ the lock; a transaction with another txid that spends one of the outpoints does.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`), as
   in BIP 174, and an extractor puts it on the input. A PSBT may give the output that an input
   spends in `PSBT_IN_WITNESS_UTXO` (`0x01`) where that output is spent through a witness. A
-  final witness that does not verify does not finalize its input. The unsigned transaction of a
+  PSBT with a final witness of more than 100 items is refused. A final witness that does not
+  verify does not finalize its input. The unsigned transaction of a
   PSBT has empty scriptSigs and no witnesses. `PSBT_IN_NON_WITNESS_UTXO` is read in either form
   and written without witnesses; only its outputs and its txid are used.
 - Dash Core's wallet stores a transaction in the extended form, one record for a txid. Where it
