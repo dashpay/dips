@@ -875,20 +875,15 @@ the lock; a transaction with another txid that spends one of the outpoints does.
   `sizelimit` bounds the virtual size of the block (`weightlimit / F`); `weightlimit` is given
   where witnesses are active for the block. A template is given only on a tip that the node
   connected with its witnesses (rule 5).
-- The calls that sign or combine a transaction read the extended form. A combiner takes
-  witnesses only from copies of the same unsigned transaction (equal txids once every scriptSig
-  is emptied) and, for an input, keeps the witness of the first copy that has one. The txid
-  covers the scriptSigs, so copies that are signed in part have different txids where an input
-  is spent through its scriptSig.
+- The calls that sign or combine a transaction read the extended form. A combiner of
+  transactions takes the witness of an input from the copy that has one, and fails where two
+  copies have different ones.
 - A PSBT carries the witness of a finalized input in `PSBT_IN_FINAL_SCRIPTWITNESS` (`0x08`), as
-  in BIP 174; such an input has no final scriptSig, and an extractor puts the witness on the
-  input. A PSBT may give the output that an input spends in `PSBT_IN_WITNESS_UTXO` (`0x01`)
-  where that output is spent through a witness. A final witness is read with the limits of a
-  witness in a transaction: at most 100 items, and at most 1,600,000 bytes over the final
-  witnesses of all inputs; a combiner fails where two PSBTs have different final witnesses for
-  an input or where its result would have more bytes. The unsigned transaction of a PSBT has
-  empty scriptSigs and no witnesses. `PSBT_IN_NON_WITNESS_UTXO` may be given in either form;
-  only its outputs and its txid are used.
+  in BIP 174, and an extractor puts it on the input. A PSBT may give the output that an input
+  spends in `PSBT_IN_WITNESS_UTXO` (`0x01`) where that output is spent through a witness. A
+  final witness that does not verify does not finalize its input. The unsigned transaction of a
+  PSBT has empty scriptSigs and no witnesses. `PSBT_IN_NON_WITNESS_UTXO` is read in either form
+  and written without witnesses; only its outputs and its txid are used.
 - Dash Core's wallet stores a transaction in the extended form, one record for a txid. Where it
   has a copy without witnesses and sees one with them, it keeps that one. A wallet file that
   holds a transaction with a witness has the flag `witness_txs` (bit 48), which versions that
