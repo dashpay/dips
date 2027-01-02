@@ -235,8 +235,10 @@ earlier one, so there is no extended public key, and every new address needs a s
 
 ### Derivation
 
-Keys come from the hardened tree of the hardened key derivation DIP (dashpay/dips#206), with its
-master node, its children and its key material. The tree starts from the BIP39 seed.
+Keys come from the post-quantum tree of the key derivation DIP (dashpay/dips#206). It follows
+[SLIP-0027](https://github.com/satoshilabs/slips/blob/master/slip-0027.md), which builds on the key
+tree of SLIP-0021: a node is 64 bytes, its children are named by labels, and the inputs of the key
+generation are the secret keys of child nodes. The tree starts from the BIP39 seed.
 
 A wallet does not use hardened children of its BIP32 tree instead. It stores and shows extended
 public keys of that tree. Whoever can compute a secp256k1 private key from its public key would
@@ -245,31 +247,35 @@ have the private key of such a node, and with the chain code next to it every ha
 ### Payment path
 
 ```
-m / 9' / coin_type' / 64' / account' / form' / change' / key_type' / index'
+m / "DIP-0009" / coin_type / "64" / account / form / SCHEME / change / index
 ```
 
-Every level is hardened.
+Numbers are labels too: their decimal digits in ASCII, without leading zeros.
 
 | Level | Value |
 |---|---|
-| `coin_type'` | `5'` on mainnet, `1'` on every other network |
-| `64'` | the DIP-9 feature index of layer-1 post-quantum payments |
-| `account'` | from `0'` |
-| `form'` | the script tree of the address, see below |
-| `change'` | `0'` for addresses given to others, `1'` for change |
-| `key_type'` | the key type of dashpay/dips#206: `5'` for ML-DSA-65, `8'` for SLH-DSA-SHA2-128s |
-| `index'` | from `0'`, the same for all keys of one address |
+| `"DIP-0009"` | the purpose of DIP-9 |
+| `coin_type` | `5` on mainnet, `1` on every other network |
+| `"64"` | the DIP-9 feature index of layer-1 post-quantum payments |
+| `account` | from `0` |
+| `form` | the script tree of the address, see below |
+| `SCHEME` | the scheme label of SLIP-0027: `"ML-DSA-65"` or `"SLH-DSA-SHA2-128s"` |
+| `change` | `0` for addresses given to others, `1` for change |
+| `index` | from `0`, the same for all keys of one address |
+
+Below the last level are the input labels of the scheme: `"seed"` for ML-DSA-65, and `"SK.seed"`,
+`"SK.prf"` and `"PK.seed"` for SLH-DSA-SHA2-128s.
 
 **Form.** One key is in the addresses of one form only. If a key were in two forms, spending from one
 address would show the link to the other.
 
-| `form'` | Script tree | Descriptor |
+| `form` | Script tree | Descriptor |
 |---|---|---|
-| `1'` | one ML-DSA-65 leaf | `mr(mldsa65(KEY))` |
-| `2'` | one SLH-DSA-SHA2-128s leaf | `mr(slhdsa128s(KEY))` |
-| `5'` | an ML-DSA-65 leaf and an SLH-DSA-SHA2-128s leaf | `mr({mldsa65(KEY),slhdsa128s(KEY)})` |
+| `1` | one ML-DSA-65 leaf | `mr(mldsa65(KEY))` |
+| `2` | one SLH-DSA-SHA2-128s leaf | `mr(slhdsa128s(KEY))` |
+| `5` | an ML-DSA-65 leaf and an SLH-DSA-SHA2-128s leaf | `mr({mldsa65(KEY),slhdsa128s(KEY)})` |
 
-`3'` and `4'` are reserved. The leaf scripts are `<key> OP_CHECKMLDSA65SIG` and
+`3` and `4` are reserved. The leaf scripts are `<key> OP_CHECKMLDSA65SIG` and
 `<key> OP_CHECKSLHDSA128SSIG`, with leaf version `0xd0`.
 
 A wallet that restores a mnemonic looks for payments in every form that it supports, on both change
@@ -280,7 +286,7 @@ levels.
 These are the defaults of Dash Core v25.0. Another wallet may choose others, as long as it restores
 all forms.
 
-- A new post-quantum address has form `5'`: an ML-DSA-65 leaf, which signs, and an
+- A new post-quantum address has form `5`: an ML-DSA-65 leaf, which signs, and an
   SLH-DSA-SHA2-128s leaf as a backup. The backup costs 2 virtual bytes per spend and cannot be added
   to an address later. If ML-DSA-65 has to be disabled, the coins can still be spent.
 - Change goes to a post-quantum address only in a wallet that has been asked for a post-quantum
@@ -289,16 +295,19 @@ all forms.
 
 ### Text form and public name of a node
 
-A node of the tree is its 32-byte secret `k` followed by its 32-byte chain code `c`. It has two text
-forms, both in Base58Check.
+The first 32 bytes of a node derive every key below it. The other 32 bytes are the secret key of the
+node itself, which no path of this section uses. A node has two text forms, both in Base58Check.
 
 | | Payload | Version bytes, mainnet | Version bytes, other networks |
 |---|---|---|---|
-| Secret | `k \|\| c`, 64 bytes | `37e27e9c`, text starts with `pqsk` | `3c894cd8`, `tpqs` |
+| Secret | the first 32 bytes of the node | `1099eaa6`, text starts with `pqsk` | `11fba8e5`, `tpqs` |
 | Name | 32 bytes, below | `1099acfe`, `pqid` | `11fba7d8`, `tpqi` |
 
+The name is the secret key of the child with the label `"node name"`, which is on no path to a key.
+With `N` for the node:
+
 ```
-name = HKDF-SHA256(salt = "", IKM = k || c, info = "Dash hardened node id", L = 32)
+name = HMAC-SHA512(Key = N[0..32], Data = 0x00 || "node name")[32..64]
 ```
 
 The secret gives every key below the node and needs the care of a private key. The name identifies
@@ -313,11 +322,22 @@ A wallet that holds a node, but not the seed, can derive every key below that no
 `{TREE,TREE}` for a branch. `KEY` is one of:
 
 - a public key in hex: 1952 bytes for ML-DSA-65, 32 bytes for SLH-DSA-SHA2-128s;
-- a node, by its secret or by its name, followed by hardened steps and optionally by `/*h` for all
-  its children.
+- a node, by its secret or by its name, followed by steps `/LABEL` and optionally by `/*` for all
+  numbers from 0.
 
-A step that is not hardened is an error. A descriptor with a node's name can be shown and stored.
-Expanding it needs the secret, or public keys that were computed with the secret before.
+A step is the label itself, so a number is written without an apostrophe or `h`. A label in a
+descriptor consists of letters, digits and `-`. A number with leading zeros is an error, and so is a
+number followed by `h`, which would be another label and not a hardened step. Exactly one step is a
+scheme label, and it is the one of the expression: `ML-DSA-65` in `mldsa65(KEY)` and
+`SLH-DSA-SHA2-128s` in `slhdsa128s(KEY)`. The input labels are not written. The receiving addresses
+of form 5, from an account node:
+
+```
+mr({mldsa65(NODE/5/ML-DSA-65/0/*),slhdsa128s(NODE/5/SLH-DSA-SHA2-128s/0/*)})
+```
+
+A descriptor with a node's name can be shown and stored. Expanding it needs the secret, or public
+keys that were computed with the secret before.
 
 ### Watch-only wallets
 
@@ -334,49 +354,52 @@ To watch future payments it needs the public keys of future addresses in advance
 ### Wallet test vectors
 
 Mnemonic `abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about`,
-no passphrase. The master node is that of the vectors of dashpay/dips#206.
+no passphrase. A private key is the input values one after another, in the order given above.
 
 ```
-master secret       0dfed934f180600c7f52c0d0ba4d13345ec80186f8edff3b31e329e3c0c4c001
-master chain code   119f6564fd75049d5c2175c456a932cf294d1cd6fde515787000a1cf5ed3cccd
-name                99be4a3370b3b03c3338a187bd665452ab46dda62455bd26f409d7a370ba0261
-secret, mainnet     pqskVt9nwpw6vyhcd3jxfMtKq1gPb4mbKQiUCPR8cd3UsqikWy7MM4WcUAFkg2egK8tPZ7ymyJQMTv54fCrUGycCMrHZFdigMY
-name, mainnet       pqidWVcSQea7DdiqDvm22pNnSfyw3MxPZP9iGDt5MBVnSvw2uoJtjY
-secret, others      tpqsW1UDMWAdbk4SwGuHBocqeJocmMn9EFeeo2QMSgHkMbgyL3XTZgxNAMCgQXZjXpf8P8LXyGEkFThQBnvkmvNDwC516PjEuv
-name, others        tpqiVCZJ1jWJtApJDM2r1HaKCpxwFvWrXMfztZCRWBADdric8pyJ8B
+master node, first half   26408d122d9d019869f4ef483d1e4d85654ccaf5864008e07e9566bff3f667c7
+master node, second half  c375d231c07e3758c13e7b1f823798b2c60648d34e91377c0152cf48b84b4f60
+name                      7b72aa45fb07c4857d8b2737aa73e0878725fa020b01c8122adfdb18d76c055c
+secret, mainnet           pqskVegrU1bPqfa6pArhgB7yvnVfxd2bqN5hiGXEmjujhoAUmSXAhY
+name, mainnet             pqidWGGanXsVcQSMQQvp6s9aNsiZcKSEmG8Geikw3DcRw4JL49NEMz
+secret, others            tpqsVDwgWZ5Hb86crRdU7rgEJnWfSbCCP77WtoaWvSAP6ywheWzfKg
+name, others              tpqiUyDSPcohGwXpPqCe5LM792hZpszhjEeZH45HCDGs7z5uEQc7oT
+```
+
+The node of account 0 on test networks, `m/"DIP-0009"/"1"/"64"/"0"`:
+
+```
+secret                    tpqsWEw77tndJ1j7vZfXFHEu5ZKbLKgqnB52Vo5BgtM127cJcFkdhK
+name                      tpqiVZMJb1Hq1T4q36XgJ7dsHHJt8UcjcAPXZjDpDPWs9ZjV6siCRJ
 ```
 
 Mainnet, form 1, first address for payments from others:
 
 ```
-path                m/9'/5'/64'/0'/1'/0'/5'/0'
-node secret         f7e8727d057af6c2f53fd9b5a998a9dc27fac1709ca92644c18c7f1048510ec0
-node chain code     762e2329892e1b94a8b10a696d6c73495fe15ce3e49f5266299d3a36e3db2440
-key material        d574b08dc26dfaf5e6755d2c061bb49b7cc0930e0993b421892d0fa380baf571
-SHA-256(public key) e82b19b99992f4073e9180a44b181c9b57600c329fb412175243bb059cf3958d
-leaf hash = root    fd9fca48b19f6a92f057d238e1adcf1d41b32d6fc9d18b70652011db992a4981
-address             dash1xr7eljjgkx0k4yhs2lfr3cddeuw5rveddlyarzmsv5sprkue9fycz8chrp7
+path                m/"DIP-0009"/"5"/"64"/"0"/"1"/"ML-DSA-65"/"0"/"0"
+private key         5c3dd664cfb6c26ea6cdbb25990584f96595fd73916a47de70927cbeba79effa
+SHA-256(public key) b45c4d034ad1768260abeed4ce02e2bb9cdfcd81b68c21a69d3617ad7737d166
+leaf hash           718406ce5ad1157bb5c9edb8d8ebbf8c5d161da689be1df38e245dd1d6f0ec79
+address             dash1xpccgpkwttg327a4e8km3k8th7x969sa56ymu80n3cj9m5wk7rk8jwng5qr
 ```
+
+The leaf hash is the root.
 
 Test networks, form 5, fourth change address:
 
 ```
-path                m/9'/1'/64'/0'/5'/1'/5'/3'
-node secret         19f13d228a0b9f8dafcba9f50939b83fa4decccb7069e13baf83553c6928b6a6
-node chain code     cdeb8149e1272060d3bf186a0b186a65aaa8910070f3ad32e286472c1321b3c2
-key material        7fb0f3df675cb77800770f719c1908d6a593b39637247af39ccafc1cf2bb1502
-SHA-256(public key) 4c96593dafd277772996ebe67edfcb22619e7bc3213018048bab97b4dd2f336e
-leaf hash           7778488792f23b4ff0c7813e4a43e853b8c2f13bfc978df4068538183fb23333
+path                m/"DIP-0009"/"1"/"64"/"0"/"5"/"ML-DSA-65"/"1"/"3"
+private key         56f5a864a3874a172a8c6c64084a0a95cb2012e79d3512eb9cba94518e4d753f
+SHA-256(public key) 452d2174018d1b3ecef2fbf02862d631479095ede27fa0437910d4b3fcb411ea
+leaf hash           54b5a488f1114040d3553d7a993c8d6e141f01e8a5a46a70b5a34a7eddb9ca47
 
-path                m/9'/1'/64'/0'/5'/1'/8'/3'
-node secret         50204e4ef8c72a635c7b1b531b62f26ca5ed65ee916814a124b8b6f8559b6703
-node chain code     18455b50f4993205a36419b105b64271a85fe5fff125b1af8a2e0b6971f226af
-key material        87efdc174227bd8e9ff114d1690ae9293fc5a5dad78b5cc1abb771eff82bf4b2
-SHA-256(public key) 1ba9044dfd6ab346cd33f1c62bc526998c6a5273f2a51153e79c1d4916e4fb26
-leaf hash           c714783d8442895ba168aba3489fa517e89e98a7afeba0f53c75a9421e13adff
+path                m/"DIP-0009"/"1"/"64"/"0"/"5"/"SLH-DSA-SHA2-128s"/"1"/"3"
+private key         be22782907a23481e8a6dba0cedea06280575d013f334abc27f8c25a5cc4e472e33722ee8c10b52d0583332081ff85e2
+SHA-256(public key) a46faf13798c78f39e9edb97b53c6d69cf4d37d43ab111fff94ef75f83c824c6
+leaf hash           a076cf2ef1169a23a3371edca9f095edf7a71d6ec00495362c646a2f7fb64de0
 
-root                a29d436691f7c1f250459d9042dc0b5f1fd5f6339e7f87db7a7dcd7bf7f8c6b3
-address             tdash1xz3f6smxj8murujsgkweqskupd03l40kxw08lp7m0f7u67lhlrrtxl0yy7h
+root                821a969a60c2daa519c19c99b229a6d21307f7242fce745b60b8e9cbcb4e275b
+address             tdash1xzpp4956vrpd4fgecxwfnv3f5mfpxplhyshuuazmvzuwnj7tfcn4khdt3wh
 ```
 
 ## Compatibility
