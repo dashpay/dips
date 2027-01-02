@@ -17,30 +17,30 @@ Note: all DIP 0009 paths are of the format: `m / 9' / coin_type' / feature' / *`
 
 ## Registered Key Types
 
-Some features have a hardened key type level. Its value is the key type number of Dash Platform. The tree is the derivation tree the key type uses, as defined in [Derivation of Post-Quantum and P-384 Keys in Hierarchical Deterministic Wallets](../dip-quantumexplorer-pq-key-derivation.md). A path in the hardened tree or in the P-384 tree does not name a BIP32 node.
+Some features have a key type level. Its value is the key type number of Dash Platform. The tree is the derivation tree the key type uses, as defined in [Derivation of Post-Quantum and P-384 Keys in Hierarchical Deterministic Wallets](../dip-quantumexplorer-pq-key-derivation.md). A path in the post-quantum tree or in the P-384 tree does not name a BIP32 node. In the post-quantum tree the levels are labels, so their values have no apostrophe.
 
 | Key Type | Scheme | Tree |
 | -------- | ------ | ---- |
 | `0'` | ECDSA (secp256k1) | BIP32 |
 | `1'` | BLS (bls12381) | See [DIP 0013](../dip-0013.md) |
-| `5'` | ML-DSA-65 | Hardened tree |
-| `6'` | ML-KEM-768 | Hardened tree |
-| `7'` | ML-KEM-1024 | Hardened tree |
-| `8'` | SLH-DSA-SHA2-128s | Hardened tree |
-| `9'` | ML-DSA-65, public key stored as a hash | Hardened tree |
+| `5` | ML-DSA-65 | Post-quantum tree |
+| `6` | ML-KEM-768 | Post-quantum tree |
+| `7` | ML-KEM-1024 | Post-quantum tree |
+| `8` | SLH-DSA-SHA2-128s | Post-quantum tree |
+| `9` | ML-DSA-65, public key stored as a hash | Post-quantum tree |
 | `10'` | ECDSA (NIST P-384) | P-384 tree |
-| `11'` | ML-DSA-65 with ECDSA (NIST P-384), composite | Hardened tree |
-| `12'` | ML-DSA-44 | Hardened tree |
-| `13'` | ML-KEM-768 with ECDH (NIST P-384), composite | Hardened tree |
-| `14'` | ML-DSA-65 with ECDSA (NIST P-384), composite, public key stored as a hash | Hardened tree |
+| `11` | ML-DSA-65 with ECDSA (NIST P-384), composite | Post-quantum tree |
+| `12` | ML-DSA-44 | Post-quantum tree |
+| `13` | ML-KEM-768 with ECDH (NIST P-384), composite | Post-quantum tree |
+| `14` | ML-DSA-65 with ECDSA (NIST P-384), composite, public key stored as a hash | Post-quantum tree |
 
-The key types `5'` to `14'` are located in the following sub-paths:
+The key types `5` to `14` are located in the following sub-paths:
 
 | Feature Index | Tree | Sub-path |
 | ------------- | ---- | -------- |
-| `5'` | Hardened tree | `0'/key type'/identity index'/key index'` - Identity Authentication<br>`6'/key type'/identity id'/request id'` - Application Session Authentication<br>`7'/key type'/identity id'/contract id'/key purpose'/rotation'` - Application Encryption |
+| `5` | Post-quantum tree | `"0" / identity index / key type / scheme / key index` - Identity Authentication<br>`"6" / identity id / key type / scheme / request id` - Application Session Authentication<br>`"7" / identity id / contract id / key purpose / key type / scheme / rotation` - Application Encryption |
 | `5'` | P-384 tree | `0'/10'/identity index'/key index'` - Identity Authentication |
-| `15'` | Hardened tree | `account'/key type'/user id'/friend id'/index'` - DashPay Receiving Keys |
+| `15` | Post-quantum tree | `account / user id / friend id / scheme / index` - DashPay Receiving Keys, which have no key type |
 | `15'` | P-384 tree | `account'/10'/user id/friend id/index` - DashPay Incoming Funds |
-| `17'` | Hardened tree | `account'/key_class'/key type'/index'` - Platform Payment Addresses |
+| `17` | Post-quantum tree | `account / key_class / key type / scheme / index` - Platform Payment Addresses |
 | `17'` | P-384 tree | `account'/key_class'/10'/index` - Platform Payment Addresses |
